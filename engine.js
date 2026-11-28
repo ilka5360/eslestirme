@@ -77,7 +77,7 @@
         const pts = by.type === 'bye' ? (state.settings.byePoints != null ? +state.settings.byePoints : 1)
                   : by.type === 'half' ? 0.5 : 0;
         hist.get(by.p).push({ r, kind: by.type === 'bye' ? 'bye' : by.type === 'half' ? 'half' : 'none',
-                              opp: null, color: null, pts, played: false });
+                              opp: null, color: null, pts, played: false, skip: by.type === 'zero' });
         seen.add(by.p);
       }
       // bu turda hiçbir kaydı olmayan oyuncular (geç katılan, çekilen) -> 'none'
@@ -731,7 +731,7 @@
     const unpaired = new Map();
     for (const p of state.players) {
       const jr = p.joinRound || 1;
-      unpaired.set(p.id, hist.get(p.id).filter(x => x.kind === 'none' && x.r >= jr).length);
+      unpaired.set(p.id, hist.get(p.id).filter(x => x.kind === 'none' && !x.skip && x.r >= jr).length);   // 0 puanlı "tur atlama" kaydı (SM'de eşlendirme listesinde yer alır) rakibin Buchholz'una +½ eklemez; kaydı hiç olmayan (çekilen) eklenir
     }
     const oppPts = (id) => (fide ? adj.get(id) : isBerg ? pts.get(id) : pts.get(id) + 0.5 * (unpaired.get(id) || 0));
     // oyuncu için rakip puan dizisi (her tur) ve sonuç dizisi
