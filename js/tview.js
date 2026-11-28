@@ -48,8 +48,8 @@
     h += '<div class="row frm">';
     h += `<div><label>Eşlendirme sistemi</label><select data-act="setSys" ${started || n < 3 ? 'disabled' : ''}><option value="swiss" ${sys === 'swiss' ? 'selected' : ''}>İsviçre</option><option value="berger" ${sys === 'berger' ? 'selected' : ''}>Berger (döner)</option></select>
       <small class="muted">${c.sysPref ? 'Elle seçildi' : 'Öneri: ' + (n > R.BERGER_MAX ? 'İsviçre (9 ve üzeri)' : 'Berger (8 ve altı)')}</small></div>`;
-    if (sys === 'swiss') h += `<div><label>İsviçre tur sayısı ${label}</label><input type="number" min="1" max="30" data-act="setRounds" value="${s.rounds == null ? '' : s.rounds}" placeholder="girin" ${c.rounds.length ? 'disabled title="Eşlendirme yapıldı"' : ''}>
-      ${started && !c.rounds.length ? '<small class="muted">Eşlendirme yapılana kadar değiştirebilirsiniz.</small>' : ''}${s.roundsManual && !c.rounds.length ? '<button class="b sm sec" data-act="resetRounds" style="margin-top:4px">Öneriye dön</button>' : ''}</div>`;
+    if (sys === 'swiss') h += `<div><label>İsviçre tur sayısı ${label}</label><input type="number" max="30" data-act="setRounds" value="${s.rounds == null ? '' : s.rounds}" placeholder="girin" min="${Math.max(1, c.rounds.length)}" title="${c.rounds.length ? 'Oynanırken de değiştirilebilir; eşlendirilmiş ' + c.rounds.length + ' turdan az olamaz' : ''}">
+      ${c.rounds.length ? `<small class="muted">Turlar oynanırken değiştirebilirsiniz (en az ${c.rounds.length}).</small>` : ''}${s.roundsManual ? '<button class="b sm sec" data-act="resetRounds" style="margin-top:4px">Öneriye dön</button>' : ''}</div>`;
     else h += `<div><label>Berger devre sayısı</label><select data-act="setDouble" ${started ? 'disabled' : ''}><option value="0" ${!M.effDouble(c) ? 'selected' : ''}>Tek devre (${R.bergerRounds(n, false)} tur)</option><option value="1" ${M.effDouble(c) ? 'selected' : ''}>Çift devre (${R.bergerRounds(n, true)} tur)</option></select></div>`;
     h += `<div><label>1. tur renk kurası (1 nolu sporcu)</label><select data-act="setInitW" ${c.rounds.length && sys === 'swiss' ? 'disabled' : ''}><option value="1" ${s.initialWhite ? 'selected' : ''}>Beyaz ile başlar</option><option value="0" ${!s.initialWhite ? 'selected' : ''}>Siyah ile başlar</option></select></div>
       <div><label>Bye (tur atlama) puanı</label>${sys === 'berger' ? '<select disabled><option>0 puan</option></select><small class="muted">Berger’de dinlenen tur puan almaz.</small>' : `<select data-act="setBye"><option value="1" ${s.byePoints == 1 ? 'selected' : ''}>1 puan (galibiyet)</option><option value="0.5" ${s.byePoints == 0.5 ? 'selected' : ''}>½ puan</option><option value="0" ${s.byePoints == 0 ? 'selected' : ''}>0 puan</option></select>`}</div></div>`;
@@ -61,7 +61,7 @@
         return startRow + h + schedCard(tn, c) + tbSettings(c);
   }
   ACT.setSys = guard((el) => { try { M.setSystem(CAT(), el.value); A.save(); } catch (e) { A.toast(e.message); } A.render(); });
-  ACT.setRounds = guard((el) => { try { M.setRounds(CAT(), el.value); A.save(); } catch (e) { A.toast(e.message); } A.render(); });
+  ACT.setRounds = guard((el) => { try { const c = CAT(), old = c.settings.rounds; M.setRounds(c, el.value); A.save(); if (c.rounds.length && c.settings.rounds !== old) A.toast('Tur sayısı ' + old + ' → ' + c.settings.rounds + ' olarak değiştirildi', 4000); } catch (e) { A.toast(e.message); } A.render(); });
   ACT.resetRounds = guard(() => { M.resetRounds(CAT()); A.save(); A.render(); });
   ACT.setDouble = guard((el) => { const c = CAT(); c.settings.double = el.value === '1'; M.recalcRounds(c); A.save(); A.render(); });
   ACT.setInitW = guard((el) => { CAT().settings.initialWhite = el.value === '1'; A.save(); A.render(); });
