@@ -438,7 +438,7 @@
     o.settings = Object.assign(newSettings(), c.settings || {});
     ['tbSwiss', 'tbBerger'].forEach(k => { if (!Array.isArray(o.settings[k])) o.settings[k] = E.DEFAULT_TB[k === 'tbSwiss' ? 'swiss' : 'berger'].slice(); });
     // Eski varsayılan (direct) Swiss-Manager ile uyuşmuyordu: yalnız eski varsayılan sırayı olduğu gibi taşıyoruz, hakemin özelleştirdiği sıraya dokunmuyoruz.
-    if (o.settings.tbSwiss.join() === 'direct,buchc1,sb,aob,wins') o.settings.tbSwiss = E.DEFAULT_TB.swiss.slice();
+    if (o.settings.tbSwiss.join() === 'direct,buchc1,sb,aob,wins') o.settings.tbSwiss = ['directfide', 'buchc1', 'sb', 'aob', 'wins'];   // yeni varsayılan yalnız Buchholz; eski kayıtlar kendi (TSF) sıralarını korur
     if (!Array.isArray(c.players) || !Array.isArray(c.rounds || [])) throw new Error('Kategori verisi bozuk.');
     const idMap = new Map();
     o.players = c.players.map(p => { const q = fixPlayer(p); idMap.set(p.id, q.id); return q; });

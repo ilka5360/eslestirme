@@ -22,5 +22,20 @@ for (const [ad, dosya] of [['9 sporcu', 'fix_gen09.json'], ['16 sporcu', 'fix_ge
     rd.pairings = s.g.map(p => ({ w: byNo.get(p.w), b: byNo.get(p.b), result: p.res }));
     rd.byes = s.byes.map(b => ({ p: byNo.get(b.n), type: b.type }));
   });
+  if (dosya === 'fix_gen16.json') {
+    /* SM varsayılan eşitlik bozma (yalnız Buchholz): final sıralama (B.No → sıra) SM ekranından */
+    t('16 sporcu: varsayılan eşitlik bozma = SM (Buchholz) ve final sıralama aynı', () => {
+      assert.deepEqual(c.settings.tbSwiss, ['buch']);
+      const E = require('../engine.js');
+      const rows = E.computeStandings(M.stateOf(c), { order: c.settings.tbSwiss });
+      const got = rows.slice(0, 14).map(r => noOf.get(r.p.id) + ':' + r.rank).join(' ');
+      assert.equal(got.split(' ').slice(0, 6).join(' '), '3:1 2:2 1:3 6:4 4:5 9:6');
+      const ranks = new Map(rows.map(r => [noOf.get(r.p.id), r.rank]));
+      assert.equal(ranks.get(10), 7); assert.equal(ranks.get(13), 7);
+      assert.equal(ranks.get(11), 9); assert.equal(ranks.get(16), 9);
+      assert.equal(ranks.get(7), 11); assert.equal(ranks.get(5), 12); assert.equal(ranks.get(12), 13); assert.equal(ranks.get(8), 14);
+      assert.equal(ranks.get(14), 15);
+    });
+  }
 }
 done('test_swissmanager_gen');

@@ -854,11 +854,12 @@
     }
     // Tüm eşitlik bozma ölçütleri de eşitse (Swiss-Manager gibi) ortak sıra: r.tied = true, sıra bir öncekiyle aynı
     const numKeys = (opts.order || []).filter(k => k !== 'direct' && k !== 'directfide');
+    const hasDirect = (opts.order || []).some(k => k === 'direct' || k === 'directfide');
     for (let k = 1; k < final.length; k++) {
       const a = final[k - 1], b = final[k];
       if (a.pts !== b.pts || !numKeys.every(key => (a.tb && a.tb[key]) === (b.tb && b.tb[key]))) continue;
       const hh = (x, y) => (hist.get(x.p.id) || []).filter(e => e.played && e.opp === y.p.id).reduce((t, e) => t + e.pts, 0);
-      if (hh(a, b) !== hh(b, a)) continue;
+      if (hasDirect && hh(a, b) !== hh(b, a)) continue;   // doğrudan karşılaşma ölçütü listede yoksa aralarındaki sonuç bakılmaz (SM)
       b.rank = a.rank; b.tied = true;
     }
     return final;
@@ -866,7 +867,7 @@
 
   /** Varsayılan eşitlik bozma sıraları (TSF "Eşitlik bozma yöntemleri" belgesindeki öneriye göre). */
   const DEFAULT_TB = {
-    swiss:  ['directfide', 'buchc1', 'sb', 'aob', 'wins'], // Swiss-Manager: [11] yalnız tüm eş puanlılar birbiriyle oynamışsa uygulanır (DE) [81] [84] [85] [77] [68]
+    swiss:  ['buch'],                      // Swiss-Manager varsayılanı: yalnız Buchholz (tam) [84]; TSF yönergesi sırası için: directfide, buchc1, sb, aob, wins (Eşitlik bozma ayarından seçilir)
     berger: ['directfide', 'sb', 'wins'],   // SM: DE [81] → SB [85] → WIN [68]
   };
 
