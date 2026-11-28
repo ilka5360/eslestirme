@@ -153,7 +153,7 @@
 
     // Son turda en üst puan grubu için renk gevşetmesi (FIDE C3): puanı > %50 olanlar
     const lastRound = round === totalRounds;
-    const topscorer = (x) => x.score * 2 > (totalRounds - 1);
+    const topscorer = (x) => x.score * 2 >= (totalRounds - 1);
 
     // ------- Round 1 (veya hiç oynanmış maç yoksa): ortadan böl, çapraz eşle
     const firstRound = list.every(x => x.h.length === 0 || x.h.every(y => !y.played));
