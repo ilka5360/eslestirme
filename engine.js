@@ -504,6 +504,7 @@
           let best = null;
           if (t !== null && t < BIG) {
             best = tryCost(t, 6000);                              // o maliyetteki sözlük sırasındaki ilk eşlendirme
+            if (!best) best = tryCost(t, 400000);                 // sınır yetmediyse (yüksek maliyetli bracket) aramayı genişlet
             if (best && c.m > 0) { // C13/C15: MDP ile eşleşen yerleşik, önceki turda da yukarı float yaptıysa ceza; sözlük sırasındaki ilk 60 çözüm arasından en az cezalı
               const upOf = (pairs) => { let u = 0; pairs.forEach(([x, y]) => { let r = null; if (mdpSet.has(x) && !mdpSet.has(y)) r = y; else if (mdpSet.has(y) && !mdpSet.has(x)) r = x; if (r) { const q = r.floatSeq, k = q.length; u += (k >= 1 && q[k - 1] === 'U' ? 10 : 0) + (k >= 2 && q[k - 2] === 'U' ? 1 : 0); } }); return u; };
               let bu = upOf(best.pairs), cnt = 0;
