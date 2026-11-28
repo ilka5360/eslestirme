@@ -175,7 +175,9 @@
     // Atama problemi (Macar algoritması): satırlar (S1 kalanı) sütunlara (S2 boşları) en düşük maliyetle; uyumsuz = engel.
     const BIG = 1e7;
     const pcMemo = new Map();
+    let forbidP = null;   // C13/C15 araması: belirli (MDP, yerleşik) çiftleri geçici olarak yasaklar
     function pairCost(a, b, absMode) {
+      if (forbidP && forbidP(a, b)) return BIG;
       const k = (absMode + 1) * 1e9 + a.no * 1e4 + b.no;
       let v = pcMemo.get(k);
       if (v === undefined) { v = compat(a, b, absMode) ? conflictCost(a, b) : BIG; pcMemo.set(k, v); }
@@ -505,6 +507,17 @@
             if (best && c.m > 0) { // C13/C15: MDP ile eşleşen yerleşik, önceki turda da yukarı float yaptıysa ceza; sözlük sırasındaki ilk 60 çözüm arasından en az cezalı
               const upOf = (pairs) => { let u = 0; pairs.forEach(([x, y]) => { let r = null; if (mdpSet.has(x) && !mdpSet.has(y)) r = y; else if (mdpSet.has(y) && !mdpSet.has(x)) r = x; if (r) { const q = r.floatSeq, k = q.length; u += (k >= 1 && q[k - 1] === 'U' ? 10 : 0) + (k >= 2 && q[k - 2] === 'U' ? 1 : 0); } }); return u; };
               let bu = upOf(best.pairs), cnt = 0;
+              /* Yukarı float (C13/C15): MDP ile eşleşen yerleşik, geçen turlarda yukarı float yaptıysa mümkünse başka yerleşik seçilir. Önce yasaklı çiftlerle (önce tüm cezalılar, sonra yalnız son tur) sözlük sırasındaki ilk çözüm aranır. */
+              if (bu > 0) {
+                const pen1 = (x) => { const q = x.floatSeq, kk = q.length; return (kk >= 1 && q[kk - 1] === 'U' ? 10 : 0) + (kk >= 2 && q[kk - 2] === 'U' ? 1 : 0); };
+                const res = (a2, b2) => (mdpSet.has(a2) && !mdpSet.has(b2) ? b2 : mdpSet.has(b2) && !mdpSet.has(a2) ? a2 : null);
+                for (const lim of [1, 10]) {
+                  forbidP = (a2, b2) => { const r2 = res(a2, b2); return r2 ? pen1(r2) >= lim : false; };
+                  let alt = null; try { alt = tryCost(t, 6000); } finally { forbidP = null; }
+                  if (alt && upOf(alt.pairs) < bu) { best = alt; bu = upOf(alt.pairs); }
+                  if (bu === 0) break;
+                }
+              }
               if (bu > 0) for (const pr of genPairings(c.R, c.m, absMode, t, 6000)) { if (++cnt > 3000) break; const u = upOf(pr.pairs); if (u < bu) { bu = u; best = pr; if (u === 0) break; } }
             }
             if (!best) { // aday ailesinde yok: ikili arama (üstten sınırlı)
