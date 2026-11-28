@@ -1,4 +1,4 @@
-/* Swiss-Manager (.TUNx) ile karşılaştırma: 10 yaş (35 sporcu, 6 tur), 14 yaş (24, 6 tur; 6. tur bilinen fark, test dışı), erkek (14, 4 tur), kız (6, 3 tur).
+/* Swiss-Manager (.TUNx) ile karşılaştırma: 10 yaş (35 sporcu, 6 tur), 14 yaş (24, 6 tur; dosyadaki 6. tur başka motordan, Gacrux çıktısıyla karşılaştırılır), erkek (14, 4 tur), kız (6, 3 tur).
    - Puansız sporcularda başlangıç sırası Swiss-Manager'da kayıt sırasıdır (A–Z değil): numaralar dosyadan verilir.
    - Hükmen yenik olup sonraki turda eşlendirilen sporcu "dilekçeli/devam ediyor" sayılır (c.excuse).
    - Hükmen galibiyet, sonraki turlarda önceki turda "aşağı float" gibi sayılır (bye gibi). */
@@ -25,5 +25,18 @@ for (const [ad, dosya, turSayisi, test] of [['10 yaş (35)', 'fix_10_35_baslangi
     rd.pairings = s.g.map(p => ({ w: byNo.get(p.w), b: byNo.get(p.b), result: p.res }));
     rd.byes = s.byes.map(b => ({ p: byNo.get(b.n), type: b.type }));
   });
+  if (dosya === 'fix_14_24b_baslangic.json') {
+    /* Dosyadaki 6. tur başka motorla/elle yapılmış (JaVaFo ayarlı; SM'nin Gacrux'u ve kendi motoru aynı durumdan bizimle AYNI eşlendirmeyi üretiyor).
+       Aşağıdaki liste, dosya SM'de 5. turdan yeniden eşlendirilince Gacrux'un verdiği 6. tur (beyaz-siyah) ve bye #20'dir. */
+    const GAC6 = '3-1 4-6 2-9 5-13 11-8 19-12 15-7 18-14 24-16 10-22 17-21';
+    const s6 = sm[5];
+    c.skipNext = {}; s6.byes.filter(b => b.type === 'zero').forEach(b => { c.skipNext[byNo.get(b.n)] = 'zero'; });
+    c.excuse = {}; s6.g.forEach(p => { c.excuse[byNo.get(p.w)] = true; c.excuse[byNo.get(p.b)] = true; }); s6.byes.forEach(b => { c.excuse[byNo.get(b.n)] = true; });
+    M.pairRound(c, 6); const rd6 = c.rounds[5];
+    t('14 yaş (24) 6. tur: Gacrux ile aynı (bye en düşük puanlı #20, 23 çekilmiş)', () => {
+      assert.equal(rd6.pairings.map(p => noOf.get(p.w) + '-' + noOf.get(p.b)).sort().join(' '), GAC6.split(' ').sort().join(' '));
+      assert.equal(rd6.byes.map(b => noOf.get(b.p) + b.type[0]).sort().join(), '20b,23z');
+    });
+  }
 }
 done('test_swissmanager_yeni4');

@@ -563,7 +563,10 @@
           const cmpSeq = (a, b) => { const n = Math.min(a.length, b.length); for (let i = 0; i < n; i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; };
           const byeK = (x, y) => (isLast && k === 1) ? (x.c.F[0].score - y.c.F[0].score) : 0;
           const psdK = (x, y) => { const a = x.c.F.map(z => z.score).sort((p, q) => q - p), b = y.c.F.map(z => z.score).sort((p, q) => q - p); for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
-          ranked.sort((x, y) => byeK(x, y) || psdK(x, y) || x.cost - y.cost || x.pen - y.pen || x.upen - y.upen || (x.mseq.length === y.mseq.length && x.mseq.length === mdpSet.size ? cmpSeq(x.mseq, y.mseq) : 0) || x.ex - y.ex || x.exK - y.exK || x.exD - y.exD || cmpSeq(x.seq, y.seq) || x.idx - y.idx);
+          /* PAB (bye) en düşük puanlıya: alt bracket'larda verilecek bye'nin puanı da (sub.bye) aday sıralamasında önce gelir */
+          const byeS = (x) => (isLast && k === 1) ? x.c.F[0].score : (x.c.sub && x.c.sub.bye ? x.c.sub.bye.score : null);
+          const byeK2 = (x, y) => { const a = byeS(x), b = byeS(y); return (a !== null && b !== null) ? a - b : 0; };
+          ranked.sort((x, y) => byeK(x, y) || byeK2(x, y) || psdK(x, y) || x.cost - y.cost || x.pen - y.pen || x.upen - y.upen || (x.mseq.length === y.mseq.length && x.mseq.length === mdpSet.size ? cmpSeq(x.mseq, y.mseq) : 0) || x.ex - y.ex || x.exK - y.exK || x.exD - y.exD || cmpSeq(x.seq, y.seq) || x.idx - y.idx);
           const w = ranked[0];
           yield { pairs: w.pr.pairs.concat(w.c.sub.pairs), bye: w.c.sub.bye };
           return;
