@@ -138,7 +138,7 @@
     const scoreBefore = (id, idx) => (hist.get(id) || []).slice(0, idx).reduce((s, x) => s + x.pts, 0);
     for (const x of info.values()) {
       x.floatSeq = x.h.map((e, i) => {
-        if (e.kind === 'bye') return 'D';
+        if (e.kind === 'bye' || e.kind === 'fwin') return 'D';
         if (e.opp == null || !hist.has(e.opp)) return '-';
         const a = scoreBefore(x.p.id, i), b = scoreBefore(e.opp, i);
         return b < a ? 'D' : b > a ? 'U' : '-';
