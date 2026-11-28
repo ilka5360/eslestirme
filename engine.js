@@ -490,12 +490,14 @@
           return (t === Infinity || t >= BIG) ? null : t;
         }
         const targets = feas.map(c => { const e = exactMin(c.R, c.m); return e !== null ? e : bigMin(c.R, c.m); });
-        let bestCost = Infinity;
-        targets.forEach(t => { if (t !== null && t < bestCost) bestCost = t; });
+        /* FIDE/Swiss-Manager: skor farkı (PSD: aşağı kayanın puanı) renk maliyetinden önce gelir; renk elemesi yalnız aynı kayan-puan grubundaki adaylar arasında yapılır. */
+        const psdKey = (c) => c.F.map(z => z.score).sort((a2, b2) => b2 - a2).join(',');
+        const bestByPsd = new Map();
+        feas.forEach((c, idx) => { const t = targets[idx], kk = psdKey(c); if (t !== null && (!bestByPsd.has(kk) || t < bestByPsd.get(kk))) bestByPsd.set(kk, t); });
         feas.forEach((c, idx) => {
           if (c.R.length > 20 && idx >= 2) return;               // büyük bracket'ta yalnız ilk 2 aday (hız)
           const t = targets[idx];
-          if (t !== null && t > bestCost && !(isLast && k === 1)) return;   // daha pahalı aday elenir (son grupta bye sahibi renkten önce gelir)
+          if (t !== null && bestByPsd.has(psdKey(c)) && t > bestByPsd.get(psdKey(c)) && !(isLast && k === 1)) return;   // daha pahalı aday elenir (son grupta bye sahibi renkten önce gelir)
           const tryCost = (maxCost, lim) => { for (const pr of genPairings(c.R, c.m, absMode, maxCost, lim || 1500)) return pr; return null; };
           let best = null;
           if (t !== null && t < BIG) {
@@ -521,7 +523,7 @@
           best.pairs.forEach(([x, y]) => { const i = pos.get(x), j = pos.get(y); part.set(Math.min(i, j), Math.max(i, j)); });
           const seq = [...part.keys()].sort((a2, b2) => a2 - b2).map(k => part.get(k));
           // S1xS1 (değişim dalı) çiftleri: saf S1/S2 transpozisyonu her zaman önce gelir
-          let ex = 0;
+          let ex = 0, exK = 0, exD = 0;
           { const mdpPaired = new Set();
             best.pairs.forEach(([x, y]) => { if (mdpSet.has(x) && !mdpSet.has(y)) mdpPaired.add(y); else if (mdpSet.has(y) && !mdpSet.has(x)) mdpPaired.add(x); });
             const lres = L.filter(x => !mdpSet.has(x) && !mdpPaired.has(x));
@@ -529,13 +531,17 @@
             const s1 = new Set(lres.slice(0, rp.length));
             // saf transpozisyon: her yerleşik çift bir S1 + bir S2 oyuncusu, aşağı kayan S1'den olmaz
             rp.forEach(([x, y]) => { if (s1.has(x) === s1.has(y)) ex = 1; });
-            c.F.forEach(f => { if (s1.has(f)) ex = 1; }); }
+            c.F.forEach(f => { if (s1.has(f)) ex = 1; });
+            /* FIDE değişim sırası (C.04.3 sıra üretimi): önce değişen oyuncu sayısı, sonra S1 sıra toplamındaki artış en küçük olan */
+            const s1n = new Set(); rp.forEach(([x, y]) => s1n.add(pos.get(x) < pos.get(y) ? x : y));
+            exK = [...s1n].filter(x => !s1.has(x)).length;
+            exD = [...s1n].reduce((a2, x) => a2 + pos.get(x), 0) - [...s1].reduce((a2, x) => a2 + pos.get(x), 0); }
           let upen = 0;
           best.pairs.forEach(([x, y]) => { let r = null; if (mdpSet.has(x) && !mdpSet.has(y)) r = y; else if (mdpSet.has(y) && !mdpSet.has(x)) r = x; if (r) { const q = r.floatSeq, k = q.length; upen += (k >= 1 && q[k - 1] === 'U' ? 10 : 0) + (k >= 2 && q[k - 2] === 'U' ? 1 : 0); } });
           const mseq = []; { const pos2 = new Map(L.map((x, i) => [x, i]));
             best.pairs.forEach(([x, y]) => { const mx = mdpSet.has(x), my = mdpSet.has(y); if (mx && !my) mseq.push([pos2.get(x), pos2.get(y)]); else if (my && !mx) mseq.push([pos2.get(y), pos2.get(x)]); });
             mseq.sort((p, q) => p[0] - q[0]); }
-          ranked.push({ c, mseq: mseq.map(p => p[1]), idx, cost: best.cost, pen: floatPenalty(c.F), upen, pr: best, seq, ex, fp: c.F.map(x => L.indexOf(x)).sort((a2, b2) => b2 - a2) });
+          ranked.push({ c, mseq: mseq.map(p => p[1]), idx, cost: best.cost, pen: floatPenalty(c.F), upen, pr: best, seq, ex, exK, exD, fp: c.F.map(x => L.indexOf(x)).sort((a2, b2) => b2 - a2) });
         });
         if (nodes > budget) return;
         if (ranked.length) {
@@ -543,7 +549,7 @@
           const cmpSeq = (a, b) => { const n = Math.min(a.length, b.length); for (let i = 0; i < n; i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; };
           const byeK = (x, y) => (isLast && k === 1) ? (x.c.F[0].score - y.c.F[0].score) : 0;
           const psdK = (x, y) => { const a = x.c.F.map(z => z.score).sort((p, q) => q - p), b = y.c.F.map(z => z.score).sort((p, q) => q - p); for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
-          ranked.sort((x, y) => byeK(x, y) || psdK(x, y) || x.cost - y.cost || x.pen - y.pen || x.upen - y.upen || (x.mseq.length === y.mseq.length && x.mseq.length === mdpSet.size ? cmpSeq(x.mseq, y.mseq) : 0) || x.ex - y.ex || cmpSeq(x.seq, y.seq) || x.idx - y.idx);
+          ranked.sort((x, y) => byeK(x, y) || psdK(x, y) || x.cost - y.cost || x.pen - y.pen || x.upen - y.upen || (x.mseq.length === y.mseq.length && x.mseq.length === mdpSet.size ? cmpSeq(x.mseq, y.mseq) : 0) || x.ex - y.ex || x.exK - y.exK || x.exD - y.exD || cmpSeq(x.seq, y.seq) || x.idx - y.idx);
           const w = ranked[0];
           yield { pairs: w.pr.pairs.concat(w.c.sub.pairs), bye: w.c.sub.bye };
           return;
