@@ -74,7 +74,8 @@
         if (hist.has(pr.b)) { hist.get(pr.b).push(mk(pr.b, pr.w, 'B', bp)); seen.add(pr.b); }
       }
       for (const by of (rd.byes || [])) {
-        const pts = by.type === 'bye' ? (state.settings.byePoints != null ? +state.settings.byePoints : 1)
+        // PAB puanı turnuva boyunca sabittir (C.04.1:3): tur kaydında 'pts' varsa o, yoksa (içe aktarılan/eski kayıtlar) ayardaki değer
+        const pts = by.type === 'bye' ? (by.pts != null ? +by.pts : (state.settings.byePoints != null ? +state.settings.byePoints : 1))
                   : by.type === 'half' ? 0.5 : 0;
         hist.get(by.p).push({ r, kind: by.type === 'bye' ? 'bye' : by.type === 'half' ? 'half' : 'none',
                               opp: null, color: null, pts, played: false, skip: by.type === 'zero' });
@@ -113,6 +114,27 @@
    *  İSVİÇRE SİSTEMİ (FIDE Dutch ilkeleri)
    * ------------------------------------------------------------------ */
 
+  /** Masa sırası (C.04.2 3.6): üstteki sporcunun puanı, çiftin toplam puanı, üstteki sporcunun TPN'i. x/y: { _hi, _lo } (sıralamada üstteki/alttaki). */
+  function tableCmp(x, y) {
+    const xs = Math.max(x._hi.score, x._lo.score), ys = Math.max(y._hi.score, y._lo.score);
+    return ys - xs || (y._hi.score + y._lo.score) - (x._hi.score + x._lo.score) || x._hi.no - y._hi.no;
+  }
+  /** Bir tur kaydı için float işareti: 'D' aşağı, 'U' yukarı, '-' yok. a/b: oyuncunun ve rakibin tur öncesi puanı. */
+  function floatMark(e, a, b, legacy) {
+    if (legacy) {   // 'sm' (Swiss-Manager uyumu): yarım bye float değil, hükmen yenilgi puan farkına göre işaretlenir
+      if (e.kind === 'bye' || e.kind === 'fwin') return 'D';
+      if (e.opp == null || b == null) return '-';
+      return b < a ? 'D' : b > a ? 'U' : '-';
+    }
+    if (e.kind === 'bye' || e.kind === 'fwin' || e.kind === 'half') return 'D';   // PAB, hükmen galibiyet, yarım bye (oynamadan kayıptan fazla puan)
+    if (e.kind === 'floss' || e.opp == null || b == null) return '-';             // hükmen yenilgi float değildir
+    return b < a ? 'D' : b > a ? 'U' : '-';
+  }
+  function floatMarks(hist, id) {
+    const h = hist.get(id) || []; let sc = 0;
+    return h.map(e => { const a = sc; sc += e.pts; const oh = e.opp != null ? hist.get(e.opp) : null; const b = oh ? oh.filter(z => z.r < e.r).reduce((q, z) => q + z.pts, 0) : null; return floatMark(e, a, b); });
+  }
+
   /**
    * opts: { round, totalRounds, initialWhite:boolean (1 nolu sporcu 1. turda beyaz mı),
    *         nodeBudget }
@@ -121,6 +143,9 @@
   function pairSwiss(state, opts) {
     const round = opts.round;
     const totalRounds = opts.totalRounds;
+    // pairMode: 'sm' (varsayılan; Swiss-Manager ile uyumlu) | 'fide2026' (manual metnine birebir: topscorer '>', hükmenli çift tekrar eşlenebilir,
+    // yarım bye PAB'ı engellemez, 1. tur rengi TPN paritesi). Bkz. _plan/uygulama_plani.md madde 1, 6, 7, 12.
+    const fideP = !!(opts.pairMode ? opts.pairMode === 'fide2026' : (state.settings && state.settings.pairMode) === 'fide2026');
     const hist = buildHistory(state, round - 1);
     const active = state.players.filter(p => p.status !== 'withdrawn' && (p.joinRound || 1) <= round &&
                                              !(state.rounds[round - 1] && (state.rounds[round - 1].skip || []).includes(p.id)));
@@ -129,20 +154,18 @@
     for (const p of active) {
       const h = hist.get(p.id) || [];
       const ci = colorInfo(h);
-      const opps = new Set(h.filter(x => x.opp != null).map(x => x.opp));
-      const gotUnplayedPoint = h.some(x => !x.played && x.pts > 0 && (x.kind === 'bye' || x.kind === 'fwin' || x.kind === 'half'));
+      // SM UYUMU İÇİN BİLİNÇLİ SAPMA: SM'de hükmenle biten çift tekrar eşlenemez; manual C.04.3 [C1] notu serbest bırakır ('fide2026').
+      const opps = new Set(h.filter(x => x.opp != null && (!fideP || x.kind === 'game')).map(x => x.opp));
+      // [C2]: PAB, hükmen galibiyet (ve tam puanlı bye) alan tekrar PAB alamaz; PAB değeri 0 olsa da geçerlidir (pts şartı yok).
+      // SM UYUMU İÇİN BİLİNÇLİ SAPMA: SM yarım puanlık (istek) bye'ı da engel sayar; 'fide2026'da sayılmaz (C.04.1:4).
+      const gotUnplayedPoint = h.some(x => !x.played && (x.kind === 'bye' || x.kind === 'fwin' || (!fideP && x.kind === 'half')));
       // aşağı kayma geçmişi (son tur): önceki turda daha düşük puanlıyla eşlendiyse
-      info.set(p.id, { p, no: p.no, score: totalPoints(h), ci, opps, gotUnplayedPoint, h });
+      info.set(p.id, { p, no: p.no, score: totalPoints(h), ci, opps, gotUnplayedPoint, h, gp: h.filter(x => x.played).length });
     }
-    // Float geçmişi (FIDE C.04.3 C12-C15): her tur için 'D' aşağı, 'U' yukarı, '-' float yok. Bye = aşağı float.
+    // Float geçmişi (FIDE C.04.3 C12-C15): her tur için 'D' aşağı, 'U' yukarı, '-' float yok. PAB / hükmen galibiyet / yarım bye = aşağı float; hükmen yenilgi float değildir (C.04.1:4, 1.4.3).
     const scoreBefore = (id, idx) => (hist.get(id) || []).slice(0, idx).reduce((s, x) => s + x.pts, 0);
     for (const x of info.values()) {
-      x.floatSeq = x.h.map((e, i) => {
-        if (e.kind === 'bye' || e.kind === 'fwin') return 'D';
-        if (e.opp == null || !hist.has(e.opp)) return '-';
-        const a = scoreBefore(x.p.id, i), b = scoreBefore(e.opp, i);
-        return b < a ? 'D' : b > a ? 'U' : '-';
-      });
+      x.floatSeq = x.h.map((e, i) => floatMark(e, scoreBefore(x.p.id, i), e.opp != null && hist.has(e.opp) ? scoreBefore(e.opp, i) : null, !fideP));
     }
     // Aşağı kayacak oyuncular için ceza: bir önceki turda da aşağı kayanlar (C12) ağır, iki tur önce kayanlar (C14) hafif
     const floatPenalty = (F) => F.reduce((s, x) => {
@@ -151,9 +174,10 @@
     }, 0);
     const list = active.map(p => info.get(p.id)).sort((a, b) => b.score - a.score || a.no - b.no);
 
-    // Son turda en üst puan grubu için renk gevşetmesi (FIDE C3): puanı > %50 olanlar
+    // Son turda topscorer (puanı %50'nin üstünde olan) için renk gevşetmesi (FIDE C3)
     const lastRound = round === totalRounds;
-    const topscorer = (x) => x.score * 2 >= (totalRounds - 1);
+    // SM UYUMU İÇİN BİLİNÇLİ SAPMA: SM, %50'yi de topscorer sayar (coklu 10 yaş-40, 6. tur ile doğrulandı); manual 1.8 'over 50%' (> ) ister → 'fide2026'.
+    const topscorer = (x) => (fideP ? x.score * 2 > (totalRounds - 1) : x.score * 2 >= (totalRounds - 1));
 
     // ------- Round 1 (veya hiç oynanmış maç yoksa): ortadan böl, çapraz eşle
     const firstRound = list.every(x => x.h.length === 0 || x.h.every(y => !y.played));
@@ -215,7 +239,7 @@
       if (a.opps.has(b.p.id)) return false;
       if (a.ci.pref && b.ci.pref && a.ci.pref === b.ci.pref && a.ci.strength === 2 && b.ci.strength === 2) {
         if (absMode <= -1) return true;
-        if (lastRound && topscorer(a) && topscorer(b)) return true;
+        if (lastRound && (topscorer(a) || topscorer(b))) return true;   // [C3] (manual 2.1.3): topscorer olmayan, topscorer ile mutlak tercih çakışmasında da eşlenebilir
         return false;
       }
       return true;
@@ -493,7 +517,8 @@
         }
         const targets = feas.map(c => { const e = exactMin(c.R, c.m); return e !== null ? e : bigMin(c.R, c.m); });
         /* FIDE/Swiss-Manager: skor farkı (PSD: aşağı kayanın puanı) renk maliyetinden önce gelir; renk elemesi yalnız aynı kayan-puan grubundaki adaylar arasında yapılır. */
-        const psdKey = (c) => c.F.map(z => z.score).sort((a2, b2) => b2 - a2).join(',');
+        const byeOf = (c) => (isLast && k === 1) ? c.F[0] : ((c.sub && c.sub.bye) || null);
+        const psdKey = (c) => c.F.map(z => z.score).sort((a2, b2) => b2 - a2).join(',') + '|' + (byeOf(c) ? byeOf(c).score + (fideP ? ':' + byeOf(c).gp : '') : '');
         const bestByPsd = new Map();
         feas.forEach((c, idx) => { const t = targets[idx], kk = psdKey(c); if (t !== null && (!bestByPsd.has(kk) || t < bestByPsd.get(kk))) bestByPsd.set(kk, t); });
         feas.forEach((c, idx) => {
@@ -550,23 +575,38 @@
             const s1n = new Set(); rp.forEach(([x, y]) => s1n.add(pos.get(x) < pos.get(y) ? x : y));
             exK = [...s1n].filter(x => !s1.has(x)).length;
             exD = [...s1n].reduce((a2, x) => a2 + pos.get(x), 0) - [...s1].reduce((a2, x) => a2 + pos.get(x), 0); }
-          let upen = 0;
-          best.pairs.forEach(([x, y]) => { let r = null; if (mdpSet.has(x) && !mdpSet.has(y)) r = y; else if (mdpSet.has(y) && !mdpSet.has(x)) r = x; if (r) { const q = r.floatSeq, k = q.length; upen += (k >= 1 && q[k - 1] === 'U' ? 10 : 0) + (k >= 2 && q[k - 2] === 'U' ? 1 : 0); } });
+          const sdv = (bp, cc, kind, fl) => {
+            // kind 1/3: MDP'ler (önceki tur / iki tur önce downfloat) ; 2/4: MDP rakibi yerleşikler (upfloat)
+            const prev = (kind === 1 || kind === 2) ? 1 : 2; const out = [];
+            const has = (z) => { const q = z.floatSeq, kk = q.length; return kk >= prev && q[kk - prev] === fl; };
+            if (kind === 1 || kind === 3) {
+              cc.F.forEach(f => { if (mdpSet.has(f) && has(f)) out.push(1e6); });   // tekrar kayan MDP: farkı her yerleşik farkından büyük
+              bp.pairs.forEach(([x, y]) => { let m = null, r = null; if (mdpSet.has(x) && !mdpSet.has(y)) { m = x; r = y; } else if (mdpSet.has(y) && !mdpSet.has(x)) { m = y; r = x; } if (m && has(m)) out.push(m.score - r.score); });
+            } else {
+              bp.pairs.forEach(([x, y]) => { let m = null, r = null; if (mdpSet.has(x) && !mdpSet.has(y)) { m = x; r = y; } else if (mdpSet.has(y) && !mdpSet.has(x)) { m = y; r = x; } if (m && has(r)) out.push(m.score - r.score); });
+            }
+            return out.sort((a, b) => b - a);
+          };
+          let upen = 0, u1 = 0, u2 = 0;
+          best.pairs.forEach(([x, y]) => { let r = null; if (mdpSet.has(x) && !mdpSet.has(y)) r = y; else if (mdpSet.has(y) && !mdpSet.has(x)) r = x; if (r) { const q = r.floatSeq, k = q.length; if (k >= 1 && q[k - 1] === 'U') u1++; if (k >= 2 && q[k - 2] === 'U') u2++; } });
+          let d1 = 0, d2 = 0; c.F.forEach(f => { if (mdpSet.has(f)) return; const q = f.floatSeq, k = q.length; if (k >= 1 && q[k - 1] === 'D') d1++; if (k >= 2 && q[k - 2] === 'D') d2++; });
           const mseq = []; { const pos2 = new Map(L.map((x, i) => [x, i]));
             best.pairs.forEach(([x, y]) => { const mx = mdpSet.has(x), my = mdpSet.has(y); if (mx && !my) mseq.push([pos2.get(x), pos2.get(y)]); else if (my && !mx) mseq.push([pos2.get(y), pos2.get(x)]); });
             mseq.sort((p, q) => p[0] - q[0]); }
-          ranked.push({ c, mseq: mseq.map(p => p[1]), idx, cost: best.cost, pen: floatPenalty(c.F), upen, pr: best, seq, ex, exK, exD, fp: c.F.map(x => L.indexOf(x)).sort((a2, b2) => b2 - a2) });
+          ranked.push({ c, mseq: mseq.map(p => p[1]), idx, cost: best.cost, pen: fideP ? 0 : floatPenalty(c.F), upen: fideP ? 0 : u1 * 10 + u2, d1, d2, u1, u2, v18: sdv(best, c, 1, 'D'), v19: sdv(best, c, 2, 'U'), v20: sdv(best, c, 3, 'D'), v21: sdv(best, c, 4, 'U'), pr: best, seq, ex, exK, exD, fp: c.F.map(x => L.indexOf(x)).sort((a2, b2) => b2 - a2) });
         });
         if (nodes > budget) return;
         if (ranked.length) {
           const cmpFp = (a, b) => { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return b[i] - a[i]; return 0; };
+          const cmpV = (a, b) => { for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; };
           const cmpSeq = (a, b) => { const n = Math.min(a.length, b.length); for (let i = 0; i < n; i++) if (a[i] !== b[i]) return a[i] - b[i]; return a.length - b.length; };
+          const byeG = (x, y) => { const a = byeOf(x.c), b = byeOf(y.c); return (a && b) ? b.gp - a.gp : 0; };
           const byeK = (x, y) => (isLast && k === 1) ? (x.c.F[0].score - y.c.F[0].score) : 0;
           const psdK = (x, y) => { const a = x.c.F.map(z => z.score).sort((p, q) => q - p), b = y.c.F.map(z => z.score).sort((p, q) => q - p); for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
           /* PAB (bye) en düşük puanlıya: alt bracket'larda verilecek bye'nin puanı da (sub.bye) aday sıralamasında önce gelir */
           const byeS = (x) => (isLast && k === 1) ? x.c.F[0].score : (x.c.sub && x.c.sub.bye ? x.c.sub.bye.score : null);
           const byeK2 = (x, y) => { const a = byeS(x), b = byeS(y); return (a !== null && b !== null) ? a - b : 0; };
-          ranked.sort((x, y) => byeK(x, y) || byeK2(x, y) || psdK(x, y) || x.cost - y.cost || x.pen - y.pen || x.upen - y.upen || (x.mseq.length === y.mseq.length && x.mseq.length === mdpSet.size ? cmpSeq(x.mseq, y.mseq) : 0) || x.ex - y.ex || x.exK - y.exK || x.exD - y.exD || cmpSeq(x.seq, y.seq) || x.idx - y.idx);
+          ranked.sort((x, y) => byeK(x, y) || byeK2(x, y) || psdK(x, y) || (!fideP ? (x.cost - y.cost || x.pen - y.pen || x.upen - y.upen) : (byeG(x, y) || x.cost - y.cost || x.d1 - y.d1 || x.u1 - y.u1 || x.d2 - y.d2 || x.u2 - y.u2 || cmpV(x.v18, y.v18) || cmpV(x.v19, y.v19) || cmpV(x.v20, y.v20) || cmpV(x.v21, y.v21))) || (x.mseq.length === y.mseq.length && x.mseq.length === mdpSet.size ? cmpSeq(x.mseq, y.mseq) : 0) || x.ex - y.ex || x.exK - y.exK || x.exD - y.exD || cmpSeq(x.seq, y.seq) || x.idx - y.idx);
           const w = ranked[0];
           yield { pairs: w.pr.pairs.concat(w.c.sub.pairs), bye: w.c.sub.bye };
           return;
@@ -591,51 +631,97 @@
     const out = [];
     sol.pairs.forEach(([a, b]) => {
       let hi = (a.score !== b.score ? a.score > b.score : a.no < b.no) ? a : b, lo = hi === a ? b : a;       // hi: sıralamada üstteki (önce puan, sonra küçük no)
-      let w, bl;
+      let w, bl, rule, why;
       if (firstRound) {
         // pair index'e göre değil, S1'in sırasına göre: üstteki oyuncunun sırası tek ise ilk renk
-        const idxHi = list.indexOf(hi);
+        // SM UYUMU İÇİN BİLİNÇLİ SAPMA: SM, renkleri listedeki sıraya göre verir; manual 5.2.5 TPN paritesi ister ('fide2026')
+        const idxHi = fideP ? hi.no - 1 : list.indexOf(hi);
         const hiWhite = (idxHi % 2 === 0) ? initW : !initW;
         w = hiWhite ? hi : lo; bl = hiWhite ? lo : hi;
+        rule = '5.2.5'; why = 'ilk tur: ' + (fideP ? 'üstteki sporcunun başlangıç sıra numarası paritesine' : 'üstteki sporcunun listedeki sırasına') + ' göre başlangıç rengi (1 numaralı sporcu ' + (initW ? 'beyaz' : 'siyah') + ' başlar)';
       } else {
         const col = assignColors(hi, lo, initW);
-        w = col.w; bl = col.b;
+        w = col.w; bl = col.b; rule = col.rule; why = col.why;
       }
-      out.push({ w: w.p.id, b: bl.p.id, _hi: hi, _lo: lo });
+      out.push({ w: w.p.id, b: bl.p.id, _hi: hi, _lo: lo, _rule: rule, _why: why });
     });
     // masa sırası: üstteki oyuncunun puanı, toplam puan, üstteki oyuncunun no'su
-    out.sort((x, y) => {
-      const xs = Math.max(x._hi.score, x._lo.score), ys = Math.max(y._hi.score, y._lo.score);
-      return ys - xs || (y._hi.score + y._lo.score) - (x._hi.score + x._lo.score) || Math.min(x._hi.no, x._lo.no) - Math.min(y._hi.no, y._lo.no);
-    });
+    out.sort(tableCmp);
     const pairs = out.map((o, i) => ({ board: i + 1, w: o.w, b: o.b, result: null }));
-    return { pairs, bye: sol.bye ? sol.bye.p.id : null, notes, relaxedLevel: usedLevel };
+    /* C.04.1:9 — 'neden bu eşleşme' açıklaması: eşlendirmeyi DEĞİŞTİRMEZ, sonuçtan sonradan üretilir */
+    const mark = (x) => x.floatSeq.map((m, i) => (m === '-' ? '' : (i + 1) + '. tur ' + (m === 'D' ? 'aşağı' : 'yukarı') + ' float')).filter(Boolean).slice(-2);
+    const explain = out.map((o, i) => {
+      const lines = [], hi = o._hi, lo = o._lo;
+      if (firstRound) { lines.push('1. tur: üst yarı (S1) ve alt yarı (S2) çapraz eşlendi: #' + hi.no + ' (S1) – #' + lo.no + ' (S2).'); }
+      else if (hi.score === lo.score) lines.push('Aynı puan grubu (' + hi.score + ' puan); S1/S2 ortadan bölme ve transpozisyon sırasına göre eşlendi.');
+      else lines.push(hi.score + ' puanlı gruptan aşağı kayan (float) #' + hi.no + ', ' + lo.score + ' puanlı #' + lo.no + ' ile eşlendi (puan grubunda uygun/yeterli rakip kalmadı).');
+      lines.push('Renk (' + o._rule + '): ' + o._why + '.');
+      if (!firstRound) {
+        const cs = (x) => x.ci.pref ? ('#' + x.no + ' tercihi ' + (x.ci.pref === 'W' ? 'beyaz' : 'siyah') + (x.ci.strength === 2 ? ' (mutlak)' : x.ci.strength === 1 ? ' (güçlü)' : ' (hafif)')) : ('#' + x.no + ' renk tercihi yok');
+        lines.push('Renk tercihleri: ' + cs(hi) + '; ' + cs(lo) + '.');
+        if (lastRound && hi.ci.pref && hi.ci.pref === lo.ci.pref && hi.ci.strength === 2 && lo.ci.strength === 2) lines.push('Son tur istisnası: topscorer için mutlak renk tercihi çakışması serbest ([C3]).');
+        const fl = mark(hi).concat(mark(lo)); if (fl.length) lines.push('Önceki float geçmişi: #' + hi.no + ' ' + (mark(hi).join(', ') || '–') + '; #' + lo.no + ' ' + (mark(lo).join(', ') || '–') + '.');
+      }
+      return { board: i + 1, w: o.w, b: o.b, lines };
+    });
+    if (sol.bye) { const bx = sol.bye; explain.push({ board: null, bye: bx.p.id, lines: ['PAB: puan grubu tek sayıda; en düşük puanlı (' + bx.score + ' puan) ve daha önce PAB / hükmen galibiyet almamış sporcu (#' + bx.no + ') seçildi ([C2]); [C9]: oynadığı oyun sayısı ' + bx.h.filter(z => z.played).length + '.'] }); }
+    if (usedLevel < 0) explain.push({ board: null, lines: ['DİKKAT: mutlak renk kuralı ihlal edilmeden eşlendirme bulunamadı; elle kontrol edin.'] });
+    return { pairs, bye: sol.bye ? sol.bye.p.id : null, notes, relaxedLevel: usedLevel, explain };
   }
 
-  /** İki oyuncunun rengini belirler (FIDE Dutch E.1–E.5). a: sıralamada üstte. */
+  /** İki oyuncunun rengini belirler (FIDE Dutch E.1–E.5). a: sıralamada üstte. Dönüş: { w, b, rule, why } (rule: manual maddesi, why: Türkçe gerekçe). */
   function assignColors(a, b, initW) {
     const pa = a.ci, pb = b.ci;
-    const give = (wa) => (wa ? { w: a, b: b } : { w: b, b: a });
-    if (pa.pref && pb.pref && pa.pref !== pb.pref) return give(pa.pref === 'W');
-    if (pa.pref && !pb.pref) return give(pa.pref === 'W');
-    if (pb.pref && !pa.pref) return give(pb.pref !== 'W');
+    const give = (wa, rule, why) => (wa ? { w: a, b: b, rule, why } : { w: b, b: a, rule, why });
+    const kind = (x) => (x.strength === 2 ? 'mutlak' : x.strength === 1 ? 'güçlü' : 'hafif');
+    if (pa.pref && pb.pref && pa.pref !== pb.pref) return give(pa.pref === 'W', '5.2.1', 'iki sporcunun renk tercihi de karşılandı');
+    if (pa.pref && !pb.pref) return give(pa.pref === 'W', '5.2.1', 'yalnız #' + a.no + ' sporcunun renk tercihi var; o karşılandı');
+    if (pb.pref && !pa.pref) return give(pb.pref !== 'W', '5.2.1', 'yalnız #' + b.no + ' sporcunun renk tercihi var; o karşılandı');
     if (!pa.pref && !pb.pref) {
       const aOdd = a.no % 2 === 1;                   // TPN tek ise ilk renk
-      return give(aOdd ? initW : !initW);
+      return give(aOdd ? initW : !initW, '5.2.5', 'ikisinin de renk tercihi yok; üstteki sporcunun TPN paritesine göre başlangıç rengi');
     }
     // aynı rengi istiyorlar
     if (pa.strength !== pb.strength) {
-      return pa.strength > pb.strength ? give(pa.pref === 'W') : give(pb.pref !== 'W');
+      return pa.strength > pb.strength ? give(pa.pref === 'W', '5.2.2', 'aynı rengi istiyorlar; daha güçlü tercih (' + kind(pa) + ' > ' + kind(pb) + ') #' + a.no + ' için karşılandı')
+                                       : give(pb.pref !== 'W', '5.2.2', 'aynı rengi istiyorlar; daha güçlü tercih (' + kind(pb) + ' > ' + kind(pa) + ') #' + b.no + ' için karşılandı');
+    }
+    // 5.2.2: iki mutlak tercih çakışırsa renk farkı (|cd|) daha geniş olan tercihini alır
+    if (pa.strength === 2 && pb.strength === 2 && Math.abs(pa.cd) !== Math.abs(pb.cd)) {
+      return Math.abs(pa.cd) > Math.abs(pb.cd) ? give(pa.pref === 'W', '5.2.2', 'iki mutlak tercih çakıştı; renk farkı daha geniş olan #' + a.no + ' karşılandı')
+                                               : give(pb.pref !== 'W', '5.2.2', 'iki mutlak tercih çakıştı; renk farkı daha geniş olan #' + b.no + ' karşılandı');
     }
     // E.3: son farklı renk oynadıkları turu bul ve değiştir
     const ha = a.h.filter(x => x.played), hb = b.h.filter(x => x.played);
     let i = ha.length - 1, j = hb.length - 1;
     while (i >= 0 && j >= 0) {
-      if (ha[i].color !== hb[j].color) return give(opposite(ha[i].color) === 'W');
+      if (ha[i].color !== hb[j].color) return give(opposite(ha[i].color) === 'W', '5.2.3', 'tercihler eşit güçte; renkler son farklı oynandıkları turdaki renklerin tersine verildi');
       i--; j--;
     }
     // E.4: üstteki oyuncunun tercihi
-    return give(pa.pref === 'W');
+    return give(pa.pref === 'W', '5.2.4', 'tercihler eşit güçte; sıralamada üstteki sporcunun (#' + a.no + ') tercihi karşılandı');
+  }
+  /** Verilen iki oyuncu için (upto. tura kadar geçmişle) renk önerisi: { w, b, rule, why } (id döner). 6.7(3) gibi elle eşleşmelerde kullanılır. */
+  function colorFor(state, idA, idB, initW, upto) {
+    const hist = buildHistory(state, upto);
+    const mkI = (id) => { const p = state.players.find(x => x.id === id), h = hist.get(id) || []; return { p, no: p.no, score: totalPoints(h), ci: colorInfo(h), h }; };
+    const a = mkI(idA), b = mkI(idB);
+    const hiA = a.score !== b.score ? a.score > b.score : a.no < b.no;
+    const col = assignColors(hiA ? a : b, hiA ? b : a, initW !== false);
+    return { w: col.w.p.id, b: col.b.p.id, rule: col.rule, why: col.why };
+  }
+  /** 'Neden eşleşmedi?' (C.04.1:9): A ile B'nin bu turda eşlenemeyeceğinin gerekçeleri (boşsa engel görünmüyor). */
+  function explainNot(state, opts, idA, idB) {
+    const round = opts.round, hist = buildHistory(state, round - 1);
+    const ha = hist.get(idA) || [], hb = hist.get(idB) || [], out = [];
+    const sa = totalPoints(ha), sb = totalPoints(hb), ca = colorInfo(ha), cb = colorInfo(hb);
+    const fideP = !!(opts.pairMode ? opts.pairMode === 'fide2026' : (state.settings && state.settings.pairMode) === 'fide2026');
+    if (ha.some(x => x.opp === idB && (!fideP || x.kind === 'game'))) out.push('Daha önce karşılaştılar (aynı rakiple ikinci kez eşlenemez).');
+    if (ca.pref && ca.pref === cb.pref && ca.strength === 2 && cb.strength === 2) out.push('İkisinin de aynı yönde mutlak renk tercihi var (' + (ca.pref === 'W' ? 'beyaz' : 'siyah') + ').');
+    if (sa !== sb) out.push('Farklı puan grubundalar (' + sa + ' ve ' + sb + ' puan); yalnız aşağı kayan (float) olarak eşlenebilirler.');
+    const unp = (h) => h.some(x => !x.played && (x.kind === 'bye' || x.kind === 'fwin' || (!fideP && x.kind === 'half')));
+    if (unp(ha) || unp(hb)) out.push('Bir sporcu daha önce oynamadan puan aldı (PAB / hükmen galibiyet); tekrar bye alamaz.');
+    return out;
   }
 
   /* ------------------------------------------------------------------ *
@@ -702,10 +788,10 @@
     sb:       { name: 'Sonneborn-Berger eşitlik bozma değişkeni (2023) [85]', short: 'SB', desc: 'Sonneborn-Berger: yenilen rakiplerin puanları + berabere kalınanların puanlarının yarısı. Oynanmayan oyunlar sanal rakipli hesaplanır.' },
     fide86:   { name: 'FIDE eşitlik bozma [86]', short: 'F86', desc: 'FIDE eşitlik bozma dizisi: Buchholz alttan −1 → Buchholz → Sonneborn-Berger sırasıyla tek ölçüt olarak uygulanır.' },
     koya:     { name: 'Koya System (KS) [87]', short: 'Koya', desc: 'Koya: toplam puanın %50’si ve üzerini alan rakiplere karşı alınan puanların toplamı.' },
-    tpr:      { name: 'Performans eşitlik bozma ölçütleri – TPR [88]', short: 'TPR', desc: 'TPR (turnuva performans ratingi): rakip rating ortalaması + dp tablosu (puan yüzdesine göre). [88] ailesinden PTP, APRO, APPO ayrı satır olarak da eklenebilir.' },
-    ptp:      { name: 'Performans eşitlik bozma ölçütleri – PTP [88]', short: 'PTP', desc: 'PTP (mükemmel turnuva performansı): rakiplere karşı beklenen toplam puanı gerçek puana eşitleyen/aşan en küçük rating.' },
-    apro:     { name: 'Performans eşitlik bozma ölçütleri – APRO [88]', short: 'APRO', desc: 'APRO: rakiplerin PTP değerlerinin ortalaması.' },
-    appo:     { name: 'Performans eşitlik bozma ölçütleri – APPO [88]', short: 'APPO', desc: 'APPO: rakiplerin TPR (performans) değerlerinin ortalaması.' },
+    tpr:      { name: 'Performans eşitlik bozma ölçütleri – TPR [88]', short: 'TPR', desc: 'TPR (turnuva performans ratingi): rakip rating ortalaması + dp tablosu (puan yüzdesine göre). [88] ailesinden PTP, APRO, APPO ayrı satır olarak da eklenebilir. Not: ARO yuvarlaması yalnız ‘FIDE 2026’ modunda (0,5 yukarı) yapılır.' },
+    ptp:      { name: 'Performans eşitlik bozma ölçütleri – PTP [88]', short: 'PTP', desc: 'PTP (mükemmel turnuva performansı): rakiplere karşı beklenen toplam puanı gerçek puana eşitleyen/aşan en küçük rating. Sıfır puanda (manual 10.3): en düşük rakip ratingi − 800.' },
+    apro:     { name: 'Performans eşitlik bozma ölçütleri – APRO [88]', short: 'APRO', desc: 'APRO (manual 10.4): rakiplerin TPR (performans) değerlerinin ortalaması.' },
+    appo:     { name: 'Performans eşitlik bozma ölçütleri – APPO [88]', short: 'APPO', desc: 'APPO (manual 10.5): rakiplerin PTP değerlerinin ortalaması.' },
     won:      { name: 'Galibiyet Sayısı (WON – hükmen kazançlar dahil)', short: 'Gal+', desc: 'Oynanarak ve hükmen kazanılan oyun sayısı (bye hariç).' },
     buch:     { name: 'Buchholz (kesmesiz, sanal rakipli)', short: 'Bh', desc: 'Tam Buchholz: tüm rakiplerin puanları toplamı; oynanmayan oyunlarda sanal rakip kullanılır.' },
     buchc2:   { name: 'Buchholz Alttan -2', short: 'Bh-2', desc: 'Buchholz: en düşük 2 rakip puanı çıkarılır.' },
@@ -718,9 +804,81 @@
     progc1:   { name: 'Eksiltilmiş Kademeli – ilk 1 tur hariç', short: 'Kad-1', desc: 'Kademeli toplamda ilk tur sayılmaz.' },
     progc2:   { name: 'Eksiltilmiş Kademeli – ilk 2 tur hariç', short: 'Kad-2', desc: 'Kademeli toplamda ilk 2 tur sayılmaz.' },
     progc3:   { name: 'Eksiltilmiş Kademeli – ilk 3 tur hariç', short: 'Kad-3', desc: 'Kademeli toplamda ilk 3 tur sayılmaz.' },
+    sbc1:     { name: 'Sonneborn-Berger alttan −1 (SB-C1; FIDE 14.1.1.d)', short: 'SB-1', desc: 'Sonneborn-Berger toplamından en küçük çarpım çıkarılır. Swiss-Manager gibi (‘sm’, ‘fide’): en küçük çarpım; ‘FIDE 2026’ modunda Madde 16 kuralı (en düşük puanlı rakibin çarpımı ile en küçük VUR çarpımından büyüğü) uygulanır.' },
+    bpg:      { name: 'Siyahla oynanan oyun sayısı (BPG; manual 7.3)', short: 'BPG', desc: 'Siyah taşlarla fiilen oynanan oyun sayısı (hükmen ve bye hariç). Büyük değer öndedir.' },
+    std:      { name: 'Standart puan (STD; manual 7.7)', short: 'STD', desc: 'Sonuçların 1 / ½ / 0 eşlemesiyle toplamı. Bu uygulamada puanlama sabit 1-½-0 olduğundan toplam puana eşittir (ölçüt olarak ayırt edici değildir; liste tamlığı için vardır).' },
+    fb:       { name: 'Buchholz – son tur ½-½ sayılarak (FB; manual 8.3)', short: 'FB', desc: 'Buchholz, son turdaki tüm eşlenmiş oyunlar ½-½ sayılarak hesaplanır (son turun sonuçlarından bağımsızdır). Oynanmamış turlar Madde 16 kuralıyla (sanal rakip) değerlendirilir.' },
+    fbc1:     { name: 'FB alttan −1 (FB-C1; manual 8.3)', short: 'FB-1', desc: 'FB Buchholz’undan alttan 1 değer (VUR varsa en küçük VUR katkısı) çıkarılır.' },
+    tpn:      { name: 'Başlangıç sıra numarası – küçük önde (TPN; manual 7.8)', short: 'TPN', desc: 'Başlangıç sıra numarası küçük olan öndedir.' },
+    tpnr:     { name: 'Başlangıç sıra numarası – büyük önde (TPN ters)', short: 'TPN↓', desc: 'Başlangıç sıra numarası büyük olan öndedir.' },
+    rtng:     { name: 'Başlangıç rating – büyük önde (RTNG; manual 10.6)', short: 'RTNG', desc: 'Sporcunun başlangıç ratingi (UKD/ELO’dan yüksek olan) büyük olan öndedir. Puansız (rating 0) sporcu bulunan turnuvalarda rating tabanlı ölçütler önerilmez (manual Madde 10).' },
+    rtngr:    { name: 'Başlangıç rating – küçük önde (RTNG ters)', short: 'RTNG↓', desc: 'Başlangıç ratingi küçük olan öndedir.' },
     kashdan:  { name: 'Kashdan (galibiyet 4, beraberlik 2, mağlubiyet 1, oynamadan alınan puan 2)', short: 'Kas', desc: 'Kashdan: galibiyet 4, beraberlik 2, mağlubiyet 1, oynamadan alınan puan 2 sayılır; oynamayan 0.' },
   };
 
+
+  /* ---- Madde 16 (FIDE Arbiter Manual 2026 C.07) saf yardımcıları ---- */
+  /** hist (buildHistory) -> her oyuncu için sınıflandırılmış kayıtlar:
+   *  cat: 'game' | '16.2.1' (PAB/tam bye) | '16.2.2' (hükmen galibiyet) | '16.2.4' (hükmen yenilgi, VUR) | '16.2.3' / '16.2.5' (istek bye'ı / gelmeme, VUR).
+   *  Katılımdan önceki ('none', r < joinRound) turlar yok sayılır. İstek bye'ı: kendinden sonra VUR olmayan bir tur varsa 16.2.3, yoksa 16.2.5. */
+  function f26Records(hist, players) {
+    const out = new Map();
+    for (const p of players) {
+      const jr = p.joinRound || 1, recs = [];
+      for (const e of (hist.get(p.id) || [])) {
+        if (e.kind === 'game') recs.push({ e, cat: 'game', vur: false });
+        else if (e.kind === 'none' && e.r < jr) continue;
+        else if (e.kind === 'bye') recs.push({ e, cat: '16.2.1', vur: false });
+        else if (e.kind === 'fwin') recs.push({ e, cat: '16.2.2', vur: false });
+        else if (e.kind === 'floss') recs.push({ e, cat: '16.2.4', vur: true });
+        else recs.push({ e, cat: 'req', vur: true });
+      }
+      recs.forEach((z, i) => { if (z.cat === 'req') z.cat = recs.slice(i + 1).some(y => !y.vur) ? '16.2.3' : '16.2.5'; });
+      out.set(p.id, recs);
+    }
+    return out;
+  }
+  /** Katkı listeleri: Map id -> { adj, items:[{v,res,vur,played,opp,r,cat}] }. ptsOf(id): gerçek puan; N: ara sıralamada oynanan tur sayısı.
+   *  adj (16.3) = puan + 16.2.5 turları için (½ − verilen puan). Oynanmış oyun: v = rakibin adj'ı. Oynanmamış: v = min(kendi puanı, tavan);
+   *  tavan: hükmen (16.2.2/16.2.4) için planlanan rakibin adj'ı, diğerleri için ½·N. */
+  function f26Contribs(recs, ptsOf, N) {
+    const adj = new Map();
+    for (const [id, rs] of recs) adj.set(id, ptsOf(id) + rs.filter(z => z.cat === '16.2.5').reduce((a, z) => a + (0.5 - z.e.pts), 0));
+    const out = new Map();
+    for (const [id, rs] of recs) {
+      const own = ptsOf(id);
+      const items = rs.map(z => {
+        const e = z.e; let v;
+        if (z.cat === 'game') v = adj.has(e.opp) ? adj.get(e.opp) : 0;
+        else { const cap = ((z.cat === '16.2.2' || z.cat === '16.2.4') && adj.has(e.opp)) ? adj.get(e.opp) : 0.5 * N; v = Math.min(own, cap); }
+        return { v, res: e.pts, vur: z.vur, played: z.cat === 'game', opp: e.opp, r: e.r, cat: z.cat, kind: e.kind };
+      });
+      out.set(id, { adj: adj.get(id), items });
+    }
+    return out;
+  }
+  /** 16.5: listeden n kez "en küçük"ü çıkar; listede VUR varsa en küçük VUR katkısı, yoksa en küçük değer. */
+  function cutLeast(list, n) {
+    let a = list.slice();
+    for (let k = 0; k < n && a.length; k++) {
+      const vs = a.filter(o => o.vur), pool = vs.length ? vs : a;
+      const m = pool.reduce((q, o) => (o.v < q.v ? o : q), pool[0]);
+      a.splice(a.indexOf(m), 1);
+    }
+    return a;
+  }
+  function dropMax(list, n) {
+    const a = list.slice();
+    for (let k = 0; k < n && a.length; k++) { const m = a.reduce((q, o) => (o.v > q.v ? o : q), a[0]); a.splice(a.indexOf(m), 1); }
+    return a;
+  }
+  /** SB-C1 (Madde 16): L = en düşük puanlı rakibin çarpımı (eşitlikte en küçük çarpım), U = en küçük VUR çarpımı; VUR varsa max(L,U), yoksa L. */
+  function sbCut26(items) {
+    const mv = Math.min(...items.map(o => o.v));
+    const L = Math.min(...items.filter(o => o.v === mv).map(o => o.res * o.v));
+    const vs = items.filter(o => o.vur);
+    return vs.length ? Math.max(L, Math.min(...vs.map(o => o.res * o.v))) : L;
+  }
 
   /**
    * Sıralama hesapla.
@@ -745,7 +903,15 @@
     //  - oynanmamış oyunda (hükmen galibiyet / puanlı bye) değer oyuncunun kendi puanıdır; puansız oynanmamış oyunda 0 (Bh, Bh-1, SB için)
     const isBerg = !!(opts.isBerger || state.system === 'berger');
     // Oynanmamış oyunların Buchholz/SB hesabı: 'sm' (varsayılan, Swiss-Manager ile doğrulandı) | 'fide' (FIDE sanal rakip formülü, sunudaki örnek)
-    const fide = !isBerg && ((opts.unplayed || (state.settings && state.settings.tbUnplayed)) === 'fide');
+    const unpMode = opts.unplayed || (state.settings && state.settings.tbUnplayed);
+    const fide = !isBerg && unpMode === 'fide';
+    // 'fide2026': FIDE Arbiter Manual 2026 C.07 Madde 16 (oynanmamış turlar; sanal rakip yerine min(kendi puanı, tavan)). NOT: manual'ın Madde 16 başlığı
+    // "(Until 28th February 2026)" der, fakat aynı sayfadaki örnekler "NEW (Mar-26)" ve 16.4 tavan cümleleri yeni davranışı anlatır; örnek sayılarıyla uyumlu
+    // gövde metni uygulanmıştır. Resmî FIDE Handbook C.07 ile hakem teyit etmelidir.
+    const f26 = !isBerg && unpMode === 'fide2026';
+    const b26 = isBerg && unpMode === 'fide2026';       // Berger: hükmenli oyunlar normal oyun sayılır (C.07 15.2)
+    const isForf = (x) => x.kind === 'fwin' || x.kind === 'floss';
+    const koyaLimit = +((opts.koyaLimit != null ? opts.koyaLimit : (state.settings && state.settings.tbKoyaLimit)) || 0) || 0;
     function virtualOpp(h, idx) {
       let sp = 0; for (let i = 0; i < idx; i++) sp += h[i].pts;
       return sp + (1 - h[idx].pts) + 0.5 * (N - h[idx].r);
@@ -767,10 +933,18 @@
       const h = hist.get(p.id);
       oppVals.set(p.id, h.map((x, i) => {
         const own = pts.get(p.id);
-        const v = x.played ? oppPts(x.opp) : (fide ? virtualOpp(h, i) : isBerg ? own : (x.pts > 0 ? own : 0));
-        return { v, res: x.pts, played: x.played, opp: x.opp, r: x.r, kind: x.kind };
+        const v = (x.played || (b26 && isForf(x))) ? oppPts(x.opp) : (fide ? virtualOpp(h, i) : isBerg ? own : (x.pts > 0 ? own : 0));
+        return { v, res: x.pts, played: x.played, opp: x.opp, r: x.r, kind: x.kind, vur: false };
       }));
     }
+
+    /* ---- Madde 16 (FIDE 2026) katkı üretimi. ptsOf: puan fonksiyonu (FB için son tur ½-½ projeksiyonu). Saf yardımcı: f26Contribs (API._t) */
+    const rec26 = f26Records(hist, state.players);
+    const f26build = (ptsOf) => f26Contribs(rec26, ptsOf, N);
+    const F26 = f26 ? f26build((id) => pts.get(id)) : null;
+    const projPts = (id) => hist.get(id).reduce((s2, x) => s2 + ((x.r === N && x.kind === 'game') ? 0.5 : x.pts), 0);
+    const FBm = f26build(projPts);
+    if (f26) for (const p of state.players) oppVals.set(p.id, F26.get(p.id).items);
 
     const sumv = (a) => a.reduce((s, x) => s + x, 0);
     const asc = (a) => a.slice().sort((x, y) => x - y);
@@ -780,16 +954,29 @@
     const TB = new Map();
     for (const p of state.players) {
       const h = hist.get(p.id), ov = oppVals.get(p.id);
-      const vals = buchVals.get(p.id), sorted = asc(vals);
+      const vals = f26 ? ov.map(o => o.v) : buchVals.get(p.id), sorted = asc(vals);
       const buch = sumv(vals);
       const t = {};
       t.buch = buch;
       t.buchOwn = oppVals.get(p.id).reduce((s2, o) => s2 + (o.played ? o.v : pts.get(p.id)), 0);
-      t.buchc1 = sorted.length > 1 ? sumv(sorted.slice(1)) : 0;
-      t.buchc2 = sorted.length > 2 ? sumv(sorted.slice(2)) : 0;
-      t.buchmed = sorted.length > 2 ? sumv(sorted.slice(1, -1)) : 0;
-      t.buchmed2 = sorted.length > 4 ? sumv(sorted.slice(2, -2)) : 0;
+      if (f26) {   // 16.5: alttan kesmede VUR varsa en küçük VUR katkısı atılır; medyanda en büyük(ler) sade atılır
+        t.buchc1 = ov.length > 1 ? sumv(cutLeast(ov, 1).map(o => o.v)) : 0;
+        t.buchc2 = ov.length > 2 ? sumv(cutLeast(ov, 2).map(o => o.v)) : 0;
+        t.buchmed = ov.length > 2 ? sumv(dropMax(cutLeast(ov, 1), 1).map(o => o.v)) : 0;
+        t.buchmed2 = ov.length > 4 ? sumv(dropMax(cutLeast(ov, 2), 2).map(o => o.v)) : 0;
+      } else {
+        t.buchc1 = sorted.length > 1 ? sumv(sorted.slice(1)) : 0;
+        t.buchc2 = sorted.length > 2 ? sumv(sorted.slice(2)) : 0;
+        t.buchmed = sorted.length > 2 ? sumv(sorted.slice(1, -1)) : 0;
+        t.buchmed2 = sorted.length > 4 ? sumv(sorted.slice(2, -2)) : 0;
+      }
       t.sb = ov.reduce((s, o) => s + o.res * o.v, 0);
+      t.sbc1 = ov.length > 1 ? t.sb - (f26 ? sbCut26(ov) : Math.min(...ov.map(o => o.res * o.v))) : 0;
+      { const fi = FBm.get(p.id).items; t.fb = sumv(fi.map(o => o.v)); t.fbc1 = fi.length > 1 ? sumv(cutLeast(fi, 1).map(o => o.v)) : 0; }
+      t.bpg = h.filter(x => x.played && x.color === 'B').length;
+      t.std = h.reduce((a, x) => a + x.pts, 0);
+      t.tpn = -p.no; t.tpnr = p.no;
+      t.rtng = startRating(p); t.rtngr = -startRating(p);
       let cum = 0, prog = 0;
       h.forEach(x => { cum += x.pts; prog += cum; });
       t.prog = prog;
@@ -798,17 +985,18 @@
       // Kashdan: kazanılan oyun 4, berabere 2, kaybedilen 1; oynamadan alınan puan 2 (TSF "Eşitlik bozma yöntemleri")
       t.kashdan = h.reduce((a, x) => a + (x.played ? (x.pts === 1 ? 4 : x.pts === 0.5 ? 2 : 1) : x.kind === 'floss' ? 1 : x.pts > 0 ? 2 : 0), 0);
       t.wins = h.filter(x => (x.kind === 'game' || x.kind === 'fwin' || x.kind === 'bye') && x.pts === 1).length;   // Swiss-Manager: hükmen galibiyet de sayılır (17_G, 13_G final listeleri)
-      t.won = h.filter(x => (x.kind === 'game' || x.kind === 'fwin') && x.pts === 1).length;
+      // WON (manual 7.2): Swiss'te yalnız oynanan oyunlar ('fide2026'); Berger'de hükmen galibiyet dahil (15.2). 'sm': hükmen galibiyet de sayılır.
+      t.won = h.filter(x => (x.kind === 'game' || (!(f26) && x.kind === 'fwin')) && x.pts === 1).length;
       t.blackwin = h.filter(x => x.kind === 'game' && x.color === 'B' && x.pts === 1).length;
       // Koya: %50 ve üzeri alan rakiplerden alınan puanlar
-      const half = (Math.max(...[...state.players.map(q => hist.get(q.id).length), 1])) / 2;
+      const half = (Math.max(...[...state.players.map(q => hist.get(q.id).length), 1])) / 2 + 0.5 * koyaLimit;   // Koya limiti (14.5): yarım puanlık adımlarla yükseltilebilir
       t.koya = h.reduce((s, x) => {
-        if (!x.played || x.opp == null) return s;
+        if (!(x.played || (b26 && isForf(x))) || x.opp == null) return s;
         return s + ((pts.get(x.opp) >= half) ? x.pts : 0);
       }, 0);
       // rating ortalamaları
       const rts = h.filter(x => x.played).map(x => startRating(byId.get(x.opp)));
-      t.avgr = rts.length ? sumv(rts) / rts.length : 0;
+      t.avgr = rts.length ? (f26 ? Math.round(sumv(rts) / rts.length) : sumv(rts) / rts.length) : 0;   // 10.1: 0,5 yukarı yuvarlama yalnız 'fide2026'
       const rs = asc(rts);
       {
         const rated = h.filter(x => x.played && startRating(byId.get(x.opp)) > 0);
@@ -826,7 +1014,8 @@
       t.arranz = h.reduce((a, x) => a + (x.played && x.pts === 0.5 ? (x.color === 'B' ? 0.6 : 0.4) : x.pts), 0);
       t.gp = h.filter(x => x.played).length;
       t.mpbw = h.reduce((a, x) => a + (x.played && x.color === 'B' ? x.pts : 0), 0);
-      t.rep = h.filter(x => x.kind !== 'none').length;
+      // REP (manual 7.6): 'fide2026'da tur sayısı − (yarım bye + sıfır bye + hükmen yenilgi); 'sm': yarım bye ve hükmen yenilgi de sayılır
+      t.rep = f26 ? h.filter(x => x.kind === 'game' || x.kind === 'fwin' || x.kind === 'bye').length : h.filter(x => x.kind !== 'none').length;
       t.fide86 = ((t.buchc1 * 4) * 1e4 + t.buch * 4) * 1e4 + t.sb * 4;
       TB.set(p.id, t);
     }
@@ -844,13 +1033,16 @@
         TB.get(p.id).perf = tp.get(p.id).perf;
         // PTP: beklenen toplam puanı gerçek puanı karşılayan en küçük rating
         let ptp = 0;
-        if (n) { let lo = 0, hi = 4000; while (lo < hi) { const mid = (lo + hi) >> 1; const e = h.reduce((a, x) => a + pctOf(mid - rat.get(x.opp)), 0); if (e >= tp.get(p.id).sc) hi = mid; else lo = mid + 1; } ptp = lo; }
+        if (n && tp.get(p.id).sc === 0) { ptp = Math.max(0, Math.min(...h.map(x => rat.get(x.opp))) - 800); }   // manual 10.3: sıfır puan → en düşük rakip rating − 800
+        else if (n) { let lo = 0, hi = 4000; while (lo < hi) { const mid = (lo + hi) >> 1; const e = h.reduce((a, x) => a + pctOf(mid - rat.get(x.opp)), 0); if (e >= tp.get(p.id).sc) hi = mid; else lo = mid + 1; } ptp = lo; }
         TB.get(p.id).ptp = ptp;
       }
       for (const p of state.players) {
         const o = opps.get(p.id); const t = TB.get(p.id);
-        t.appo = o.length ? sumv(o.map(id => tp.get(id).perf)) / o.length : 0;
-        t.apro = o.length ? sumv(o.map(id => TB.get(id).ptp)) / o.length : 0;
+        // manual 10.4/10.5: APRO = rakiplerin TPR ortalaması, APPO = rakiplerin PTP ortalaması (önceki sürümde yer değiştirmişti)
+        const rnd = (v) => (f26 ? Math.round(v) : v);
+        t.apro = o.length ? rnd(sumv(o.map(id => tp.get(id).perf)) / o.length) : 0;
+        t.appo = o.length ? rnd(sumv(o.map(id => TB.get(id).ptp)) / o.length) : 0;
       }
       // Recursive rating performance: P = ort(rakip P) + dp(yüzde); 10 yineleme
       let cur = new Map(state.players.map(p => [p.id, rat.get(p.id)]));
@@ -867,7 +1059,7 @@
       const pl = h.filter(x => x.played);
       TB.get(p.id).bb = pl.reduce((s, x) => s + TB.get(x.opp).buch, 0);
       // AOB (Swiss-Manager): rakiplerin tam Buchholz'unun ortalaması; bu Buchholz'da oynanmamış her oyun = oyuncunun kendi puanı
-      TB.get(p.id).aob = pl.length ? pl.reduce((s, x) => s + (isBerg || fide ? TB.get(x.opp).buch : TB.get(x.opp).buchOwn), 0) / pl.length : 0;
+      TB.get(p.id).aob = pl.length ? pl.reduce((s, x) => s + (isBerg || fide || f26 ? TB.get(x.opp).buch : TB.get(x.opp).buchOwn), 0) / pl.length : 0;
     }
 
     // doğrudan karşılaşma (grup içi)
@@ -877,12 +1069,34 @@
       const met = new Map(group.map(g => [g.p.id, new Set()]));
       for (const g of group) {
         for (const x of hist.get(g.p.id)) {
-          if (x.played && ids.has(x.opp)) { res.set(g.p.id, res.get(g.p.id) + x.pts); met.get(g.p.id).add(x.opp); }
+          if ((x.played || (b26 && isForf(x))) && ids.has(x.opp)) { res.set(g.p.id, res.get(g.p.id) + x.pts); met.get(g.p.id).add(x.opp); }
         }
       }
       // tüm eş puanlılar birbiriyle oynamış olmalı
       if (strict) for (const g of group) if (met.get(g.p.id).size !== group.length - 1) return null;
       return res;
+    }
+    // DE 6.3 (Swiss): grup tümüyle oynamadıysa da, kalan oyunların sonucu ne olursa olsun tek başına lider olan sporcu birinci sayılır.
+    function leaderByDE(group) {
+      const d = directEncounter(group, false), ids = group.map(g => g.p.id);
+      const pairs = [];   // oynanmamış çiftler
+      const metSet = new Set(); group.forEach(g => hist.get(g.p.id).forEach(x => { if ((x.played || (b26 && isForf(x))) && ids.includes(x.opp)) metSet.add(g.p.id + '|' + x.opp); }));
+      for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) if (!metSet.has(ids[a] + '|' + ids[b])) pairs.push([a, b]);
+      const base = ids.map(id => d.get(id));
+      if (pairs.length <= 10) {
+        let lead = -2; const tot = Math.pow(3, pairs.length);
+        for (let m = 0; m < tot; m++) {
+          const sc = base.slice(); let mm = m;
+          for (const [a, b] of pairs) { const r = mm % 3; mm = (mm - r) / 3; if (r === 0) sc[a] += 1; else if (r === 1) { sc[a] += 0.5; sc[b] += 0.5; } else sc[b] += 1; }
+          const mx = Math.max(...sc); const who = sc.map((v, i) => (v === mx ? i : -1)).filter(i => i >= 0);
+          if (who.length !== 1) return -1;
+          if (lead === -2) lead = who[0]; else if (lead !== who[0]) return -1;
+        }
+        return lead < 0 ? -1 : lead;
+      }
+      const left = ids.map((_, i) => pairs.filter(([a, b]) => a === i || b === i).length);
+      for (let i = 0; i < ids.length; i++) if (ids.every((_, j) => j === i || base[i] > base[j] + left[j])) return i;
+      return -1;
     }
 
     const order = opts.order || [];
@@ -896,7 +1110,13 @@
       let vals;
       if (key === 'direct' || key === 'directfide') {
         const d = directEncounter(group, true);
-        if (!d) return rankGroup(group, ci + 1);      // uygulanamaz -> sonraki ölçüt
+        if (!d) {
+          if (key === 'directfide' && !isBerg) {          // 6.3 (yalnız [81]; [11] Swiss-Manager davranışı aynen)
+            const li = leaderByDE(group);
+            if (li >= 0) { const lead = group[li]; lead._decidedBy = lead._decidedBy || key; return [lead].concat(rankGroup(group.filter((_, i) => i !== li), ci)); }
+          }
+          return rankGroup(group, ci + 1);      // uygulanamaz -> sonraki ölçüt
+        }
         vals = group.map(g => d.get(g.p.id));
       } else vals = group.map(g => g.tb[key]);
       const parts = new Map();
@@ -911,7 +1131,8 @@
       for (const k of keys) {
         const sub = parts.get(k);
         sub.forEach(s => { s._decidedBy = s._decidedBy || key; });
-        out.push(...rankGroup(sub, ci + 1));
+        // DE 6.2: ayrı sıralamada kalan beraberliklere madde yeniden uygulanır ([81]); [11] SM davranışı: sonraki ölçüt
+        out.push(...rankGroup(sub, (key === 'directfide' && sub.length < group.length) ? ci : ci + 1));
       }
       return out;
     }
@@ -952,7 +1173,8 @@
 
   const API = {
     sortStartingList, startRating, buildHistory, colorInfo, pairSwiss, assignColors,
-    bergerTable, computeStandings, resultPoints, TB_DEFS, DEFAULT_TB, totalPoints, isForfeit,
+    bergerTable, computeStandings, resultPoints, colorFor, explainNot, TB_DEFS, DEFAULT_TB, totalPoints, isForfeit,
+    _t: { tableCmp, floatMark, floatMarks, f26Records, f26Contribs, cutLeast, dropMax, sbCut26 },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.Engine = API;

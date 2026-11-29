@@ -33,6 +33,7 @@
     if (d) { const dt = new Date(d + 'T12:00:00'); s = isNaN(dt) ? d : dt.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' ' + dt.toLocaleDateString('tr-TR', { weekday: 'long' }); }
     return (s + (tm ? ' ' + tm : '')).trim();
   }
+  const defTimeTxt = (c) => { const d = c.schedule && +c.schedule.defaultTime; return d > 0 ? 'Default time: ' + d + ' dk (Art. 6.7.2)' : 'Default time: 0 – belirtilmedi (Art. 6.7.1: oyuncu, saati başlarken masada olmalı)'; };
   const roundWhen = (c, r) => { const x = (c.schedule && c.schedule.rounds[r - 1]) || {}; return fmtDT(x.d, x.t); };
 
   function vAyar(tn, c) {
@@ -52,20 +53,22 @@
       ${c.rounds.length ? `<small class="muted">Turlar oynanırken değiştirebilirsiniz (en az ${c.rounds.length}).</small>` : ''}${s.roundsManual ? '<button class="b sm sec" data-act="resetRounds" style="margin-top:4px">Öneriye dön</button>' : ''}</div>`;
     else h += `<div><label>Berger devre sayısı</label><select data-act="setDouble" ${started ? 'disabled' : ''}><option value="0" ${!M.effDouble(c) ? 'selected' : ''}>Tek devre (${R.bergerRounds(n, false)} tur)</option><option value="1" ${M.effDouble(c) ? 'selected' : ''}>Çift devre (${R.bergerRounds(n, true)} tur)</option></select></div>`;
     h += `<div><label>1. tur renk kurası (1 nolu sporcu)</label><select data-act="setInitW" ${c.rounds.length && sys === 'swiss' ? 'disabled' : ''}><option value="1" ${s.initialWhite ? 'selected' : ''}>Beyaz ile başlar</option><option value="0" ${!s.initialWhite ? 'selected' : ''}>Siyah ile başlar</option></select></div>
-      <div><label>Bye (tur atlama) puanı</label>${sys === 'berger' ? '<select disabled><option>0 puan</option></select><small class="muted">Berger’de dinlenen tur puan almaz.</small>' : `<select data-act="setBye"><option value="1" ${s.byePoints == 1 ? 'selected' : ''}>1 puan (galibiyet)</option><option value="0.5" ${s.byePoints == 0.5 ? 'selected' : ''}>½ puan</option><option value="0" ${s.byePoints == 0 ? 'selected' : ''}>0 puan</option></select>`}</div></div>`;
+      <div><label>Bye (tur atlama) puanı</label>${sys === 'berger' ? '<select disabled><option>0 puan</option></select><small class="muted">Berger’de dinlenen tur puan almaz.</small>' : `<select data-act="setBye" ${c.rounds.length ? 'disabled title="PAB puanı eşlendirme başladıktan sonra değiştirilemez (C.04.1:3)"' : ''}><option value="1" ${s.byePoints == 1 ? 'selected' : ''}>1 puan (galibiyet)</option><option value="0.5" ${s.byePoints == 0.5 ? 'selected' : ''}>½ puan</option><option value="0" ${s.byePoints == 0 ? 'selected' : ''}>0 puan</option></select>`}</div></div>`;
     if (sys === 'swiss' && s.rounds > n - 1 && n > 1) h += `<div class="note">Tur sayısı (${s.rounds}) sporcu sayısından (${n}) fazla görünüyor; eşlendirme yapılamayabilir.</div>`;
     if (sys === 'swiss' && n >= 3 && n <= R.BERGER_MAX && !started) h += `<div class="note">${n} sporcu için Berger önerilir (Berger en çok ${R.BERGER_MAX} sporcu); İsviçre seçtiniz.</div>`;
     if (sys === 'berger' && n > R.BERGER_MAX && !started) h += `<div class="note err">Berger sistemi en çok ${R.BERGER_MAX} sporcu için kullanılır; ${n} sporcu için İsviçre seçin.</div>`;
     h += '</div>';
     const startRow = `<div class="card startcard"><div class="note info">Aşağıdaki sistem, tur sayısı ve tur programı tamamsa kategoriyi başlatın; ardından eşlendirme yapılır.</div><div class="row tight" style="margin-top:12px">${!started ? `<button class="b big" data-act="start" ${n < 3 || (sys === 'swiss' && !(tr >= 1)) ? 'disabled title="Önce tur sayısını girin"' : ''}>▶ Kategoriyi / turları başlat</button>` : `<button class="b sec" data-act="unstart" ${c.rounds.some(r => r.pairings.some(p => p.result)) ? 'disabled' : ''}>Başlatmayı geri al</button> <a class="b" href="#/t/${tn.id}/${c.id}/rounds">Eşlendirmeye git →</a>`}</div></div>`;
-        return startRow + h + schedCard(tn, c) + tbSettings(c);
+        return startRow + h + schedCard(tn, c) + pairCard(c) + tbSettings(c);
   }
   ACT.setSys = guard((el) => { try { M.setSystem(CAT(), el.value); A.save(); } catch (e) { A.toast(e.message); } A.render(); });
   ACT.setRounds = guard((el) => { try { const c = CAT(), old = c.settings.rounds; M.setRounds(c, el.value); A.save(); if (c.rounds.length && c.settings.rounds !== old) A.toast('Tur sayısı ' + old + ' → ' + c.settings.rounds + ' olarak değiştirildi', 4000); } catch (e) { A.toast(e.message); } A.render(); });
   ACT.resetRounds = guard(() => { M.resetRounds(CAT()); A.save(); A.render(); });
   ACT.setDouble = guard((el) => { const c = CAT(); c.settings.double = el.value === '1'; M.recalcRounds(c); A.save(); A.render(); });
   ACT.setInitW = guard((el) => { CAT().settings.initialWhite = el.value === '1'; A.save(); A.render(); });
-  ACT.setBye = guard((el) => { CAT().settings.byePoints = +el.value; A.save(); A.render(); });
+  ACT.setBye = guard((el) => { try { M.setByePoints(CAT(), el.value); A.save(); } catch (e) { A.toast(e.message, 5000); } A.render(); });
+  ACT.pairMode = guard((el) => { const c = CAT(); c.settings.pairMode = el.value === 'fide2026' ? 'fide2026' : 'sm'; A.save(); A.render(); });
+  ACT.halfMax = guard((el) => { const c = CAT(); c.settings.halfByeMax = Math.max(0, Math.min(5, Math.floor(+el.value) || 0)); A.save(); A.render(); });
   ACT.start = guard(async () => {
     const c = CAT(), { tn } = CT();
     // Başlangıç sırası Elo'ya göre kurulur: FIDE listesi bu aya ait değilse (ve FIDE No'lu sporcu varsa) uyar
@@ -102,6 +105,7 @@
     const inp = (k, type, v) => `<input type="${type}" data-act="sch" data-a="${k}" value="${esc(v || '')}" style="padding:6px">`;
     return `<h2>Tur programı</h2><div class="card"><div class="row frm noprint"><div><label>1. tur saati</label><input type="time" data-act="schT1" value="${esc(S.t1 || '10:00')}"></div>
       <div><label>Turlar arası (dk)</label><input type="number" min="30" max="300" data-act="schIv" value="${S.iv || 150}"></div>
+      <div><label title="Art. 6.7: tur başlangıcından sonra oyuncunun masaya gelebileceği süre (dk). 0 / boş = oyuncunun saati başlarken masada olmalı">Default time (dk)</label><input type="number" min="0" max="180" data-act="schDef" value="${S.defaultTime == null ? '' : S.defaultTime}" placeholder="0"></div>
       <div><label>&nbsp;</label><button class="b sec" data-act="autoSch" style="height:40px">${S.manual ? 'Otomatiğe dön' : 'Yeniden hesapla'}</button></div></div>
       <p class="muted" style="margin:6px 0 0">${tn.info.date ? (S.manual ? 'Program elle değiştirildi.' : `Program turnuva tarihlerinden (${esc(fmtDT(tn.info.date))}${tn.info.dateEnd ? ' – ' + esc(fmtDT(tn.info.dateEnd)) : ''}) otomatik hesaplanır; bir hücreyi değiştirirseniz elle moda geçer.`) : 'Turnuva ayarlarında başlama tarihi girilirse program otomatik dolar.'}</p>
       <div class="tblw" style="margin-top:8px"><table><tr><th>Etkinlik</th><th>Gün</th><th>Saat</th><th>Bitiş saati</th></tr>
@@ -117,9 +121,18 @@
     if (p[0] === 'r') { const i = +p[1]; S.rounds[i] = S.rounds[i] || {}; S.rounds[i][p[2]] = el.value; } else S[p[0]][p[1]] = el.value;
     A.save(); A.render();
   });
+  ACT.schDef = guard((el) => { const S = sched(CAT()); S.defaultTime = el.value === '' ? null : Math.max(0, Math.min(180, Math.floor(+el.value) || 0)); A.save(); A.render(); });
   ACT.schT1 = guard((el) => { const c = CAT(), { tn } = CT(); sched(c).t1 = el.value || '10:00'; autoSched(tn, c, true); A.save(); A.render(); });
   ACT.schIv = guard((el) => { const c = CAT(), { tn } = CT(); sched(c).iv = Math.max(30, Math.min(300, +el.value || 150)); autoSched(tn, c, true); A.save(); A.render(); });
   ACT.autoSch = guard(() => { const c = CAT(), { tn } = CT(); autoSched(tn, c, true); A.save(); A.render(); });
+  /* Eşlendirme kuralları: Swiss-Manager uyumu (varsayılan) / FIDE 2026 manual metni; yarım bye sınırı */
+  function pairCard(c) {
+    if (M.sysOf(c) !== 'swiss') return '';
+    const s = c.settings, f = s.pairMode === 'fide2026';
+    return `<h2>Eşlendirme kuralları</h2><div class="card"><div class="row frm"><div><label>Eşlendirme modu</label><select data-act="pairMode"><option value="sm" ${f ? '' : 'selected'}>Swiss-Manager (varsayılan)</option><option value="fide2026" ${f ? 'selected' : ''}>FIDE 2026 (manual)</option></select></div>
+      <div><label>Yarım puanlık bye: sporcu başına en çok (C.05 6.7(4))</label><input type="number" min="0" max="5" data-act="halfMax" value="${s.halfByeMax == null ? 1 : s.halfByeMax}"></div></div>
+      <small class="muted">Swiss-Manager modu: topscorer puanı ≥ %50; 1. tur renkleri listedeki sıraya göre; hükmenle biten çift tekrar eşlenmez; yarım bye PAB’ı engeller. FIDE 2026 modu manual metnine uyar: topscorer > %50 (C.04.3 1.8), hükmenli çift tekrar eşlenebilir ([C1] notu), yarım bye PAB’ı engellemez (C.04.1:4), 1. tur rengi başlangıç sıra numarası paritesine göre (5.2.5). Mod, yalnız sonraki turların eşlendirmesini etkiler.</small></div>`;
+  }
   function tbSettings(c) {
     const sys = M.sysOf(c), key = sys === 'swiss' ? 'tbSwiss' : 'tbBerger', order = c.settings[key];
     const rest = Object.keys(E.TB_DEFS).filter(k => !order.includes(k));
@@ -132,14 +145,18 @@
     if (pos('progc2') >= 0 && (pos('progc1') < 0 || pos('progc1') > pos('progc2'))) warn.push('Eksiltilmiş Kademeli -2, -1’den önce uygulanmamalı.');
     if (pos('progc3') >= 0 && (pos('progc2') < 0 || pos('progc2') > pos('progc3'))) warn.push('Eksiltilmiş Kademeli -3, -2’den önce uygulanmamalı.');
     if (pos('buchmed') >= 0 && (M.totalRounds ? M.totalRounds(c) : 0) > 0 && M.totalRounds(c) <= 6) warn.push('5–6 turluk turnuvalarda Medyan -1 doğru sonuç vermez (TSF eğitim notu); Alttan -1 tercih edin.');
+    const RATE = ['avgr', 'avgrc1', 'tpr', 'ptp', 'apro', 'appo', 'perf', 'rrp', 'sumopp1', 'rtng', 'rtngr'];
+    if (order.some(k => RATE.includes(k)) && c.players.some(p => E.startRating(p) <= 0)) warn.push('Puansız (rating 0) sporcu var: rating tabanlı ölçütler (ARO, TPR, PTP, APRO, APPO, RTNG…) puansız sporcularda güvenilir değildir; manual Madde 10 puansız sporcuda bu ölçütlerin bırakılmasını ister.');
     const warnHtml = warn.length ? `<div class="note warn">${warn.map(esc).join('<br>')}</div>` : '';
     return `<h2>Eşitlik bozma sırası <small class="muted">(${sys === 'swiss' ? 'İsviçre' : 'Berger'})</small></h2><div class="card">
       <div class="note info">Prosedür md.19: Eş puanlı sporcular, Teknik Kurulca ilan edilen yöntemler ve sıra esas alınarak sıralanır. Sıra “Eşitlik bozma yöntemleri” belgesindeki önerilere göre hazırlanmıştır — <b>yönergenizde farklı bir sıra varsa buradan değiştirin.</b></div>
       ${warnHtml}<ul class="tbl-order">${order.map((k, i) => li(k, i, true)).join('')}${rest.map(k => li(k, 0, false)).join('')}</ul><button class="b sec sm" data-act="tbReset">Varsayılana dön</button>
-      ${sys === 'swiss' ? `<div style="margin-top:12px"><label>Oynanmamış oyunlar (hükmen, bye, gelmeyen) Buchholz/SB hesabında</label><select data-act="tbUnp"><option value="sm" ${c.settings.tbUnplayed !== 'fide' ? 'selected' : ''}>Swiss-Manager gibi (varsayılan)</option><option value="fide" ${c.settings.tbUnplayed === 'fide' ? 'selected' : ''}>FIDE sanal rakip formülü</option></select><small class="muted">Swiss-Manager: rakibin gerçek puanı (eşlenmediği tur ½); hükmen galibiyet/bye oyuncunun kendi puanı, puansız oynanmamış oyun 0.</small></div>` : ''}</div>`;
+      <div style="margin-top:12px"><label>Oynanmamış oyunlar (hükmen, bye, gelmeyen) Buchholz/SB hesabında</label><select data-act="tbUnp"><option value="sm" ${!['fide', 'fide2026'].includes(c.settings.tbUnplayed) ? 'selected' : ''}>Swiss-Manager gibi (varsayılan)</option>${sys === 'swiss' ? `<option value="fide" ${c.settings.tbUnplayed === 'fide' ? 'selected' : ''}>FIDE sanal rakip formülü (eski)</option>` : ''}<option value="fide2026" ${c.settings.tbUnplayed === 'fide2026' ? 'selected' : ''}>FIDE 2026 (manual Madde 16)</option></select><small class="muted">Swiss-Manager: rakibin gerçek puanı (eşlenmediği tur ½); hükmen galibiyet/bye oyuncunun kendi puanı, puansız oynanmamış oyun 0. FIDE 2026: oynanmamış tur için min(kendi puanı, tavan) ve VUR kuralı (Madde 16; manual başlığı “Until 28th February 2026” der, örnekleri yeni davranışı gösterir — resmî Handbook ile hakem teyit etmelidir)${sys === 'berger' ? '; Berger’de hükmenli oyun normal oyun sayılır (C.07 15.2)' : ''}.</small></div>
+      <div style="margin-top:12px"><label>Koya limiti (14.5): %50 eşiğine eklenen yarım puanlık adım</label><input type="number" min="0" max="10" data-act="koyaLim" value="${+c.settings.tbKoyaLimit || 0}" style="width:90px"><small class="muted">0 = standart (toplam turların %50’si).</small></div></div>`;
   }
   const tbKey = (c) => (M.sysOf(c) === 'swiss' ? 'tbSwiss' : 'tbBerger');
-  ACT.tbUnp = guard((el) => { const c = CAT(); c.settings.tbUnplayed = el.value === 'fide' ? 'fide' : 'sm'; A.save(); A.render(); });
+  ACT.tbUnp = guard((el) => { const c = CAT(); c.settings.tbUnplayed = ['fide', 'fide2026'].includes(el.value) ? el.value : 'sm'; A.save(); A.render(); });
+  ACT.koyaLim = guard((el) => { const c = CAT(); c.settings.tbKoyaLimit = Math.max(0, Math.min(10, Math.floor(+el.value) || 0)); A.save(); A.render(); });
   ACT.tbOn = guard((el) => { const c = CAT(), a = c.settings[tbKey(c)], k = el.dataset.a; if (el.checked) { if (!a.includes(k)) a.push(k); } else { const i = a.indexOf(k); if (i >= 0) a.splice(i, 1); } A.save(); A.render(); });
   ACT.tbUp = guard((el) => { const c = CAT(), a = c.settings[tbKey(c)], i = a.indexOf(el.dataset.a); if (i > 0) { [a[i - 1], a[i]] = [a[i], a[i - 1]]; A.save(); A.render(); } });
   ACT.tbDn = guard((el) => { const c = CAT(), a = c.settings[tbKey(c)], i = a.indexOf(el.dataset.a); if (i >= 0 && i < a.length - 1) { [a[i + 1], a[i]] = [a[i], a[i + 1]]; A.save(); A.render(); } });
@@ -204,7 +221,7 @@
     ${players.map(p => { const wd = p.status === 'withdrawn'; const ctx = { p, wd, other }; return `<tr class="${wd ? 'out' : ''}${spSel.has(p.id) ? ' sel' : ''}">${can ? `<td class="noprint c-chk"><input type="checkbox" data-act="spChk" data-a="${p.id}" ${spSel.has(p.id) ? 'checked' : ''} aria-label="Seç"></td>` : ''}${cols.map(k => SPC[k].td(ctx)).join('')}
       <td class="noprint act-cell">${A.ib('editP', p.id, 'edit', 'Düzenle', 'sec', locked ? 'disabled' : '')}
         ${others.length && can ? A.ib('moveP', p.id, 'move', 'Kategori değiştir') : ''}
-        ${wd ? A.ib('reactP', p.id, 'undo', 'Çekilmeyi geri al') : (c.started && !can && c.system === 'swiss' ? A.ib('wdP', p.id, 'wd', 'Turnuvadan çekil', 'red') : '')}
+        ${wd ? A.ib('reactP', p.id, 'undo', 'Çekilmeyi geri al') : (c.started && !can ? A.ib('wdP', p.id, 'wd', 'Turnuvadan çekil', 'red') : '')}
         ${can ? A.ib('delP', p.id, 'del', 'Sporcuyu sil', 'red') : ''}</td></tr>`; }).join('') || `<tr><td colspan="${cols.length + 2}" class="muted">Henüz sporcu eklenmedi. Excel/CSV içe aktarın, tablodan yapıştırın veya tek tek ekleyin.</td></tr>`}
     </table></div></div>
     <div class="row tight noprint wnav" style="margin-top:12px"><button class="b" data-act="goAyar" ${n < 3 ? 'disabled title="En az 3 sporcu gerekli"' : ''}>İleri → Kategori ve tur başlat</button></div>`;
@@ -278,7 +295,7 @@
       A.save(); A.render(); A.toast(k ? k + ' sporcunun ad/soyadı düzeltildi' + (M.canReorder(cc) ? '; başlangıç sıralaması yenilendi' : '') : 'Değişiklik gerekmedi', 5000);
     }; }); });
   });
-  ACT.spResort = guard(() => { const c = CAT(); try { M.resortStart(c); } catch (e) { return A.toast(e.message); } A.save(); A.render(); A.toast('Başlangıç sıralaması yenilendi (UKD/ELO → unvan → soyad)'); });
+  ACT.spResort = guard(() => { const c = CAT(); let ch; try { ch = M.resortStart(c); } catch (e) { return A.toast(e.message); } A.save(); A.render(); A.toast('Başlangıç sıralaması yenilendi (UKD/ELO → unvan → soyad)' + (c.rounds.length && ch.length ? '. Numarası değişen sporcular (' + ch.length + ') bilgilendirilmeli: ' + ch.slice(0, 6).map(x => x.from + '→' + x.to).join(', ') + (ch.length > 6 ? '…' : '') : ''), c.rounds.length ? 8000 : 3000); });
   ACT.delP = guard(async (el) => {
     const c = CAT(), p = pById(c, el.dataset.a);
     if (!(await A.ask(`${nm(p)} silinsin mi? (Eşleştirme yapılmadığı için silinebilir; geri alınamaz.)`, { ok: 'Sil', danger: true }))) return;
@@ -298,6 +315,7 @@
     A.dialog(`<h3>${esc(nm(p))} – Çekilme</h3>
       <label class="chk ${canOnce ? '' : 'dis'}"><input type="radio" name="wd" value="once" ${canOnce ? 'checked' : 'disabled'}> ${esc(onceTxt)}</label>
       <label class="chk"><input type="radio" name="wd" value="now" ${canOnce ? '' : 'checked'}> ${esc(nowTxt)}</label>
+      ${canOnce && !pending && !berger ? `<label style="margin-top:8px">“Sadece bu tur” için puan (C.05 6.7(4): yarım bye sporcu başına en çok ${c.settings.halfByeMax == null ? 1 : c.settings.halfByeMax} kez)</label><select id="wd_skip"><option value="zero">0 puan</option><option value="half" ${M.halfByeCount(c, p.id) >= (c.settings.halfByeMax == null ? 1 : c.settings.halfByeMax) ? 'disabled' : ''}>½ puan (yarım bye)</option></select>` : ''}
       <label style="margin-top:8px">Neden (isteğe bağlı)</label><input id="wd_note" maxlength="150" placeholder="Örn. hastalık, ayrıldı">
       ${elsewhere.length ? `<label class="chk" style="margin-top:8px"><input type="checkbox" id="wd_other"> Başka kategorilerden de çek (${esc(elsewhere.map(x => x.name).join(', '))})</label>` : ''}
       <div class="note info" style="margin-top:8px">“Bu tur ve sonraki turlar”da sporcu listede ve sıralamada kalır, kalan turlarda eşleşmez, ödül sırası almaz (md.19/3). “Geri al” ile yeniden alınabilir.</div>
@@ -305,8 +323,8 @@
       $('#ok', d).onclick = async () => {
         const mode = $('input[name=wd]:checked', d).value, note = $('#wd_note', d).value;
         try {
-          await A.snap('çekilme'); const r = M.withdrawPlayer(c, p.id, { mode, note });
-          if ($('#wd_other', d) && $('#wd_other', d).checked) elsewhere.forEach(x => { const q = x.players.find(z => z.kisiId === p.kisiId); try { M.withdrawPlayer(x, q.id, { mode, note }); } catch (e) { /* o kategoride çekilemiyorsa atla */ } });
+          await A.snap('çekilme'); const r = M.withdrawPlayer(c, p.id, { mode, note, skipType: $('#wd_skip', d) ? $('#wd_skip', d).value : 'zero' });
+          if ($('#wd_other', d) && $('#wd_other', d).checked) elsewhere.forEach(x => { const q = x.players.find(z => z.kisiId === p.kisiId); try { M.withdrawPlayer(x, q.id, { mode, note, skipType: $('#wd_skip', d) ? $('#wd_skip', d).value : 'zero' }); } catch (e) { /* o kategoride çekilemiyorsa atla */ } });
           A.save(); d.close(); A.toast(r.once ? (r.skipped ? `${r.wdFrom}. turda eşleşmeyecek` : `Yalnız ${r.wdFrom}. tur için hükmen işlendi`) : `Çekildi (${r.wdFrom}. turdan itibaren${r.forfeited ? ', ' + r.forfeited + ' oyun hükmen' : ''})`); A.render();
         } catch (e) { A.toast(e.message, 5000); }
       };
@@ -491,10 +509,12 @@
       ${c.system === 'swiss' && done && round === c.rounds.length && round < Rn ? `<button class="b sm" data-act="goR" data-a="${round + 1}">${round + 1}. tur eşlendirmesine geç →</button>` : ''}
       ${done && round === Rn ? '<button class="b sm" data-act="goStand">Sonuçlar →</button>' : ''}</div>
       ${done && round === Rn ? `<div class="note info noprint">🏁 <b>${allFinished(tn) ? 'Turnuva bitmiştir' : esc(c.name) + ' kategorisi tamamlandı'}.</b> Son tur sonuçları girildi. ${allFinished(tn) && tn.status !== 'arsiv' ? `<button class="b sm" data-act="setSt" data-a="${tn.id}|arsiv">Turnuvayı arşive taşı</button>` : (tn.status === 'arsiv' ? '(arşivde)' : 'Diğer kategoriler sürüyor.')}</div>` : ''}
-      <div class="printonly"><b>${esc(tn.info.name)} – ${esc(c.name)}</b> – ${round}. Tur Eşlendirmesi ${esc(roundWhen(c, round) || A.fmtDate(tn.info.date))}</div>
+      <div class="printonly"><b>${esc(tn.info.name)} – ${esc(c.name)}</b> – ${round}. Tur Eşlendirmesi ${esc(roundWhen(c, round) || A.fmtDate(tn.info.date))} – ${esc(defTimeTxt(c))}</div>
+      <div class="muted noprint" style="margin-bottom:6px">${esc(defTimeTxt(c))}</div>
       ${roundWhen(c, round) ? `<div class="pill noprint" style="margin-bottom:8px">🕘 ${esc(roundWhen(c, round))}</div>` : ''}`;
     (rd.notes || []).forEach(n => { h += `<div class="note">${esc(n)}</div>`; });
     h += `<div class="bd hd" style="font-size:12px;color:var(--mut);border-bottom:2px solid var(--line)"><div class="bn">Masa</div><div>Beyaz</div><div style="text-align:center">Sonuç</div><div>Siyah</div><div class="noprint">Sonuç gir</div></div>`;
+    const whyOf = (board) => { const e = (rd.explain || []).find(x => x.board === board && x.bye == null); return e ? `<details class="why noprint" style="margin:0 0 6px 38px"><summary style="cursor:pointer;font-size:12px;color:var(--mut)">ⓘ Neden bu eşleşme?</summary><ul style="margin:4px 0 4px 18px;font-size:13px">${e.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''; };
     rd.pairings.forEach((pr, i) => {
       const w = pById(c, pr.w), b = pById(c, pr.b);
       const bt = (val, label, cls) => `<button class="rb ${cls || ''} ${pr.result === val ? 'on' : ''}" data-act="res" data-a="${round}|${i}|${val}" aria-pressed="${pr.result === val}">${label}</button>`;
@@ -504,7 +524,7 @@
         <div class="rc ${pr.result ? '' : 'rcnone'}" aria-label="Sonuç">${shown}</div>
         <div class="nm nk"><b><span class="bchip"></span>${esc(nm(b))}</b><small>${b.no} • ${fmt(pts(b))} p ${rtg(b) ? '• ' + rtg(b) : ''}${b.status === 'withdrawn' ? ' • çekildi' : ''}</small></div>
         <div class="rs noprint">${bt('1-0', '1-0')}${bt('1/2', '½-½')}${bt('0-1', '0-1')}${bt('+-', '+/-', 'f')}${bt('-+', '-/+', 'f')}${bt('--', '-/-', 'f')}
-          <button class="rb f noprint" title="Renkleri değiştir" data-act="swapC" data-a="${round}|${i}" aria-label="Renkleri değiştir">⇄</button></div></div>`;
+          <button class="rb f noprint" title="Renkleri değiştir" data-act="swapC" data-a="${round}|${i}" aria-label="Renkleri değiştir">⇄</button></div></div>${whyOf(pr.board)}`;
     });
     rd.byes.forEach(by => {
       const p = pById(c, by.p); if (!p) return;
@@ -516,6 +536,14 @@
         <div class="rs noprint"></div></div>`;
     });
 
+    const byeWhy = (rd.explain || []).filter(x => x.bye != null || (x.board == null && x.lines)).map(x => `<details class="why noprint" style="margin:0 0 6px 38px"><summary style="cursor:pointer;font-size:12px;color:var(--mut)">ⓘ ${x.bye != null ? 'Neden bu sporcu bye aldı?' : 'Uyarı'}</summary><ul style="margin:4px 0 4px 18px;font-size:13px">${x.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>`).join('');
+    h += byeWhy;
+    const free = (c.system === 'swiss' && !done && round === c.rounds.length) ? M.freeAfterStart(c, round) : [];
+    if (free.length >= 2) {
+      const opt = free.map(p => `<option value="${p.id}">${p.no} – ${esc(nm(p))}</option>`).join('');
+      h += `<div class="note info noprint" style="margin-top:10px"><b>Oyunsuz kalan sporcuları eşleştir (C.05 6.7(3))</b><div class="row tight" style="margin-top:6px"><select id="xp_a" style="width:auto">${opt}</select><select id="xp_b" style="width:auto">${opt}</select>
+        <label class="chk"><input type="checkbox" id="xp_ok"> Hakem ve iki sporcu onayladı</label><button class="b sm" data-act="extraP" data-a="${round}">Eşleştir</button></div><small class="muted">Daha önce oynamış çift eşleştirilemez. PAB / 0 puan kaydı varsa kalkar.</small></div>`;
+    }
     return h + `<p class="muted noprint" style="margin-top:10px">Hükmen: <b>+/-</b> beyaz, <b>-/+</b> siyah kazanır; <b>-/-</b> iki oyuncu da gelmedi (0-0). ⇄ ile renkler elle değiştirilebilir (sonuç girilmemişken).</p></div>`;
   }
   const catFinished = (x) => x.started && x.rounds.length && M.completedRounds(x) >= M.totalRounds(x);
@@ -537,6 +565,11 @@
         } else A.toast(`🏁 ${c.name} kategorisi tamamlandı.${ok ? ' Otomatik yedek alındı.' : ''}`, 5000);
       } else if (ok) A.toast(`${r}. tur sonuçları tamam – otomatik yedek alındı`);
     }
+  });
+  ACT.extraP = guard((el) => {
+    const c = CAT(), a = $('#xp_a').value, b = $('#xp_b').value;
+    if (!$('#xp_ok').checked) return A.toast('Önce “Hakem ve iki sporcu onayladı” kutusunu işaretleyin (6.7(3)).', 5000);
+    try { M.addExtraPairing(c, +el.dataset.a, a, b); A.save(); A.render(); A.toast('Oyunsuz kalan iki sporcu eşleştirildi'); } catch (e) { A.toast(e.message, 5000); }
   });
   ACT.swapC = guard((el) => { const [r, i] = el.dataset.a.split('|'); const pr = CAT().rounds[r - 1].pairings[+i]; if (pr.result) return A.toast('Önce sonucu silin'); [pr.w, pr.b] = [pr.b, pr.w]; A.save(); A.render(); });
   ACT.delRound = guard(async (el) => {
@@ -564,7 +597,7 @@
     const upto = Math.min(sr[c.id] || cr, cr);
     const final = upto === M.totalRounds(c);
     return `<h2>Sıralama ${final ? '<span class="pill">Final</span>' : ''} <small class="muted">${esc(c.name)}</small></h2>
-    <div class="card noprint"><div class="row tight"><select data-act="standR" style="width:auto">${roundSel(c, cr, upto)}</select><button class="b sec" data-act="expStand">Excel’e aktar</button><button class="b sec" data-act="expSM" title="Swiss-Manager’da açılan .TUNx dosyası">SM dosyası (.TUNx)</button><button class="b sec" data-act="print">Yazdır</button></div></div>
+    <div class="card noprint"><div class="row tight"><select data-act="standR" style="width:auto">${roundSel(c, cr, upto)}</select><button class="b sec" data-act="expStand">Excel’e aktar</button><button class="b sec" data-act="expSM" title="Swiss-Manager’da açılan .TUNx dosyası">SM dosyası (.TUNx)</button><button class="b sec" data-act="expTRF" title="FIDE hakem raporu / JaVaFo-bbpPairings için TRF dosyası (alan düzeni manual’de yok; hakem doğrulamalı)">TRF indir</button><button class="b sec" data-act="print">Yazdır</button></div></div>
     ${standCard(tn, c, upto)}`;
   }
   ACT.standR = (el) => { sr[CAT().id] = +el.value; rv[CAT().id] = +el.value; A.render(); };
@@ -574,8 +607,18 @@
       const bytes = window.TunXOut.build(c, tn.info);
       const nmf = (tn.info.name + '_' + c.name).replace(/[^\wÇĞİÖŞÜçğıöşü-]+/g, '_').slice(0, 60);
       A.download(new Blob([bytes], { type: 'application/octet-stream' }), nmf + '.TUNx');
-      A.toast('SM dosyası hazır. Swiss-Manager’da Dosya › Turnuvayı Aç ile açın.', 6000);
+      const wr = window.TunXOut.warnings ? window.TunXOut.warnings(c) : [];
+      A.toast('SM dosyası hazır. Swiss-Manager’da Dosya › Turnuvayı Aç ile açın.' + (wr.length ? ' UYARI: ' + wr.join(' ') : ''), wr.length ? 12000 : 6000);
     } catch (e) { A.toast('SM dosyası üretilemedi: ' + e.message, 6000); }
+  };
+  ACT.expTRF = () => {
+    const { tn, cat: c } = CT();
+    try {
+      const txt = window.TrfOut.build(c, tn.info);
+      const nmf = (tn.info.name + '_' + c.name).replace(/[^\wÇĞİÖŞÜçğıöşü-]+/g, '_').slice(0, 60);
+      A.download(new Blob([txt], { type: 'text/plain;charset=utf-8' }), nmf + '.trf');
+      A.toast('TRF dosyası hazır (B02 8.1). Alan düzeni FIDE belgesiyle hakem tarafından doğrulanmalıdır.', 7000);
+    } catch (e) { A.toast('TRF üretilemedi: ' + e.message, 6000); }
   };
   ACT.expStand = () => {
     const { tn, cat: c } = CT(), cr = completed(c), upto = Math.min(sr[c.id] || cr, cr);
@@ -627,7 +670,7 @@
     <h3>Sistem ve tur sayısı</h3><p>Her kategori kendi sistemi ve tur sayısıyla oynanır. <b>Berger en çok 8 sporcu</b> ile oynanır; 9 ve üzeri sporcuda İsviçre sistemi kullanılır. Öneri tablosu:</p>
     <div class="tblw"><table><tr><th>Sporcu sayısı</th><th>Sistem</th><th class="n">Tur sayısı</th></tr>${R.RULE_TABLE.map(r => `<tr><td>${r.from} – ${r.to}</td><td>${r.label}</td><td class="n"><b>${r.rounds}</b></td></tr>`).join('')}<tr><td>129 ve üzeri</td><td>İsviçre</td><td class="n">hakem belirler</td></tr></table></div>
     <p>Berger tur sayısı: sporcu sayısı çiftse n−1, tekse n (tek sayıda her turda biri dinlenir, puan almaz); çift devrede ×2 (3-4 sporcu: 6 tur). Öneriyi hakem değiştirebilir (etiket “Elle”); “Öneriye dön” ile geri alınır. Sistem ve tur sayısı teknik toplantıda belirlenir ve kategori başlatıldıktan sonra değişmez (Prosedür md.17/4). Kayıt kontrolünden sonra 3’ten az sporcusu olan kategori oluşmamış sayılır (md.13/7).</p>
-    <h3>Silme ve çekilme</h3><p>Eşleştirme yapılmadan sporcu <b>silinebilir</b>. İlk eşleştirmeden sonra silinemez; ayrılan sporcu <b>çekilir</b>: listede ve sıralamada kalır, kalan turlarda eşleşmez, ödül sırası almaz (md.19/3). Çekilme yalnızca <b>İsviçre</b> sistemindedir ve <b>Sporcular</b> sekmesindeki <b>“Çekilme”</b> düğmesiyle yapılır (önceki turun sonuçları tamamlanmış, sıradaki tur henüz eşlenmemiş olmalıdır). İki seçenek vardır: <b>“Sadece bu tur”</b> (sporcu yalnız sıradaki turu atlar, 0 puan; sonra oynamaya devam eder) ve <b>“Bu tur ve sonraki turlar”</b> (sporcu turnuvadan çekilir). <b>Dilekçe vermeden</b> son turda hükmen yenik (-/+) gelmeyen sporcu otomatik çekilmiş sayılır ve sonraki turlarda eşlendirmeden çıkarılır; dilekçesi olanı eşlendirme ekranında işaretleyin. <b>Berger</b>’de çekilme yoktur.</p>
+    <h3>Silme ve çekilme</h3><p>Eşleştirme yapılmadan sporcu <b>silinebilir</b>. İlk eşleştirmeden sonra silinemez; ayrılan sporcu <b>çekilir</b>: listede ve sıralamada kalır, kalan turlarda eşleşmez, ödül sırası almaz (md.19/3). Çekilme <b>Sporcular</b> sekmesindeki <b>“Çekilme”</b> düğmesiyle yapılır (önceki turun sonuçları tamamlanmış, sıradaki tur henüz eşlenmemiş olmalıdır). İki seçenek vardır: <b>“Sadece bu tur”</b> (sporcu yalnız sıradaki turu atlar, 0 puan; sonra oynamaya devam eder) ve <b>“Bu tur ve sonraki turlar”</b> (sporcu turnuvadan çekilir). <b>Dilekçe vermeden</b> son turda hükmen yenik (-/+) gelmeyen sporcu otomatik çekilmiş sayılır ve sonraki turlarda eşlendirmeden çıkarılır; dilekçesi olanı eşlendirme ekranında işaretleyin. <b>Berger</b>’de de çekilme yapılabilir (C.05 6.6): kalan oyunlar hükmen yenilgi sayılır; sporcu listede kalır.</p>
     <h3>Başlangıç sıralaması</h3><p>Kuvvet puanı (UKD ve ELO’dan yüksek olan) → unvan (GM, IM, WGM, FM, WIM, CM, WFM, WCM) → alfabetik (soyad). Berger’de numaralar kura ile verilir.</p>
     <h3>İsviçre eşlendirmesi (FIDE Dutch ilkeleri)</h3><ul>
     <li>Aynı iki sporcu birden fazla kez eşlenmez.</li><li>Oynamadan puan alan (bye, hükmen kazanç, yarım bye) sporcu tur atlayamaz.</li>
@@ -642,6 +685,16 @@
     <p><b>Ayarlanmış puan:</b> oynanmayan her tur ½ sayılır. <b>Sanal rakip:</b> kendi oynamadığı turlarda rakip puanı yerine <code>Ov = Sp + (1 − Sr) + ½·(N − R)</code> kullanılır. Hepsi eşitse başlangıç numarası küçük olan önde gösterilir (kura/hakem kararı gerekir).</p>
     <h3>Eşitlik bozma ölçütlerinin tanımları</h3><p>Ayar sekmesindeki listeden istediğiniz ölçütleri seçip sıralayabilirsiniz; Swiss-Manager’daki kod numaraları köşeli parantez içindedir. Eşit puanlı sporcular, listedeki ilk ölçütten başlayarak sıralanır; ilki eşitse sonrakine geçilir.</p>
     <div class="tblw"><table><tr><th>Ölçüt</th><th>Kısa</th><th>Tanım</th></tr>${Object.keys(E.TB_DEFS).map(k => `<tr><td><b>${esc(E.TB_DEFS[k].name)}</b></td><td>${esc(E.TB_DEFS[k].short)}</td><td>${esc(E.TB_DEFS[k].desc || '')}</td></tr>`).join('')}</table></div>
+    <h3>Swiss-Manager uyumu için bilinçli sapmalar (Ayar › Eşlendirme modu)</h3><p>Varsayılan <b>Swiss-Manager</b> modunda aşağıdaki noktalarda FIDE Arbiter Manual 2026 metninden bilerek ayrılınır; <b>FIDE 2026 (manual)</b> modu metne uyar. Mod yalnız sonraki turları etkiler.</p>
+    <ol><li>Topscorer: SM puanı %50 olanı da topscorer sayar (manual 1.8: %50’nin <i>üstü</i>).</li>
+    <li>1. tur renkleri listedeki sıraya göre verilir (manual 5.2.5: başlangıç sıra numarası paritesi).</li>
+    <li>Hükmenle biten çift tekrar eşlenemez (manual [C1] notu: eşlenebilir).</li>
+    <li>Yarım puanlık bye, PAB almayı engeller (manual C.04.1:4: engellemez).</li>
+    <li>Oynanmamış oyunların Buchholz/SB hesabı: ‘Swiss-Manager’ (varsayılan) veya ‘FIDE 2026 – Madde 16’. Manual’in Madde 16 başlığı “(Until 28th February 2026)” der; aynı sayfadaki örnekler ve 16.4 tavan cümleleri yeni davranışı anlatır. Uygulama örnek sayılarına (Laxman BH 57→55, Örnek 01 51→49,5 vb.) uyar; resmî FIDE Handbook C.07 ile hakem teyit etmelidir.</li>
+    <li>Tüm eşitlik bozmalar eşitse kura yerine başlangıç numarası küçük olan öndedir (kura için ‘Elle’ [5] anahtarı kullanılır).</li>
+    <li>Berger’de hükmenli oyunun eşitlik bozması: ‘FIDE 2026’da hükmen normal oyun sayılır (C.07 15.2); varsayılanda eski davranış.</li>
+    <li>Yeni anahtarlar (BPG, STD, FB, TPN, RTNG, SB-C1) ve DE 6.2/6.3 yeniden uygulama ([81] için); APRO = rakip TPR, APPO = rakip PTP (manual 10.4/10.5).</li></ol>
+    <h3>Eşlendirme gerekçesi, oyunsuz kalanlar, default time</h3><p>Her eşleşmenin gerekçesi Turlar sekmesinde “ⓘ Neden bu eşleşme?” ile gösterilir (C.04.1:9; yazdırmada gizlidir). Oyunsuz kalan iki sporcu, hakem ve iki sporcunun onayıyla, daha önce oynamadılarsa aynı turda eşleştirilebilir (C.05 6.7(3)). Yarım puanlık bye bir sporcuya turnuva boyunca en çok bir kez verilir (6.7(4); Ayar’dan değiştirilebilir). Default time (Art. 6.7): boşsa 0 sayılır; sporcu, saati başlarken masada olmalıdır (6.7.1); değer girilirse o süre sonunda gelmeyen oyunu kaybeder (6.7.2). PAB puanı eşlendirme başladıktan sonra değiştirilemez (C.04.1:3). TPN düzeltmesi 4. tur eşlenene kadar yapılabilir (C.04.2:2.3).</p>
     <h3>Yaş kategorileri</h3><p>“N yaş ve altı” = turnuva yılı − doğum yılı ≤ N. Varsayılan olarak sporcu bir kategoride yer alır (en küçük yaş kategorisine taşınır); sihirbazda “birden çok kategoride oynayabilsin” seçilirse kopyalanır.</p>
     <h3>Not</h3><p>Bu program FIDE Dutch ilkeleriyle yazılmıştır; Swiss Manager programına göre küçük masa farkları olabilir. Resmî UKD/ELO bildirimleri için kullanılmaz. Amacım özel turnuvalarda eşleştirme programı ihtiyacını karşılamaktır.</p></div>`;
   }

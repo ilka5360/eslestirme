@@ -73,5 +73,12 @@ t('çift hükmen (-/-) SM koduyla yazılır ve geri okunur (eşleşme sonucu bo�
   const p2 = T.toCategory(M, T.parse(O.build(c, { name: 'X', date: '2026-12-05' }))).cat;
   assert.equal(p2.rounds[0].pairings[0].result, '--');
 });
+t('yarım puanlık bye SM dosyasına 0 puanlı yazılır ve uyarı verilir (SM yarım bye kodu bilinmiyor)', () => {
+  const c = T.toCategory(M, T.parse(new Uint8Array(fs.readFileSync(path.join(__dirname, 'sm_kiz.TUNx'))))).cat;
+  const rd = c.rounds[0], pr = rd.pairings.pop(); rd.byes = [{ p: pr.w, type: 'half' }, { p: pr.b, type: 'zero' }];
+  const w = O.warnings(c); assert.equal(w.length, 1); assert.ok(/yarım puanlık bye/.test(w[0]) && /1\. tur/.test(w[0]));
+  const back = T.toCategory(M, T.parse(O.build(c, { name: 'X', date: '2026-12-05' }))).cat;
+  assert.ok(back.rounds[0].byes.every(b => b.type === 'zero'));
+});
 t('geçersiz dosya anlaşılır hata verir', () => { assert.throws(() => T.parse(new Uint8Array([1, 2, 3, 4, 5])), /Swiss-Manager/); });
 done('test_tunx');

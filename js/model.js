@@ -23,13 +23,16 @@
   }
   function newSettings() {
     return { rounds: null, roundsManual: false, byePoints: 1, initialWhite: true, double: null,
+      pairMode: 'sm',          // 'sm' (Swiss-Manager uyumlu, varsayılan) | 'fide2026' (manual metnine birebir; _plan madde 1,6,7,12)
+      halfByeMax: 1,           // C.05 6.7(4): yarım puanlık bye bir sporcu için turnuva boyunca en çok bu kadar (0 = kapalı)
+      tbKoyaLimit: 0,          // Koya limiti (14.5): yarım puanlık adımlarla %50 eşiğinin üstüne eklenir
       tbSwiss: E.DEFAULT_TB.swiss.slice(), tbBerger: E.DEFAULT_TB.berger.slice() };
   }
   function newCategory(name, o) {
     o = o || {};
     return { id: uid(), name: name || 'Kategori', short: o.short || shortOf(name), kind: o.kind || 'custom', ageMax: o.ageMax == null ? null : o.ageMax,
       refYear: o.refYear || null, settings: newSettings(), system: null, sysPref: null, started: false, bergerDrawn: false, skipNext: {},
-      schedule: null, players: [], rounds: [] };
+      schedule: null, players: [], rounds: [] };   // schedule.defaultTime: Art. 6.7 default time (dk), null = belirtilmedi
   }
   function shortOf(name) {
     const m = /^(\S)\s+KATEGOR/i.exec(String(name || '').trim());
@@ -80,6 +83,13 @@
     let r = s.rounds;
     if (sysOf(c) === 'swiss' && s.system === 'berger') r = Math.min(5, n - 1);
     c.settings.rounds = r;
+  }
+  /** C.04.1:3: PAB puanı turnuva boyunca sabittir; eşlendirme başladıktan sonra değiştirilemez (geçmiş turlar geriye dönük değişmesin). */
+  function setByePoints(c, v) {
+    v = +v;
+    if (![0, 0.5, 1].includes(v)) throw new Error('Bye puanı 0, ½ veya 1 olmalıdır.');
+    if (c.rounds.length) throw new Error('Bye (PAB) puanı eşlendirme başladıktan sonra değiştirilemez (C.04.1:3).');
+    c.settings.byePoints = v;
   }
   function setRounds(c, v) {
     v = +v;
@@ -158,10 +168,13 @@
     return k;
   }
   /** Başlangıç sıralamasını tümüyle yeniden yapar (UKD/ELO → unvan → soyad A–Z); yalnız İsviçre'de ve ilk eşlendirmeden önce. */
-  const canReorder = (c) => c.rounds.length === 0 && sysOf(c) !== 'berger';
+  /** C.04.2:2.3: başlangıç sıralaması (TPN) düzeltmesi, 4. tur eşlenene kadar yapılabilir (İsviçre). */
+  const canReorder = (c) => c.rounds.length <= 3 && sysOf(c) !== 'berger';
   function resortStart(c) {
-    if (!canReorder(c)) throw new Error('Başlangıç sıralaması yalnızca İsviçre sisteminde ve ilk eşlendirmeden önce yenilenebilir.');
+    if (!canReorder(c)) throw new Error('Başlangıç sıralaması yalnızca İsviçre sisteminde ve 4. tur eşlenmeden önce yenilenebilir (C.04.2:2.3).');
+    const before = new Map(c.players.map(p => [p.id, p.no]));
     renumber(c);
+    return c.players.filter(p => before.get(p.id) !== p.no).map(p => ({ id: p.id, from: before.get(p.id), to: p.no }));   // değişen numaralar (oyuncuları bilgilendirmek için)
   }
   /** Ad/soyad ayrımını toplu düzeltir. 'soyadad': kayıt "SOYAD AD" sırasıyla yazılmış → ilk sözcük soyad, kalanı ad. 'swap': ad ↔ soyad yer değiştirir. */
   function fixNames(c, mode, ids) {
@@ -241,8 +254,9 @@
       const res = E.pairSwiss(stateOf(c), { round, totalRounds: totalRounds(c), initialWhite: c.settings.initialWhite });
       rd.pairings = res.pairs;
       skip.forEach(id => rd.byes.push({ p: id, type: c.skipNext[id] === 'half' ? 'half' : 'zero' }));
-      if (res.bye) rd.byes.push({ p: res.bye, type: 'bye' });
+      if (res.bye) rd.byes.push({ p: res.bye, type: 'bye', pts: c.settings.byePoints != null ? +c.settings.byePoints : 1 });   // pts: o turdaki PAB puanı kayda geçer
       rd.notes = (res.notes || []).slice(); c.skipNext = {}; c.excuse = {};
+      if (res.explain) rd.explain = res.explain;   // C.04.1:9 'neden bu eşleşme' (geriye uyumlu ek alan)
       rd.autoWd = autoWd.map(p => p.id);
       autoWd.forEach(p => rd.notes.push(`${p.firstname} ${p.surname}: son turda hükmen yenik (gelmedi, dilekçe yok) – çekilmiş sayıldı, eşlendirmeye alınmadı.`));
       return res;
@@ -254,6 +268,50 @@
     return pr;
   }
 
+  /** Yarım puanlık bye sayısı (geçmişte kayıtlı + bekleyen) */
+  function halfByeCount(c, pid) {
+    let k = 0;
+    c.rounds.forEach(rd => (rd.byes || []).forEach(b => { if (b.p === pid && b.type === 'half') k++; }));
+    if (c.skipNext && c.skipNext[pid] === 'half') k++;
+    return k;
+  }
+  /** Sıradaki turu atlama işareti: 'zero' (0 puan) | 'half' (½ puan; C.05 6.7(4) uyarınca en çok settings.halfByeMax kez). */
+  function markSkip(c, pid, type) {
+    if (type !== 'half' && type !== 'zero') throw new Error('Geçersiz tür.');
+    c.skipNext = c.skipNext || {};
+    if (type === 'half') {
+      const mx = c.settings.halfByeMax == null ? 1 : +c.settings.halfByeMax;
+      const had = halfByeCount(c, pid) - (c.skipNext[pid] === 'half' ? 1 : 0);
+      if (had >= mx) throw new Error('Yarım puanlık bye bir sporcu için turnuva boyunca en çok ' + mx + ' kez verilebilir (C.05 6.7(4)).');
+    }
+    c.skipNext[pid] = type;
+  }
+  /** C.05 6.7(3): oyunsuz kalan iki sporcuyu (hakem ve iki sporcunun onayıyla) son turda eşleştirir. Daha önce oynadılarsa reddedilir. */
+  function addExtraPairing(c, round, idA, idB) {
+    if (c.system !== 'swiss') throw new Error('Yalnız İsviçre sisteminde.');
+    if (round !== c.rounds.length) throw new Error('Yalnız en son eşlenen tura eklenebilir.');
+    const rd = c.rounds[round - 1];
+    if (!rd.pairings.some(x => !x.result)) throw new Error('Tur tamamlanmış; eşleşme eklenemez.');
+    if (idA === idB) throw new Error('İki farklı sporcu seçin.');
+    const free = freeAfterStart(c, round);
+    if (!free.some(p => p.id === idA) || !free.some(p => p.id === idB)) throw new Error('Seçilen sporcular bu turda oyunsuz değil.');
+    const hist = E.buildHistory(stateOf(c), round - 1);
+    const a = c.players.find(p => p.id === idA), b = c.players.find(p => p.id === idB);
+    if ((hist.get(idA) || []).some(x => x.kind === 'game' && x.opp === idB)) throw new Error('Bu iki sporcu daha önce oynadı.');
+    const col = E.colorFor(stateOf(c), idA, idB, c.settings.initialWhite, round - 1);
+    rd.byes = (rd.byes || []).filter(x => x.p !== idA && x.p !== idB);
+    rd.skip = (rd.skip || []).filter(x => x !== idA && x !== idB);
+    rd.pairings.push({ board: rd.pairings.length + 1, w: col.w, b: col.b, result: null, auto: 'extra' });
+    rd.notes = (rd.notes || []).concat('6.7(3): ' + a.firstname + ' ' + a.surname + ' – ' + b.firstname + ' ' + b.surname + ' hakem ve iki sporcunun onayıyla eşleştirildi.');
+    return rd.pairings[rd.pairings.length - 1];
+  }
+  /** Son turda oyunsuz kalan sporcular (bye/0/yarım bye alan ya da hiç kaydı olmayan, çekilmemiş). */
+  function freeAfterStart(c, round) {
+    const rd = c.rounds[round - 1]; if (!rd) return [];
+    const played = new Set(); rd.pairings.forEach(x => { played.add(x.w); played.add(x.b); });
+    return c.players.filter(p => !played.has(p.id) && (p.joinRound || 1) <= round && p.status !== 'withdrawn' && !(rd.byes || []).some(x => x.p === p.id && x.rest));
+  }
+
   /* ------------------------------------------------------------ çekilme */
   const FORFEIT_LOSS = (isWhite) => (isWhite ? '-+' : '+-');   // sporcu aleyhine hükmen
   /** mode: 'next' = sonraki turdan itibaren, 'now' = bu turdan itibaren (bu turdaki sonuçsuz eşleşme hükmen). */
@@ -262,7 +320,6 @@
     const p = c.players.find(x => x.id === pid);
     if (!p) throw new Error('Sporcu bulunamadı.');
     if (p.status === 'withdrawn') throw new Error('Sporcu zaten turnuvadan çekilmiş.');
-    if (c.system === 'berger') throw new Error('Berger turnuvasında çekilme yoktur.');
     if (!c.started) throw new Error('Turnuva başlamadan sporcu silinebilir; çekilme için önce turnuva başlamalıdır.');
     const mode = o.mode === 'now' ? 'now' : o.mode === 'once' ? 'once' : 'next';
     let wdFrom, forfeited = 0;
@@ -270,7 +327,8 @@
       const rd = c.system === 'berger' ? c.rounds[completedRounds(c)] : c.rounds[c.rounds.length - 1];
       const pr = rd && rd.pairings.find(x => (x.w === pid || x.b === pid) && !x.result);
       if (!pr && c.system !== 'berger') {   // sonuçlar tamam, sıradaki tur henüz eşlenmedi: sporcu yalnız sıradaki turu atlar
-        c.skipNext = c.skipNext || {}; c.skipNext[pid] = c.settings.byePoints == 0.5 ? 'half' : 'zero';
+        const st = o.skipType === 'half' ? 'half' : 'zero';          // C.05 6.7(4): tür doğrudan seçilir (PAB puanından türetilmez)
+        markSkip(c, pid, st);
         return { wdFrom: c.rounds.length + 1, forfeited: 0, once: true, skipped: true };
       }
       if (!pr) throw new Error('Bu turda sonuçsuz eşleşmesi yok.');
@@ -448,7 +506,7 @@
     o.rounds = (c.rounds || []).map(r => ({
       pairings: (Array.isArray(r.pairings) ? r.pairings : []).map(x => Object.assign({}, x, { w: mp(x.w), b: mp(x.b) })),
       byes: (Array.isArray(r.byes) ? r.byes : []).map(x => Object.assign({}, x, { p: mp(x.p) })),
-      skip: (Array.isArray(r.skip) ? r.skip : []).map(mp), notes: r.notes }));
+      skip: (Array.isArray(r.skip) ? r.skip : []).map(mp), notes: r.notes, explain: Array.isArray(r.explain) ? r.explain : undefined }));
     o.skipNext = {}; if (c.skipNext && typeof c.skipNext === 'object') for (const k of Object.keys(c.skipNext)) o.skipNext[mp(k)] = c.skipNext[k];
     return o;
   }
@@ -519,7 +577,7 @@
   }
 
   const API = { deletePlayers, canReorder, resortStart, fixNames, addToRound1, addStage, effDouble, SCHEMA, ID_RE, uid, clone, emptyDB, newSettings, newCategory, newTournament, newPlayer, shortOf, n2, stateOf, suggest, sysOf, totalRounds, completedRounds,
-    recalcRounds, drawBerger, buildBerger, startCategory, unstartCategory, pairRound, noShows, setResult, setRounds, resetRounds, setSystem, renumber, canDelete, canAddPlayer, addPlayers, deletePlayer, withdrawPlayer, noShows, reactivatePlayer,
+    setByePoints, markSkip, halfByeCount, addExtraPairing, freeAfterStart, recalcRounds, drawBerger, buildBerger, startCategory, unstartCategory, pairRound, noShows, setResult, setRounds, resetRounds, setSystem, renumber, canDelete, canAddPlayer, addPlayers, deletePlayer, withdrawPlayer, noShows, reactivatePlayer,
     categorize, uniqueName, addCategoriesTo, deleteCategory, movePlayer, pullByAge, setStatus, allDone, countPlayers, stripPII, maskTC, migrate, mergeDB, exportBundle, GR_NONE };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Model = API;
 })(typeof window !== 'undefined' ? window : globalThis);

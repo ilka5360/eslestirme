@@ -87,6 +87,13 @@
     W.push(new Uint8Array(TAG(0xe3)));
     return W.out();
   }
-  const api = { build, CODE };
+  /** Dışa aktarmadan önce kullanıcıya gösterilecek uyarılar. Yarım puanlık bye (½): Swiss-Manager'ın yarım bye kodu bu depoda bilinmediğinden
+   *  65534 / 0 (0 puanlı) olarak yazılır; SM'ye ½ puan olarak aktarılmaz. */
+  function warnings(cat) {
+    const out = [], noOf = new Map(cat.players.map(p => [p.id, p.no]));
+    cat.rounds.forEach((rd, i) => (rd.byes || []).forEach(b => { if (b.type === 'half') out.push((i + 1) + '. tur, #' + noOf.get(b.p) + ': yarım puanlık bye SM dosyasına 0 puanlı olarak yazılır (½ puanı SM’de elle girin).'); }));
+    return out;
+  }
+  const api = { build, warnings, CODE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TunXOut = api;
 })(typeof window !== 'undefined' ? window : this);
