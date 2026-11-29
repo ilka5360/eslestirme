@@ -553,7 +553,7 @@
     const sel = Array.from({ length: cr }, (_, i) => `<option value="${i + 1}" ${upto === i + 1 ? 'selected' : ''}>${i + 1}. tur sonrası</option>`).join('');
     const final = upto === M.totalRounds(c);
     return `<h2>Sıralama ${final ? '<span class="pill">Final</span>' : ''} <small class="muted">${esc(c.name)}</small></h2>
-    <div class="card noprint"><div class="row tight"><select data-act="standR" style="width:auto">${sel}</select><button class="b sec" data-act="expStand">Excel’e aktar</button><button class="b sec" data-act="print">Yazdır</button></div></div>
+    <div class="card noprint"><div class="row tight"><select data-act="standR" style="width:auto">${sel}</select><button class="b sec" data-act="expStand">Excel’e aktar</button><button class="b sec" data-act="expSM" title="Swiss-Manager’da açılan .TUNx dosyası">SM dosyası (.TUNx)</button><button class="b sec" data-act="print">Yazdır</button></div></div>
     <div class="card"><div class="printonly"><b>${esc(tn.info.name)} – ${esc(c.name)}</b> – ${upto}. Tur Sonrası Sıralama ${esc(A.fmtDate(tn.info.date))} ${esc(tn.info.place)}</div>
     <div class="tblw"><table class="st"><tr><th class="n">Sıra</th><th class="n ph">B.No</th><th class="c-nm">Soyad Ad</th><th class="ph">Kulüp</th><th class="n ph2">UKD/ELO</th><th class="n">Puan</th>${hasRes ? '<th class="n" title="Doğrudan karşılaşma: eş puanlıların tümü birbiriyle oynamışsa aralarındaki sonuç (SM: Res.)">Res.</th>' : ''}${cols.map(k => `<th class="n" title="${esc(E.TB_DEFS[k].name)}">${E.TB_DEFS[k].short}</th>`).join('')}<th class="n" title="Çekilen sporcuya ödül verilmez">Ödül</th></tr>
     ${rows.map(r => { const wd = r.p.status === 'withdrawn'; const pz = wd ? '' : ++prize; return `<tr class="${wd ? 'out' : ''}"><td class="n"><b>${r.tied ? "" : r.rank}</b></td><td class="n ph">${r.p.no}</td><td class="c-nm"><b>${esc(nmt(r.p))}</b>${r.p.female ? ' <span class="pill gray">K</span>' : ''}${wd ? ` <span class="pill err">çekildi${r.p.wdFrom ? ' (' + r.p.wdFrom + '. turdan)' : ''}</span>` : ''}</td><td class="ph" title="${esc(r.p.club)}">${esc(clubS(r.p.club))}</td><td class="n ph2">${rtg(r.p)}</td><td class="n"><b>${fmt(r.pts)}</b></td>${hasRes ? `<td class="n">${fmt(r.res) || 0}</td>` : ''}
@@ -561,6 +561,15 @@
     <p class="muted" style="margin-top:8px">Eşitlik bozma sırası: ${order.map((k, i) => `${i + 1}) ${E.TB_DEFS[k].name}`).join(' → ')}. Oynanmayan turlar için sanal rakip uygulaması kullanılır; ayarlanmış puanda oynanmayan her tur ½ sayılır.</p></div>`;
   }
   ACT.standR = (el) => { sr[CAT().id] = +el.value; A.render(); };
+  ACT.expSM = () => {
+    const { tn, cat: c } = CT();
+    try {
+      const bytes = window.TunXOut.build(c, tn.info);
+      const nmf = (tn.info.name + '_' + c.name).replace(/[^\wÇĞİÖŞÜçğıöşü-]+/g, '_').slice(0, 60);
+      A.download(new Blob([bytes], { type: 'application/octet-stream' }), nmf + '.TUNx');
+      A.toast('SM dosyası hazır. Swiss-Manager’da Dosya › Turnuvayı Aç ile açın.', 6000);
+    } catch (e) { A.toast('SM dosyası üretilemedi: ' + e.message, 6000); }
+  };
   ACT.expStand = () => {
     const { tn, cat: c } = CT(), cr = completed(c), upto = Math.min(sr[c.id] || cr, cr);
     const RS = { '1-0': '1-0', '0-1': '0-1', '1/2': '½-½', '+-': '+/-', '-+': '-/+', '--': '-/-' };

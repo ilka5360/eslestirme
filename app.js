@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 80, date: '29.11.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 81, date: '29.11.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -165,7 +165,7 @@
     const piece = (id) => `<svg class="pc"><use href="#${id}"/></svg>`;
     let h = `<section class="hero"><div class="heroin"><div class="pieces" aria-hidden="true">${['p-king', 'p-queen', 'p-rook', 'p-bishop', 'p-knight', 'p-pawn'].map(piece).join('')}</div>
       <h1>Eşle</h1><p>Satranç turnuvaları için İsviçre ve Berger eşlendirme, kayıt kontrol, yaka ve masa kartları.</p>
-      <div class="row tight"><a class="b big" href="#/yeni">♟ Yeni turnuva</a><button class="b sec big" data-act="impBackup">Yedekten yükle</button></div></div></section>
+      <div class="row tight"><a class="b big" href="#/yeni">♟ Yeni turnuva</a><button class="b sec big" data-act="impBackup">Yedekten yükle</button><button class="b sec big" data-act="impSM" title="Swiss-Manager .TUNx dosyasını al">SM dosyası al (.TUNx)</button></div></div></section>
       <p class="muted ver" style="text-align:right;margin:4px 2px 0;font-size:12px">Sürüm v${A.VERSION.no} • ${A.VERSION.date} <button class="b sm sec" data-act="chkUpd" style="margin-left:6px">Güncellemeyi denetle</button></p>
       <div class="stats"><div><b>${act.length}</b><small>Aktif turnuva</small></div><div><b>${pl}</b><small>Sporcu</small></div><div><b>${kc}</b><small>Kategori</small></div><div><b>${arch.length}</b><small>Arşiv</small></div></div>`;
     if (need) h += `<div class="note bn"><span>${DB.lastBackup ? 'Son yedek: ' + A.ago(DB.lastBackup) + ' ve sonrasında değişiklik yapıldı.' : 'Henüz yedek almadınız.'} Tarayıcı verisi silinirse turnuvalar kaybolur.</span><button class="b sm" data-act="backup">Yedek al</button></div>`;
@@ -306,6 +306,25 @@
           for (const [slot, url] of Object.entries(slots)) { if (!['header', 'yHeader', 'footer', 'logoL', 'logoR', 'cardBg'].includes(slot)) continue; try { await S.putImage(tn.id, slot, await S.fromDataURL(url)); tn.assets[slot] = true; } catch (e) { /* geçersiz görsel atlanır */ } }
         }
         DB.cur = null; DB.curCat = null; A.save(); d.close(); A.toast(n + ' turnuva yüklendi'); A.go('');
+      };
+    });
+  });
+  /** Swiss-Manager (.TUNx) dosyasını yeni turnuva olarak içe aktarır (sporcular, eşleşmeler, sonuçlar). */
+  ACT.impSM = () => A.pickFile('.tunx,.TUNx', async (f) => {
+    if (f.size > 5 * 1024 * 1024) return A.toast('Dosya çok büyük.');
+    let px, r;
+    try { px = TunX.parse(new Uint8Array(await f.arrayBuffer())); r = TunX.toCategory(M, px); } catch (e) { return A.toast('SM dosyası okunamadı: ' + e.message, 7000); }
+    const played = r.cat.rounds.filter(x => x.pairings.length && x.pairings.every(p => p.result)).length;
+    A.dialog(`<h3>Swiss-Manager dosyası</h3><p style="margin-top:0"><b>${esc(px.meta.name || f.name)}</b></p>
+      <p class="muted">Kategori: ${esc(r.cat.name)} · ${px.players.length} sporcu · ${px.rounds.length} tur eşleşmesi (${played} turun sonuçları tam)${px.meta.tempo ? ' · ' + esc(px.meta.tempo) : ''}</p>
+      <p class="muted">Yeni bir turnuva olarak eklenir; mevcut turnuvalarınıza dokunulmaz.</p>
+      <div class="row tight"><button class="b" id="sm_ok">İçe aktar</button><button class="b sec" data-close>Vazgeç</button></div>`, d => {
+      $('#sm_ok', d).onclick = async () => {
+        await A.snap('sm-ice-aktarma-oncesi');
+        const tn = M.newTournament(Object.assign({ name: px.meta.name || f.name.replace(/\.tunx$/i, '') }, r.info.tempo ? { tempo: r.info.tempo } : {}));
+        tn.cats.push(r.cat);
+        DB.tournaments[tn.id] = tn; DB.cur = tn.id; DB.curCat = r.cat.id; A.save(); d.close();
+        A.toast('SM turnuvası içe aktarıldı'); A.go(A.tnPath(tn, r.cat.id, 'rounds'));
       };
     });
   });
