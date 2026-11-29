@@ -427,6 +427,7 @@
     q.kisiId = ID_RE.test(String(p.kisiId)) ? String(p.kisiId) : q.id;
     q.no = +p.no || 0; q.status = p.status === 'withdrawn' ? 'withdrawn' : 'active'; q.joinRound = +p.joinRound || 1;
     q.wdFrom = p.wdFrom == null ? null : +p.wdFrom; if (p.wdRound != null) q.wdRound = +p.wdRound;
+    if (p.tbManual != null && p.tbManual !== '' && isFinite(+p.tbManual)) q.tbManual = +p.tbManual;
     q.wdNote = String(p.wdNote || ''); q.ratingLog = Array.isArray(p.ratingLog) ? p.ratingLog.slice(0, 50) : [];
     ['firstname', 'surname', 'email', 'title', 'club', 'fed', 'fideNo', 'kulupNo', 'tip', 'kaynak', 'atitle', 'tc', 'tel', 'birthDate'].forEach(k => { q[k] = String(q[k] == null ? '' : q[k]).slice(0, 200); });
     return q;
@@ -438,7 +439,8 @@
     o.settings = Object.assign(newSettings(), c.settings || {});
     ['tbSwiss', 'tbBerger'].forEach(k => { if (!Array.isArray(o.settings[k])) o.settings[k] = E.DEFAULT_TB[k === 'tbSwiss' ? 'swiss' : 'berger'].slice(); });
     // Eski varsayılan (direct) Swiss-Manager ile uyuşmuyordu: yalnız eski varsayılan sırayı olduğu gibi taşıyoruz, hakemin özelleştirdiği sıraya dokunmuyoruz.
-    if (o.settings.tbSwiss.join() === 'direct,buchc1,sb,aob,wins') o.settings.tbSwiss = ['directfide', 'buchc1', 'sb', 'aob', 'wins'];   // yeni varsayılan yalnız Buchholz; eski kayıtlar kendi (TSF) sıralarını korur
+    if (!c.started && o.settings.tbSwiss.join() === 'buch') o.settings.tbSwiss = E.DEFAULT_TB.swiss.slice();   // henüz başlamamış kategoriler yeni SM varsayılanını alır; başlamış olanlar kendi sırasını korur
+    ['tbSwiss', 'tbBerger'].forEach(k => { o.settings[k] = o.settings[k].filter(x => E.TB_DEFS[x]); });
     if (!Array.isArray(c.players) || !Array.isArray(c.rounds || [])) throw new Error('Kategori verisi bozuk.');
     const idMap = new Map();
     o.players = c.players.map(p => { const q = fixPlayer(p); idMap.set(p.id, q.id); return q; });

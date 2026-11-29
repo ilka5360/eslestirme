@@ -683,29 +683,44 @@
   // FIDE dp tablosu (puan yüzdesi 50'den uzaklık → Elo farkı), B.02 Ek-1
   const DP = [0, 7, 14, 21, 29, 36, 43, 50, 57, 65, 72, 80, 87, 95, 102, 110, 117, 125, 133, 141, 149, 158, 166, 175, 184, 193, 202, 211, 220, 230, 240, 251, 262, 273, 284, 296, 309, 322, 336, 351, 366, 383, 401, 422, 444, 470, 501, 538, 589, 677, 800];
   const TB_DEFS = {
-    direct:   { name: 'Eş puan grubundaki sporcuların sonuçları [11]', short: 'DK' },
-    directfide: { name: 'Doğrudan karşılaşma (DE) – tüm eş puanlılar birbiriyle oynamışsa [81]', short: 'DE' },
-    wins:     { name: 'Galibiyet Sayısı (WIN – hükmen galibiyet ve puanlı bye dahil) [68]', short: 'Gal' },
-    won:      { name: 'Galibiyet Sayısı (WON – hükmen kazançlar dahil)', short: 'Gal+' },
-    aob:      { name: 'Rakiplerin Buchholz Ortalaması (AOB) [77]', short: 'AOB' },
-    buch:     { name: 'Buchholz (kesmesiz, sanal rakipli)', short: 'Bh' },
-    buchc1:   { name: 'Buchholz Alttan -1 – en kötü 1 sonuç hariç [84] (0,0,1)', short: 'Bh-1' },
-    buchc2:   { name: 'Buchholz Alttan -2', short: 'Bh-2' },
-    buchmed:  { name: 'Buchholz Medyan -1 (en düşük ve en yüksek hariç)', short: 'BhM-1' },
-    buchmed2: { name: 'Buchholz Medyan -2', short: 'BhM-2' },
-    bb:       { name: 'Buchholz’un Buchholzu', short: 'BB' },
-    sb:       { name: 'Sonneborn-Berger (kesmesiz, sanal rakipli) [85]', short: 'SB' },
-    prog:     { name: 'Kademeli Puan Toplamı (Progressive)', short: 'Kad' },
-    koya:     { name: 'Koya (%50+ rakiplerden alınan puan)', short: 'Koya' },
-    avgr:     { name: 'Rakiplerin Rating Ortalaması', short: 'ARO' },
-    avgrc1:   { name: 'Azaltarak Rating Ortalaması (en düşük rakip hariç)', short: 'ARO-1' },
-    blackwin: { name: 'Siyahla Kazanılan Oyun Sayısı', short: 'SyhG' },
-    progc1:   { name: 'Eksiltilmiş Kademeli – ilk 1 tur hariç', short: 'Kad-1' },
-    progc2:   { name: 'Eksiltilmiş Kademeli – ilk 2 tur hariç', short: 'Kad-2' },
-    progc3:   { name: 'Eksiltilmiş Kademeli – ilk 3 tur hariç', short: 'Kad-3' },
-    kashdan:  { name: 'Kashdan (galibiyet 4, beraberlik 2, mağlubiyet 1, oynamadan alınan puan 2)', short: 'Kas' },
-    tpr:      { name: 'Turnuva Performans Ratingi (TPR, rakip ortalaması + dp tablosu)', short: 'TPR' },
+    pts:      { name: 'Puanlar (masa puanı) [1]', short: 'Pu', desc: 'Sporcunun turnuvada topladığı puan (galibiyet 1, beraberlik ½, mağlubiyet 0). Sıralamanın ana ölçütüdür; ayrıca ölçüt olarak eklendiğinde yalnızca puanı kullanır.' },
+    manual:   { name: 'Sporcu diyaloğunda sıra doğrulamak için elle giriş [5]', short: 'Elle', desc: 'Hakemin sporcu kartına yazdığı değer (kura, hakem kararı, play-off sonucu vb.). Büyük değer öndedir; girilmemişse 0 sayılır.' },
+    direct:   { name: 'Eş puan grubundaki sporcuların sonuçları [11] (yerine [81] kullanılır)', short: 'DK', desc: 'Eş puanlı sporcuların birbirleriyle oynadıkları oyunlardan aldıkları puan (eski ölçüt; Swiss-Manager’da yerini [81] almıştır). Eş puan grubu tümüyle birbiriyle oynamamışsa uygulanmaz ve sonraki ölçüte geçilir.' },
+    sumopp1:  { name: 'Rakiplerin ratinglerinin toplamı (bir sonuç çıkartılarak) [23]', short: 'ΣRtg-1', desc: 'Oynanan oyunlardaki rakiplerin başlangıç ratinglerinin toplamı; en düşük rating bir kez çıkarılır. Büyük değer öndedir.' },
+    mp:       { name: 'Matchpoints (değişken) [44]', short: 'MP', desc: 'Maç puanı: galibiyet 2, beraberlik 1, mağlubiyet 0 (oynamadan alınan galibiyet/bye dahil). Puanın iki katıdır; farklı puanlama kullanan turnuvalarda ayrı ölçüt olarak eklenir.' },
+    rrp:      { name: 'Recursive Ratingperformance [54]', short: 'RRP', desc: 'Özyinelemeli rating performansı: sporcunun performansı = rakiplerin performanslarının ortalaması + dp(puan yüzdesi). Başlangıçta rakiplerin ratingleri kullanılır, hesap birkaç kez yinelenir.' },
+    perf:     { name: 'Performans (parametreyle değişken) [60]', short: 'Perf', desc: 'Turnuva performansı: rakip ratinglerinin ortalaması + FIDE dp tablosundan puan yüzdesine karşılık gelen fark (TPR ile aynı hesap; parametre ayarı yoktur).' },
+    arranz:   { name: 'Arranz System (Win:1 / Draw: 0.6 black, 0.4 white / lost: 0) [61]', short: 'Arz', desc: 'Arranz sistemi: galibiyet 1, mağlubiyet 0; beraberlikte siyahla oynayan 0,6, beyazla oynayan 0,4 puan sayar. Oynamadan alınan puan olduğu gibi sayılır. Toplam büyük olan öndedir.' },
+    gp:       { name: 'Maçlar azalan (Fazlası daha iyi) [65]', short: 'Oyn', desc: 'Gerçekten oynanan oyun sayısı (hükmen ve bye hariç). Daha çok oyun oynayan öndedir.' },
+    wins:     { name: 'Galibiyet sayısı (WIN – hükmen galibiyet ve puanlı bye dahil) [68]', short: 'Gal', desc: 'Galibiyet sayısı (WIN): oynanarak kazanılan oyunlar, hükmen galibiyetler ve 1 puanlı bye dahildir. Büyük değer öndedir.' },
+    mpbw:     { name: 'Siyah ve beyaz için masa puanları [76]', short: 'SyhP', desc: 'Siyah taşlarla oynanan oyunlardan alınan puan toplamı. Büyük değer öndedir.' },
+    aob:      { name: 'Rakiplerin Buchholz Ortalaması (AOB) [77]', short: 'AOB', desc: 'Oynanan oyunlardaki rakiplerin Buchholz değerlerinin ortalaması. Büyük değer öndedir.' },
+    rep:      { name: 'Rounds Oynamak İçin Seçildi (REP) [79]', short: 'REP', desc: 'Eşlendirmeye katıldığı tur sayısı (oynanan oyun, hükmen ve bye dahil; tamamen dinlenilen/çekilinen turlar hariç). Büyük değer öndedir.' },
+    avgr:     { name: 'Rakiplerin Rating ortalaması (ARO) [80]', short: 'ARO', desc: 'Oynanan oyunlardaki rakiplerin başlangıç rating ortalaması. Büyük değer öndedir.' },
+    directfide: { name: 'Doğrudan karşılaşma (DE) [81]', short: 'DE', desc: 'Doğrudan karşılaşma: eş puanlıların TÜMÜ birbiriyle oynamışsa aralarındaki sonuç; oynamamışlarsa uygulanmaz.' },
+    buchc1:   { name: 'Buchholz eşitlik bozma değişkeni (2023) – alttan −1 [84]', short: 'Bh-1', desc: 'Buchholz: rakiplerin puanları toplamı. Alttan −1: en düşük rakip puanı çıkarılır (FIDE 2023). Oynanmayan oyunlar sanal rakipli (SM) hesaplanır.' },
+    sb:       { name: 'Sonneborn-Berger eşitlik bozma değişkeni (2023) [85]', short: 'SB', desc: 'Sonneborn-Berger: yenilen rakiplerin puanları + berabere kalınanların puanlarının yarısı. Oynanmayan oyunlar sanal rakipli hesaplanır.' },
+    fide86:   { name: 'FIDE eşitlik bozma [86]', short: 'F86', desc: 'FIDE eşitlik bozma dizisi: Buchholz alttan −1 → Buchholz → Sonneborn-Berger sırasıyla tek ölçüt olarak uygulanır.' },
+    koya:     { name: 'Koya System (KS) [87]', short: 'Koya', desc: 'Koya: toplam puanın %50’si ve üzerini alan rakiplere karşı alınan puanların toplamı.' },
+    tpr:      { name: 'Performans eşitlik bozma ölçütleri – TPR [88]', short: 'TPR', desc: 'TPR (turnuva performans ratingi): rakip rating ortalaması + dp tablosu (puan yüzdesine göre). [88] ailesinden PTP, APRO, APPO ayrı satır olarak da eklenebilir.' },
+    ptp:      { name: 'Performans eşitlik bozma ölçütleri – PTP [88]', short: 'PTP', desc: 'PTP (mükemmel turnuva performansı): rakiplere karşı beklenen toplam puanı gerçek puana eşitleyen/aşan en küçük rating.' },
+    apro:     { name: 'Performans eşitlik bozma ölçütleri – APRO [88]', short: 'APRO', desc: 'APRO: rakiplerin PTP değerlerinin ortalaması.' },
+    appo:     { name: 'Performans eşitlik bozma ölçütleri – APPO [88]', short: 'APPO', desc: 'APPO: rakiplerin TPR (performans) değerlerinin ortalaması.' },
+    won:      { name: 'Galibiyet Sayısı (WON – hükmen kazançlar dahil)', short: 'Gal+', desc: 'Oynanarak ve hükmen kazanılan oyun sayısı (bye hariç).' },
+    buch:     { name: 'Buchholz (kesmesiz, sanal rakipli)', short: 'Bh', desc: 'Tam Buchholz: tüm rakiplerin puanları toplamı; oynanmayan oyunlarda sanal rakip kullanılır.' },
+    buchc2:   { name: 'Buchholz Alttan -2', short: 'Bh-2', desc: 'Buchholz: en düşük 2 rakip puanı çıkarılır.' },
+    buchmed:  { name: 'Buchholz Medyan -1 (en düşük ve en yüksek hariç)', short: 'BhM-1', desc: 'Buchholz: en düşük ve en yüksek rakip puanı çıkarılır.' },
+    buchmed2: { name: 'Buchholz Medyan -2', short: 'BhM-2', desc: 'Buchholz: en düşük 2 ve en yüksek 2 rakip puanı çıkarılır.' },
+    bb:       { name: 'Buchholz’un Buchholzu', short: 'BB', desc: 'Oynanan rakiplerin Buchholz değerlerinin toplamı.' },
+    prog:     { name: 'Kademeli Puan Toplamı (Progressive)', short: 'Kad', desc: 'Her turdan sonraki toplam puanların toplamı; erken kazanılan puanlar daha değerlidir.' },
+    avgrc1:   { name: 'Azaltarak Rating Ortalaması (en düşük rakip hariç)', short: 'ARO-1', desc: 'ARO hesabında en düşük ratingli rakip çıkarılır.' },
+    blackwin: { name: 'Siyahla Kazanılan Oyun Sayısı', short: 'SyhG', desc: 'Siyah taşlarla oynanarak kazanılan oyun sayısı.' },
+    progc1:   { name: 'Eksiltilmiş Kademeli – ilk 1 tur hariç', short: 'Kad-1', desc: 'Kademeli toplamda ilk tur sayılmaz.' },
+    progc2:   { name: 'Eksiltilmiş Kademeli – ilk 2 tur hariç', short: 'Kad-2', desc: 'Kademeli toplamda ilk 2 tur sayılmaz.' },
+    progc3:   { name: 'Eksiltilmiş Kademeli – ilk 3 tur hariç', short: 'Kad-3', desc: 'Kademeli toplamda ilk 3 tur sayılmaz.' },
+    kashdan:  { name: 'Kashdan (galibiyet 4, beraberlik 2, mağlubiyet 1, oynamadan alınan puan 2)', short: 'Kas', desc: 'Kashdan: galibiyet 4, beraberlik 2, mağlubiyet 1, oynamadan alınan puan 2 sayılır; oynamayan 0.' },
   };
+
 
   /**
    * Sıralama hesapla.
@@ -804,7 +819,47 @@
         } else t.tpr = 0;
       }
       t.avgrc1 = rs.length > 1 ? sumv(rs.slice(1)) / (rs.length - 1) : t.avgr;
+      t.pts = pts.get(p.id);
+      t.manual = +p.tbManual || 0;
+      t.sumopp1 = rs.length > 1 ? sumv(rs.slice(1)) : sumv(rs);
+      t.mp = 2 * pts.get(p.id);
+      t.arranz = h.reduce((a, x) => a + (x.played && x.pts === 0.5 ? (x.color === 'B' ? 0.6 : 0.4) : x.pts), 0);
+      t.gp = h.filter(x => x.played).length;
+      t.mpbw = h.reduce((a, x) => a + (x.played && x.color === 'B' ? x.pts : 0), 0);
+      t.rep = h.filter(x => x.kind !== 'none').length;
+      t.fide86 = ((t.buchc1 * 4) * 1e4 + t.buch * 4) * 1e4 + t.sb * 4;
       TB.set(p.id, t);
+    }
+    // FIDE dp tablosundan beklenen puan oranı (rating farkı d için) ve performans aileleri
+    const pctOf = (d) => { const a = Math.abs(d); let i = 0; while (i < 50 && DP[i + 1] <= a) i++; const lo = DP[i], hi = DP[i + 1] == null ? lo + 1 : DP[i + 1]; const f = i >= 50 ? 0 : (a - lo) / ((hi - lo) || 1); const v = (50 + i + f) / 100; return d >= 0 ? Math.min(1, v) : Math.max(0, 1 - v); };
+    const dpOf = (frac) => { const pc = Math.round(Math.max(0, Math.min(1, frac)) * 100); return (pc >= 50 ? 1 : -1) * DP[Math.abs(pc - 50)]; };
+    {
+      const opps = new Map(), rat = new Map(), tp = new Map();
+      for (const p of state.players) { const h = hist.get(p.id).filter(x => x.played); opps.set(p.id, h.map(x => x.opp)); rat.set(p.id, startRating(p)); }
+      for (const p of state.players) {
+        const h = hist.get(p.id).filter(x => x.played), n = h.length;
+        const pr = n ? h.reduce((a, x) => a + x.pts, 0) / n : 0;
+        const avg = n ? sumv(h.map(x => rat.get(x.opp))) / n : 0;
+        tp.set(p.id, { perf: n ? avg + dpOf(pr) : 0, n, sc: h.reduce((a, x) => a + x.pts, 0), pr });
+        TB.get(p.id).perf = tp.get(p.id).perf;
+        // PTP: beklenen toplam puanı gerçek puanı karşılayan en küçük rating
+        let ptp = 0;
+        if (n) { let lo = 0, hi = 4000; while (lo < hi) { const mid = (lo + hi) >> 1; const e = h.reduce((a, x) => a + pctOf(mid - rat.get(x.opp)), 0); if (e >= tp.get(p.id).sc) hi = mid; else lo = mid + 1; } ptp = lo; }
+        TB.get(p.id).ptp = ptp;
+      }
+      for (const p of state.players) {
+        const o = opps.get(p.id); const t = TB.get(p.id);
+        t.appo = o.length ? sumv(o.map(id => tp.get(id).perf)) / o.length : 0;
+        t.apro = o.length ? sumv(o.map(id => TB.get(id).ptp)) / o.length : 0;
+      }
+      // Recursive rating performance: P = ort(rakip P) + dp(yüzde); 10 yineleme
+      let cur = new Map(state.players.map(p => [p.id, rat.get(p.id)]));
+      for (let it = 0; it < 10; it++) {
+        const nx = new Map();
+        for (const p of state.players) { const o = opps.get(p.id), q = tp.get(p.id); nx.set(p.id, o.length ? sumv(o.map(id => cur.get(id))) / o.length + dpOf(q.pr) : cur.get(p.id)); }
+        cur = nx;
+      }
+      for (const p of state.players) TB.get(p.id).rrp = Math.round(cur.get(p.id));
     }
     // Buchholz'un Buchholzu: oynanmış rakiplerin Buchholz değerlerinin toplamı
     for (const p of state.players) {
@@ -891,7 +946,7 @@
 
   /** Varsayılan eşitlik bozma sıraları (TSF "Eşitlik bozma yöntemleri" belgesindeki öneriye göre). */
   const DEFAULT_TB = {
-    swiss:  ['buch'],                      // Swiss-Manager varsayılanı: yalnız Buchholz (tam) [84]; TSF yönergesi sırası için: directfide, buchc1, sb, aob, wins (Eşitlik bozma ayarından seçilir)
+    swiss:  ['direct', 'buchc1', 'sb', 'aob', 'wins'],   // Swiss-Manager İsviçre varsayılanı: [11] → Bh-1 [84] → SB [85] → AOB [77] → WIN [68]
     berger: ['directfide', 'sb', 'wins'],   // SM: DE [81] → SB [85] → WIN [68]
   };
 

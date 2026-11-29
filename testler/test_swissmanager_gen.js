@@ -24,8 +24,8 @@ for (const [ad, dosya] of [['9 sporcu', 'fix_gen09.json'], ['16 sporcu', 'fix_ge
   });
   if (dosya === 'fix_gen16.json') {
     /* SM varsayılan eşitlik bozma (yalnız Buchholz): final sıralama (B.No → sıra) SM ekranından */
-    t('16 sporcu: varsayılan eşitlik bozma = SM (Buchholz) ve final sıralama aynı', () => {
-      assert.deepEqual(c.settings.tbSwiss, ['buch']);
+    t('16 sporcu: Buchholz ile final sıralama SM ile aynı', () => {
+      c.settings.tbSwiss = ['buch'];   /* bu SM dosyası yalnız Buchholz ile alınmıştı */
       const E = require('../engine.js');
       const rows = E.computeStandings(M.stateOf(c), { order: c.settings.tbSwiss });
       const got = rows.slice(0, 14).map(r => noOf.get(r.p.id) + ':' + r.rank).join(' ');

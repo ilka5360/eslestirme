@@ -20,7 +20,7 @@
   A.views.kurallar = () => vHelp();
   A.views.cat = (tab, tn, c) => ({ ayar: vAyar, spor: vSpor, rounds: vRounds, stand: vStand, cross: vCross, help: vHelp }[tab] || vSpor)(tn, c);
   const onlyDone = () => { const { tn } = CT(); return tn; };
-  ACT.goR = (el) => { rv[CAT().id] = +el.dataset.a; A.render(); };
+  ACT.goR = (el) => { rv[CAT().id] = +el.dataset.a; if (+el.dataset.a >= 1) sr[CAT().id] = +el.dataset.a; A.render(); };
   ACT.goAyar = () => { const { tn, cat } = CT(); A.go(A.tnPath(tn, cat.id, 'ayar')); };
   ACT.goStand = () => { const { tn, cat } = CT(); A.go(A.tnPath(tn, cat.id, 'stand')); };
   ACT.print = () => A.doPrint();
@@ -220,7 +220,7 @@
     <div class="row" style="margin-top:8px"><div><label>Kulüp</label><input id="${x}club" value="${esc(p.club || '')}" maxlength="80"></div><div><label>Kulüp No</label><input id="${x}kno" value="${esc(p.kulupNo || '')}" maxlength="12"></div></div>
     <details style="margin-top:8px"><summary>Diğer şablon alanları (Tip, Kaynak, atitle)</summary><div class="row" style="margin-top:8px"><div><label>Tip</label><input id="${x}tip" value="${esc(p.tip || '')}" maxlength="20"></div><div><label>Kaynak</label><input id="${x}kay" value="${esc(p.kaynak || '')}" maxlength="40"></div><div><label>atitle</label><input id="${x}at" value="${esc(p.atitle || '')}" maxlength="12"></div></div></details>
     <div class="row" style="margin-top:8px">${A.piiInput(x + 'tc', p.tc, 'ID no (TC kimlik)')}${A.piiInput(x + 'tel', p.tel, 'TEL')}</div>
-    <div class="row" style="margin-top:8px"><div><label>EMAIL</label><input id="${x}email" type="email" value="${esc(p.email || '')}" maxlength="120" autocomplete="off"></div></div>`; };
+    <div class="row" style="margin-top:8px"><div><label>EMAIL</label><input id="${x}email" type="email" value="${esc(p.email || '')}" maxlength="120" autocomplete="off"></div><div><label title="Eşitlik bozma [5]: sıra doğrulamak için hakem değeri">Elle sıra değeri [5]</label><input id="${x}man" type="number" step="0.5" value="${p.tbManual == null ? '' : p.tbManual}" placeholder="boş"></div></div>`; };
   function readForm(d, p, x) {
     x = x || 'f_';
     const v = (id) => $('#' + x + id, d).value.trim();
@@ -230,6 +230,7 @@
     const dt = I.parseDate(v('bd')); p.birthDate = dt.birthDate; p.birthYear = dt.birthYear || (p.birthYear && !v('bd') ? p.birthYear : '');
     if (!v('bd') && !dt.birthYear) { p.birthDate = ''; p.birthYear = ''; }
     p.female = v('f') === '' ? null : v('f') === '1'; p.fideNo = I.digits(v('fide')).slice(0, 12); p.fed = v('fed').toUpperCase().slice(0, 4);
+    if (v('man') === '' || !isFinite(+v('man'))) delete p.tbManual; else p.tbManual = +v('man');
     p.tc = I.digits(v('tc')).slice(0, 11); p.tel = I.normTel(v('tel')).slice(0, 12); p.email = v('email').slice(0, 120);
     return p;
   }
@@ -417,7 +418,9 @@
     h += `<div class="card noprint"><div class="row tight" style="gap:6px">${tabs.join('')}</div></div>`;
     if (sys === 'berger' && view === 0) return h + allRoundsPanel(tn, c);
     const rd = c.rounds[view - 1];
-    return h + (!rd ? pairPanel(tn, c, view) : roundPanel(tn, c, rd, view));
+    let out = h + (!rd ? pairPanel(tn, c, view) : roundPanel(tn, c, rd, view));
+    if (rd && view >= 1 && view <= cr) out += `<h2 class="noprint" style="margin-top:18px">${view}. tur sonrası <small class="muted">sıralama ve çapraz tablo</small></h2><h3>${view}. tur sonrası sıralama</h3>${standCard(tn, c, view)}<h3>${view}. tur sonrası çapraz tablo</h3>${crossCard(tn, c, view)}`;
+    return out;
   }
   /* Berger: tüm turların eşlendirmesi tek sayfada (salt okunur; sonuç girişi tur sekmelerinden) */
   function allRoundsPanel(tn, c) {
@@ -545,22 +548,26 @@
 
   /* ============================================================= SIRALAMA */
   const standings = (c, upto) => E.computeStandings(M.stateOf(c), { upto, order: tbOrder(c) });
+  function standCard(tn, c, upto) {
+    const rows = standings(c, upto), order = tbOrder(c), cols = order.filter(k => k !== 'direct' && k !== 'directfide'), hasRes = order.some(k => k === 'direct' || k === 'directfide');
+    let prize = 0;
+    return `<div class="card"><div class="printonly"><b>${esc(CT().tn.info.name)} – ${esc(c.name)}</b> – ${upto}. Tur Sonrası Sıralama ${esc(A.fmtDate(CT().tn.info.date))} ${esc(CT().tn.info.place)}</div>
+    <div class="tblw"><table class="st"><tr><th class="n">Sıra</th><th class="n ph">B.No</th><th class="c-nm">Soyad Ad</th><th class="ph">Kulüp</th><th class="n ph2">UKD/ELO</th><th class="n">Puan</th>${hasRes ? '<th class="n" title="Doğrudan karşılaşma: eş puanlıların tümü birbiriyle oynamışsa aralarındaki sonuç (SM: Res.)">Res.</th>' : ''}${cols.map(k => `<th class="n" title="${esc(E.TB_DEFS[k].name)}">${E.TB_DEFS[k].short}</th>`).join('')}<th class="n" title="Çekilen sporcuya ödül verilmez">Ödül</th></tr>
+    ${rows.map(r => { const wd = r.p.status === 'withdrawn'; const pz = wd ? '' : ++prize; return `<tr class="${wd ? 'out' : ''}"><td class="n"><b>${r.tied ? "" : r.rank}</b></td><td class="n ph">${r.p.no}</td><td class="c-nm"><b>${esc(nmt(r.p))}</b>${r.p.female ? ' <span class="pill gray">K</span>' : ''}${wd ? ` <span class="pill err">çekildi${r.p.wdFrom ? ' (' + r.p.wdFrom + '. turdan)' : ''}</span>` : ''}</td><td class="ph" title="${esc(r.p.club)}">${esc(clubS(r.p.club))}</td><td class="n ph2">${rtg(r.p)}</td><td class="n"><b>${fmt(r.pts)}</b></td>${hasRes ? `<td class="n">${fmt(r.res) || 0}</td>` : ''}
+      ${cols.map(k => `<td class="n">${k === 'fide86' ? fmt(r.tb.buchc1) + '/' + fmt(r.tb.buch) : ['avgr', 'avgrc1', 'apro', 'appo'].includes(k) ? fmt(r.tb[k], 1) : fmt(r.tb[k])}</td>`).join('')}<td class="n">${pz}</td></tr>`; }).join('')}</table></div>
+    <p class="muted" style="margin-top:8px">Eşitlik bozma sırası: ${order.map((k, i) => `${i + 1}) ${E.TB_DEFS[k].name}`).join(' → ')}. Oynanmayan turlar için sanal rakip uygulaması kullanılır; ayarlanmış puanda oynanmayan her tur ½ sayılır.</p></div>`;
+  }
+  const roundSel = (c, cr, upto) => Array.from({ length: cr }, (_, i) => `<option value="${i + 1}" ${upto === i + 1 ? 'selected' : ''}>${i + 1}. tur sonrası</option>`).join('');
   function vStand(tn, c) {
     const cr = completed(c);
     if (!c.started || !cr) return '<h2>Sıralama</h2><div class="card"><div class="note">Henüz tamamlanmış tur yok. Bir turun tüm sonuçları girilince sıralama burada görünür.</div></div>';
-    const upto = Math.min(sr[c.id] || cr, cr), rows = standings(c, upto), order = tbOrder(c), cols = order.filter(k => k !== 'direct' && k !== 'directfide'), hasRes = order.some(k => k === 'direct' || k === 'directfide');
-    let prize = 0;
-    const sel = Array.from({ length: cr }, (_, i) => `<option value="${i + 1}" ${upto === i + 1 ? 'selected' : ''}>${i + 1}. tur sonrası</option>`).join('');
+    const upto = Math.min(sr[c.id] || cr, cr);
     const final = upto === M.totalRounds(c);
     return `<h2>Sıralama ${final ? '<span class="pill">Final</span>' : ''} <small class="muted">${esc(c.name)}</small></h2>
-    <div class="card noprint"><div class="row tight"><select data-act="standR" style="width:auto">${sel}</select><button class="b sec" data-act="expStand">Excel’e aktar</button><button class="b sec" data-act="expSM" title="Swiss-Manager’da açılan .TUNx dosyası">SM dosyası (.TUNx)</button><button class="b sec" data-act="print">Yazdır</button></div></div>
-    <div class="card"><div class="printonly"><b>${esc(tn.info.name)} – ${esc(c.name)}</b> – ${upto}. Tur Sonrası Sıralama ${esc(A.fmtDate(tn.info.date))} ${esc(tn.info.place)}</div>
-    <div class="tblw"><table class="st"><tr><th class="n">Sıra</th><th class="n ph">B.No</th><th class="c-nm">Soyad Ad</th><th class="ph">Kulüp</th><th class="n ph2">UKD/ELO</th><th class="n">Puan</th>${hasRes ? '<th class="n" title="Doğrudan karşılaşma: eş puanlıların tümü birbiriyle oynamışsa aralarındaki sonuç (SM: Res.)">Res.</th>' : ''}${cols.map(k => `<th class="n" title="${esc(E.TB_DEFS[k].name)}">${E.TB_DEFS[k].short}</th>`).join('')}<th class="n" title="Çekilen sporcuya ödül verilmez">Ödül</th></tr>
-    ${rows.map(r => { const wd = r.p.status === 'withdrawn'; const pz = wd ? '' : ++prize; return `<tr class="${wd ? 'out' : ''}"><td class="n"><b>${r.tied ? "" : r.rank}</b></td><td class="n ph">${r.p.no}</td><td class="c-nm"><b>${esc(nmt(r.p))}</b>${r.p.female ? ' <span class="pill gray">K</span>' : ''}${wd ? ` <span class="pill err">çekildi${r.p.wdFrom ? ' (' + r.p.wdFrom + '. turdan)' : ''}</span>` : ''}</td><td class="ph" title="${esc(r.p.club)}">${esc(clubS(r.p.club))}</td><td class="n ph2">${rtg(r.p)}</td><td class="n"><b>${fmt(r.pts)}</b></td>${hasRes ? `<td class="n">${fmt(r.res) || 0}</td>` : ''}
-      ${cols.map(k => `<td class="n">${k === 'avgr' || k === 'avgrc1' ? fmt(r.tb[k], 1) : fmt(r.tb[k])}</td>`).join('')}<td class="n">${pz}</td></tr>`; }).join('')}</table></div>
-    <p class="muted" style="margin-top:8px">Eşitlik bozma sırası: ${order.map((k, i) => `${i + 1}) ${E.TB_DEFS[k].name}`).join(' → ')}. Oynanmayan turlar için sanal rakip uygulaması kullanılır; ayarlanmış puanda oynanmayan her tur ½ sayılır.</p></div>`;
+    <div class="card noprint"><div class="row tight"><select data-act="standR" style="width:auto">${roundSel(c, cr, upto)}</select><button class="b sec" data-act="expStand">Excel’e aktar</button><button class="b sec" data-act="expSM" title="Swiss-Manager’da açılan .TUNx dosyası">SM dosyası (.TUNx)</button><button class="b sec" data-act="print">Yazdır</button></div></div>
+    ${standCard(tn, c, upto)}`;
   }
-  ACT.standR = (el) => { sr[CAT().id] = +el.value; A.render(); };
+  ACT.standR = (el) => { sr[CAT().id] = +el.value; rv[CAT().id] = +el.value; A.render(); };
   ACT.expSM = () => {
     const { tn, cat: c } = CT();
     try {
@@ -598,15 +605,20 @@
     rows.forEach(r => out.push([r.tied ? "" : r.rank, r.p.no, nmw(r.p), rtg(r.p), ...r.hist.slice(0, upto).map(x => cellTxt(x, byId)), r.pts, ...order.map(k => Math.round(r.tb[k] * 100) / 100)]));
     return out;
   }
-  function vCross(tn, c) {
-    const cr = completed(c);
-    if (!c.started || !cr) return '<h2>Çapraz Tablo</h2><div class="card"><div class="note">Henüz tamamlanmış tur yok.</div></div>';
-    const data = crossData(c, cr);
-    return `<h2>Çapraz Tablo <small class="muted">${cr}. tur sonrası • ${esc(c.name)}</small></h2><div class="card"><div class="noprint row tight" style="margin-bottom:8px"><button class="b sec" data-act="print">Yazdır</button></div>
-      <div class="printonly"><b>${esc(tn.info.name)} – ${esc(c.name)}</b> – Çapraz tablo ${esc(A.fmtDate(tn.info.date))}</div>
+  function crossCard(tn, c, upto) {
+    const data = crossData(c, upto);
+    return `<div class="card">
+      <div class="printonly"><b>${esc(tn.info.name)} – ${esc(c.name)}</b> – ${upto}. tur sonrası çapraz tablo ${esc(A.fmtDate(tn.info.date))}</div>
       <div class="tblw"><table><tr>${data[0].map((x, i) => `<th class="${i > 2 ? 'c' : ''}">${esc(x)}</th>`).join('')}</tr>
       ${data.slice(1).map(r => `<tr>${r.map((x, i) => `<td class="${i > 2 ? 'c' : ''}">${i > 2 && typeof x === 'number' && i >= r.length - (tbOrder(c).length + 1) ? fmt(x) : esc(x)}</td>`).join('')}</tr>`).join('')}</table></div>
       <p class="muted" style="margin-top:8px">${c.system === 'swiss' ? 'Hücre: rakip numarası + renk (b = beyaz, s = siyah) + sonuç. + / - hükmen, bye = tur atlama.' : 'Satırdaki sporcunun sütundaki sporcuya karşı aldığı puan.'}</p></div>`;
+  }
+  function vCross(tn, c) {
+    const cr = completed(c);
+    if (!c.started || !cr) return '<h2>Çapraz Tablo</h2><div class="card"><div class="note">Henüz tamamlanmış tur yok.</div></div>';
+    const upto = Math.min(sr[c.id] || cr, cr);
+    return `<h2>Çapraz Tablo <small class="muted">${upto}. tur sonrası • ${esc(c.name)}</small></h2><div class="card noprint"><div class="row tight"><select data-act="standR" style="width:auto">${roundSel(c, cr, upto)}</select><button class="b sec" data-act="print">Yazdır</button></div></div>
+      ${crossCard(tn, c, upto)}`;
   }
 
   /* ============================================================= KURALLAR */
@@ -628,6 +640,8 @@
     <h3>Berger</h3><p>Dokümandaki Berger tablolarıyla birebir uyumludur (3–10 sporcu kontrol edildi). Tek sayıda sporcuda “dinlenen” tur 0 puandır. İsterseniz çift devre seçilir (2. devrede renkler ters).</p>
     <h3>Eşitlik bozma</h3><p>Sıra “Ayar” sekmesinden kategori başına ayarlanır. Varsayılan sıralar “Eşitlik bozma yöntemleri” belgesindeki öneriye göredir: <b>Berger:</b> Doğrudan karşılaşma (DE) → Sonneborn-Berger → Galibiyet sayısı (WIN). <b>İsviçre (Swiss-Manager varsayılanı):</b> Eş puan grubundaki sonuçlar → Buchholz alttan −1 → Sonneborn-Berger → Rakiplerin Buchholz ortalaması → Galibiyet sayısı.</p>
     <p><b>Ayarlanmış puan:</b> oynanmayan her tur ½ sayılır. <b>Sanal rakip:</b> kendi oynamadığı turlarda rakip puanı yerine <code>Ov = Sp + (1 − Sr) + ½·(N − R)</code> kullanılır. Hepsi eşitse başlangıç numarası küçük olan önde gösterilir (kura/hakem kararı gerekir).</p>
+    <h3>Eşitlik bozma ölçütlerinin tanımları</h3><p>Ayar sekmesindeki listeden istediğiniz ölçütleri seçip sıralayabilirsiniz; Swiss-Manager’daki kod numaraları köşeli parantez içindedir. Eşit puanlı sporcular, listedeki ilk ölçütten başlayarak sıralanır; ilki eşitse sonrakine geçilir.</p>
+    <div class="tblw"><table><tr><th>Ölçüt</th><th>Kısa</th><th>Tanım</th></tr>${Object.keys(E.TB_DEFS).map(k => `<tr><td><b>${esc(E.TB_DEFS[k].name)}</b></td><td>${esc(E.TB_DEFS[k].short)}</td><td>${esc(E.TB_DEFS[k].desc || '')}</td></tr>`).join('')}</table></div>
     <h3>Yaş kategorileri</h3><p>“N yaş ve altı” = turnuva yılı − doğum yılı ≤ N. Varsayılan olarak sporcu bir kategoride yer alır (en küçük yaş kategorisine taşınır); sihirbazda “birden çok kategoride oynayabilsin” seçilirse kopyalanır.</p>
     <h3>Not</h3><p>Bu program FIDE Dutch ilkeleriyle yazılmıştır; Swiss Manager programına göre küçük masa farkları olabilir. Resmî UKD/ELO bildirimleri için kullanılmaz. Amacım özel turnuvalarda eşleştirme programı ihtiyacını karşılamaktır.</p></div>`;
   }
