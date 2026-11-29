@@ -1,1 +1,1 @@
-{"no": 83, "date": "29.11.2026", "notes": "SM dosyası (.TUNx) düzeltmesi: eşleşmemiş/bye almamış sporcular her turda 0 puanlı kayıtla yazılır, SM’de “bozuk dosya boyutu” hatası giderildi. FIDE No, cinsiyet, doğum tarihi, federasyon dosyaya taşınır"}
+{"no": 84, "date": "29.11.2026", "notes": "SM dosyası (.TUNx) gerçekten düzeltildi: tur kayıt sayısı SM’in beklediği gibi yazılıyor; eşleşmemiş sporcular her turda 0 puanlı kayıtla; FIDE No, cinsiyet, doğum tarihi, federasyon taşınır"}

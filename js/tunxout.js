@@ -45,20 +45,22 @@
     const at95 = W.pos(); W.push(s95);
     /* a3: tur saatleri */
     const at3 = W.pos(); W.push(new Uint8Array(TAG(0xa3)));
+    /* a3[48..49] = o turdaki b3 kayıt sayısı (SM her sporcuyu bir kayıtla bekler: eşleşme + bye + gelmedi) */
+    const recCount = (i) => { const rd = cat.rounds[i], seen = new Set(); rd.pairings.forEach(p => { seen.add(p.w); seen.add(p.b); }); (rd.byes || []).forEach(b => seen.add(b.p)); return rd.pairings.length + (rd.byes || []).length + players.filter(p => !seen.has(p.id)).length; };
     const entry = b64(TPL.entry), entryOff = b64(TPL.entryOff), nEnt = Math.max(4, R), boards = Math.ceil(N / 2);
     const times = (cat.schedule && cat.schedule.rounds) || [];
     for (let i = 0; i < nEnt; i++) {
       const on = i < R, e = (on ? entry : entryOff).slice();
       const t = (times[i] && times[i].t) || (cat.schedule && cat.schedule.t1) || '10:00';
       for (let k = 0; k < 5; k++) { e[2 + 2 * k] = t.charCodeAt(k) || 48; e[3 + 2 * k] = 0; }
-      if (on) { const rd = rdate(i); put32(e, 42, rd); put32(e, 56, rd); put32(e, 60, rd); e[46] = 1; e[47] = 0; e[48] = boards & 255; e[49] = boards >> 8; }
+      if (on) { const rd = rdate(i); put32(e, 42, rd); put32(e, 56, rd); put32(e, 60, rd); e[46] = 1; e[47] = 0; const nr = recCount(i); e[48] = nr & 255; e[49] = nr >> 8; }
       W.push(e);
     }
     /* a5: sporcular */
     const at5 = W.pos(); W.push(new Uint8Array(TAG(0xa5)));
     const blk = b64(TPL.blk);
     players.forEach((p, i) => {
-      W.str(cut(p.surname, 30)); W.str(cut(p.firstname, 30)); W.str(''); W.str(''); W.str(''); W.str(cut(String(p.tc || '').replace(/\D/g, '').padStart(11, '0').slice(-11), 11)); W.u16(0); W.u16(0); W.u16(0); W.str(cut(p.club, 40));
+      W.str(cut(p.surname, 30)); W.str(cut(p.firstname, 30)); W.str(''); W.str(''); W.str(''); W.str(p.tc ? cut(String(p.tc).replace(/\D/g, '').padStart(11, '0').slice(-11), 11) : ''); W.u16(0); W.u16(0); W.u16(0); W.str(cut(p.club, 40));
       W.str(cut(p.fed, 3));
       const b = blk.slice(2); const el = Math.min(+p.elo || 0, 65535), uk = Math.min(+p.rating || 0, 65535), no = i + 1;
       b[46] = el & 255; b[47] = el >> 8; b[48] = uk & 255; b[49] = uk >> 8;

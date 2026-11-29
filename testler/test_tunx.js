@@ -54,5 +54,12 @@ t('eşleşmeyen sporcu her turda 0 puanlı kayıtla yazılır (SM her sporcuyu b
   const s = new Set(); r.forEach(g => { s.add(g[0]); if (g[1] < 60000) s.add(g[1]); });
   assert.equal(s.size, c.players.length);
 });
+t('a3 tur kayıt sayısı b3 ile aynı (SM denetler)', () => {
+  const px = T.parse(new Uint8Array(fs.readFileSync(path.join(__dirname, 'sm_acik.TUNx')))), c = T.toCategory(M, px).cat;
+  const last = c.rounds[c.rounds.length - 1]; last.pairings = last.pairings.slice(0, -1); last.byes = [];
+  const out = O.build(c, { name: 'X', date: '2026-12-05' }), p2 = T.parse(out);
+  let a = 0; while (!(out[a] === 0xa3 && out[a + 1] === 255 && out[a + 2] === 0x89)) a++;
+  let p = a + 4; p2.rounds.forEach(r => { assert.equal(out[p + 48] + (out[p + 49] << 8), r.length); p += 118; });
+});
 t('geçersiz dosya anlaşılır hata verir', () => { assert.throws(() => T.parse(new Uint8Array([1, 2, 3, 4, 5])), /Swiss-Manager/); });
 done('test_tunx');
