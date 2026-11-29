@@ -121,9 +121,17 @@
     const rest = Object.keys(E.TB_DEFS).filter(k => !order.includes(k));
     const li = (k, i, on) => `<li class="${on ? '' : 'off'}"><input type="checkbox" style="width:auto" data-act="tbOn" data-a="${k}" ${on ? 'checked' : ''} aria-label="${esc(E.TB_DEFS[k].name)}"><span><b>${on ? (i + 1) + '. ' : ''}</b>${esc(E.TB_DEFS[k].name)}</span>
       ${on ? `<button class="b sm sec" data-act="tbUp" data-a="${k}">↑</button><button class="b sm sec" data-act="tbDn" data-a="${k}">↓</button>` : ''}</li>`;
+    const warn = [];
+    const pos = (k) => order.indexOf(k);
+    if (pos('buchc2') >= 0 && (pos('buchc1') < 0 || pos('buchc1') > pos('buchc2'))) warn.push('Buchholz Alttan -2, Alttan -1’den önce uygulanmamalı (TSF: alt bileşenler sırasıyla kullanılır).');
+    if (pos('buchmed2') >= 0 && (pos('buchmed') < 0 || pos('buchmed') > pos('buchmed2'))) warn.push('Medyan -2, Medyan -1’den önce uygulanmamalı.');
+    if (pos('progc2') >= 0 && (pos('progc1') < 0 || pos('progc1') > pos('progc2'))) warn.push('Eksiltilmiş Kademeli -2, -1’den önce uygulanmamalı.');
+    if (pos('progc3') >= 0 && (pos('progc2') < 0 || pos('progc2') > pos('progc3'))) warn.push('Eksiltilmiş Kademeli -3, -2’den önce uygulanmamalı.');
+    if (pos('buchmed') >= 0 && (M.totalRounds ? M.totalRounds(c) : 0) > 0 && M.totalRounds(c) <= 6) warn.push('5–6 turluk turnuvalarda Medyan -1 doğru sonuç vermez (TSF eğitim notu); Alttan -1 tercih edin.');
+    const warnHtml = warn.length ? `<div class="note warn">${warn.map(esc).join('<br>')}</div>` : '';
     return `<h2>Eşitlik bozma sırası <small class="muted">(${sys === 'swiss' ? 'İsviçre' : 'Berger'})</small></h2><div class="card">
       <div class="note info">Prosedür md.19: Eş puanlı sporcular, Teknik Kurulca ilan edilen yöntemler ve sıra esas alınarak sıralanır. Sıra “Eşitlik bozma yöntemleri” belgesindeki önerilere göre hazırlanmıştır — <b>yönergenizde farklı bir sıra varsa buradan değiştirin.</b></div>
-      <ul class="tbl-order">${order.map((k, i) => li(k, i, true)).join('')}${rest.map(k => li(k, 0, false)).join('')}</ul><button class="b sec sm" data-act="tbReset">Varsayılana dön</button>
+      ${warnHtml}<ul class="tbl-order">${order.map((k, i) => li(k, i, true)).join('')}${rest.map(k => li(k, 0, false)).join('')}</ul><button class="b sec sm" data-act="tbReset">Varsayılana dön</button>
       ${sys === 'swiss' ? `<div style="margin-top:12px"><label>Oynanmamış oyunlar (hükmen, bye, gelmeyen) Buchholz/SB hesabında</label><select data-act="tbUnp"><option value="sm" ${c.settings.tbUnplayed !== 'fide' ? 'selected' : ''}>Swiss-Manager gibi (varsayılan)</option><option value="fide" ${c.settings.tbUnplayed === 'fide' ? 'selected' : ''}>FIDE sanal rakip formülü</option></select><small class="muted">Swiss-Manager: rakibin gerçek puanı (eşlenmediği tur ½); hükmen galibiyet/bye oyuncunun kendi puanı, puansız oynanmamış oyun 0.</small></div>` : ''}</div>`;
   }
   const tbKey = (c) => (M.sysOf(c) === 'swiss' ? 'tbSwiss' : 'tbBerger');

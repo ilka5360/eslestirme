@@ -680,6 +680,8 @@
   /* ------------------------------------------------------------------ *
    *  PUAN TABLOSU VE EŞİTLİK BOZMA
    * ------------------------------------------------------------------ */
+  // FIDE dp tablosu (puan yüzdesi 50'den uzaklık → Elo farkı), B.02 Ek-1
+  const DP = [0, 7, 14, 21, 29, 36, 43, 50, 57, 65, 72, 80, 87, 95, 102, 110, 117, 125, 133, 141, 149, 158, 166, 175, 184, 193, 202, 211, 220, 230, 240, 251, 262, 273, 284, 296, 309, 322, 336, 351, 366, 383, 401, 422, 444, 470, 501, 538, 589, 677, 800];
   const TB_DEFS = {
     direct:   { name: 'Eş puan grubundaki sporcuların sonuçları [11]', short: 'DK' },
     directfide: { name: 'Doğrudan karşılaşma (DE) – tüm eş puanlılar birbiriyle oynamışsa [81]', short: 'DE' },
@@ -698,6 +700,11 @@
     avgr:     { name: 'Rakiplerin Rating Ortalaması', short: 'ARO' },
     avgrc1:   { name: 'Azaltarak Rating Ortalaması (en düşük rakip hariç)', short: 'ARO-1' },
     blackwin: { name: 'Siyahla Kazanılan Oyun Sayısı', short: 'SyhG' },
+    progc1:   { name: 'Eksiltilmiş Kademeli – ilk 1 tur hariç', short: 'Kad-1' },
+    progc2:   { name: 'Eksiltilmiş Kademeli – ilk 2 tur hariç', short: 'Kad-2' },
+    progc3:   { name: 'Eksiltilmiş Kademeli – ilk 3 tur hariç', short: 'Kad-3' },
+    kashdan:  { name: 'Kashdan (galibiyet 4, beraberlik 2, mağlubiyet 1, oynamadan alınan puan 2)', short: 'Kas' },
+    tpr:      { name: 'Turnuva Performans Ratingi (TPR, rakip ortalaması + dp tablosu)', short: 'TPR' },
   };
 
   /**
@@ -771,6 +778,10 @@
       let cum = 0, prog = 0;
       h.forEach(x => { cum += x.pts; prog += cum; });
       t.prog = prog;
+      // Eksiltilmiş kademeli (TSF): ilk k turun kademeli toplamları sayılmaz, puan birikimi ise k. turdan sonra da sürer
+      { let c2 = 0; const cums = h.map(x => (c2 += x.pts)); [1, 2, 3].forEach(k => { t['progc' + k] = cums.slice(k).reduce((a, b) => a + b, 0); }); }
+      // Kashdan: kazanılan oyun 4, berabere 2, kaybedilen 1; oynamadan alınan puan 2 (TSF "Eşitlik bozma yöntemleri")
+      t.kashdan = h.reduce((a, x) => a + (x.played ? (x.pts === 1 ? 4 : x.pts === 0.5 ? 2 : 1) : x.kind === 'floss' ? 1 : x.pts > 0 ? 2 : 0), 0);
       t.wins = h.filter(x => (x.kind === 'game' || x.kind === 'fwin' || x.kind === 'bye') && x.pts === 1).length;   // Swiss-Manager: hükmen galibiyet de sayılır (17_G, 13_G final listeleri)
       t.won = h.filter(x => (x.kind === 'game' || x.kind === 'fwin') && x.pts === 1).length;
       t.blackwin = h.filter(x => x.kind === 'game' && x.color === 'B' && x.pts === 1).length;
@@ -784,6 +795,14 @@
       const rts = h.filter(x => x.played).map(x => startRating(byId.get(x.opp)));
       t.avgr = rts.length ? sumv(rts) / rts.length : 0;
       const rs = asc(rts);
+      {
+        const rated = h.filter(x => x.played && startRating(byId.get(x.opp)) > 0);
+        if (rated.length) {
+          const avg = sumv(rated.map(x => startRating(byId.get(x.opp)))) / rated.length;
+          const pr = Math.round(rated.reduce((a, x) => a + x.pts, 0) / rated.length * 100);
+          t.tpr = Math.round(avg + (pr >= 50 ? 1 : -1) * DP[Math.abs(pr - 50)]);
+        } else t.tpr = 0;
+      }
       t.avgrc1 = rs.length > 1 ? sumv(rs.slice(1)) / (rs.length - 1) : t.avgr;
       TB.set(p.id, t);
     }
