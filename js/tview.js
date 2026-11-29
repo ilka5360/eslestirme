@@ -66,8 +66,12 @@
   ACT.setDouble = guard((el) => { const c = CAT(); c.settings.double = el.value === '1'; M.recalcRounds(c); A.save(); A.render(); });
   ACT.setInitW = guard((el) => { CAT().settings.initialWhite = el.value === '1'; A.save(); A.render(); });
   ACT.setBye = guard((el) => { CAT().settings.byePoints = +el.value; A.save(); A.render(); });
-  ACT.start = guard(() => {
+  ACT.start = guard(async () => {
     const c = CAT(), { tn } = CT();
+    // Başlangıç sırası Elo'ya göre kurulur: FIDE listesi bu aya ait değilse (ve FIDE No'lu sporcu varsa) uyar
+    if (c.players.some(p => p.fideNo) && window.RatingMatch && RatingMatch.fideStatus(RatingMatch.loadFide()) !== 'guncel') {
+      if (!(await A.ask('FIDE Elo listesi bu aya ait değil (ya da hiç yüklenmemiş). Başlangıç sıralaması Elo’ya göre yapıldığından önce UKD/ELO sayfasında güncel listeyle Elo’ları güncellemeniz önerilir.\n\nYine de başlatılsın mı?', { ok: 'Yine de başlat', title: 'Elo güncel olmayabilir' }))) return A.go('sorgu/' + tn.id);
+    }
     try { M.startCategory(c); } catch (e) { return A.toast(e.message, 5000); }
     A.save(); A.snap('baslat'); A.toast(c.system === 'swiss' ? 'Kategori başladı – 1. turu eşleştirebilirsiniz' : 'Berger tablosu oluşturuldu'); rv[c.id] = 1; A.go(A.tnPath(tn, c.id, 'rounds'));
   });

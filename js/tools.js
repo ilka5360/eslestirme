@@ -204,7 +204,7 @@
     const r = ready(ctx, 'UKD ve ELO'); if (r.stop) return r.stop;
     const { tn } = ctx, st = rk(tn), db = A.db();
     const started = tn.cats.filter(c => c.rounds.length);
-    let h = r.h + `<div class="card noprint"><h3>1) TSF ulusal liste Excel’i</h3><p class="muted" style="margin-top:0">TSF’den aldığınız ulusal (UKD) listesini yükleyin; sporcular otomatik eşleştirilir, farkları görüp onaylarsınız. <b>İnternet sorgusu yapılmaz</b>; hiçbir veri dışarı gönderilmez. Kabul edilen sütunlar: ID_No, FirstName, Name, Birthday, Rtg_Nat (ayrıca FIDE-No ve ELO sütunu varsa ELO da güncellenir).</p>
+    let h = r.h + fideCard(tn, st) + `<div class="card noprint"><h3>1) TSF ulusal liste Excel’i</h3><p class="muted" style="margin-top:0">TSF’den aldığınız ulusal (UKD) listesini yükleyin; sporcular otomatik eşleştirilir, farkları görüp onaylarsınız. <b>İnternet sorgusu yapılmaz</b>; hiçbir veri dışarı gönderilmez. Kabul edilen sütunlar: ID_No, FirstName, Name, Birthday, Rtg_Nat (ayrıca FIDE-No ve ELO sütunu varsa ELO da güncellenir).</p>
       <label class="drop" data-drop="rkFile"><input type="file" data-act="rkFile" accept=".xlsx,.xls,.csv" hidden><b>Liste Excel’ini buraya bırakın</b><span>veya dokunup seçin</span></label>
       ${started.length ? `<div class="note">Eşleştirmesi yapılmış kategoriler (${esc(started.map(c => c.name).join(', '))}) güncellenmez: turnuva başladıktan sonra UKD değişikliği sırayı etkilemez ve engellenir.</div>` : ''}</div>`;
     const lockedNames = new Set(started.map(c => c.name));
@@ -233,6 +233,56 @@
       <div class="tblw" style="margin-top:8px"><table><tr><th>Sporcu</th><th>Kategori</th><th class="n">UKD</th><th class="n">ELO</th><th>FIDE No</th><th>Bağlantılar</th></tr>${links(tn)}</table></div></div>`;
     return h;
   };
+
+  /* ---- FIDE aylık Elo listesi: indir (yeni sekme) → zip'i yükle → turnuvadaki FIDE No'lara göre Elo karşılaştır/güncelle ---- */
+  const FIDE_ZIP = 'https://ratings.fide.com/download/standard_rating_list.zip', FIDE_PAGE = 'https://ratings.fide.com/download_lists.phtml';
+  const FST = { degisecek: ['güncellenecek', ''], ayni: ['aynı', 'dim'], 'listede-yok': ['listede yok', 'warn'], 'fideno-yok': ['FIDE No yok', 'warn'], puansiz: ['FIDE’de puansız', 'warn'] };
+  function fideCard(tn, st) {
+    const f = st.fide || (st.fide = RM.loadFide());
+    const fs = RM.fideStatus(f);
+    if (f && fs === 'guncel' && !st.fr && !st.fdOff) st.fr = RM.fideRows(tn.cats, f);   // güncel liste yüklüyse karşılaştırma otomatik
+    let h = `<div class="card noprint"><h3>FIDE Elo listesi <small class="muted">(aylık, resmî)</small></h3>
+      <p class="muted" style="margin-top:0">1) FIDE’nin güncel standart Elo listesini indirin (TXT, zip ~13 MB). 2) İndirdiğiniz zip’i aşağıya bırakın. 3) Bu turnuvanın sporcuları <b>FIDE No</b>’larına göre sorgulanır, Elo’su değişenler listelenir ve onayınızla güncellenir. Dosya yalnız tarayıcınızda okunur; hiçbir veri dışarı gönderilmez.</p>
+      <div class="row tight"><a class="b sec sm" target="_blank" rel="noopener noreferrer" href="${FIDE_ZIP}">⬇ FIDE listesini indir (zip) ↗</a><a class="b sec sm" target="_blank" rel="noopener noreferrer" href="${FIDE_PAGE}">Tüm listeler ↗</a></div>
+      <label class="drop" data-drop="fdFile" style="margin-top:8px"><input type="file" data-act="fdFile" accept=".zip,.txt" hidden><b>İndirilen FIDE zip’ini (veya .txt’yi) buraya bırakın</b><span>veya dokunup seçin</span></label>`;
+    if (!f) h += `<div class="note warn" style="margin-top:8px"><b>FIDE listesi yüklenmemiş.</b> Önce güncel listeyi indirip yukarıya bırakın; Elo’lar ondan sonra denetlenir.</div>`;
+    else if (fs === 'guncel') h += `<div class="note info" style="margin-top:8px">✔ <b>${esc(f.month)}</b> listesi bu aya ait (güncel) — ${esc(A.ago(f.at))} yüklendi. Yeniden indirmeye gerek yok; sporcular aşağıda bu listeyle karşılaştırıldı.</div>`;
+    else h += `<div class="note warn" style="margin-top:8px"><b>Yüklü liste (${esc(f.month)}) bu aya ait değil.</b> FIDE listeyi ayda bir yayınlar; güncel listeyi indirip yukarıya bırakın. ${st.fr ? '' : '<button class="b sm sec" data-act="fdCompare">Eski listeyle yine de karşılaştır</button>'}</div>`;
+    if (st.fr) {
+      const sel = st.fr.filter(x => x.apply).length, cnt = {}; st.fr.forEach(x => { cnt[x.status] = (cnt[x.status] || 0) + 1; });
+      const started = new Set(tn.cats.filter(c => c.rounds.length).map(c => c.name));
+      h += `<div class="stats" style="margin-top:10px"><div><b>${cnt.degisecek || 0}</b><small>Değişecek</small></div><div><b>${cnt.ayni || 0}</b><small>Aynı</small></div><div><b>${cnt['listede-yok'] || 0}</b><small>Listede yok</small></div><div><b>${cnt['fideno-yok'] || 0}</b><small>FIDE No yok</small></div><div><b>${sel}</b><small>Uygulanacak</small></div></div>
+        <div class="tblw" style="margin-top:8px"><table class="rk"><tr><th></th><th>Sporcu</th><th>Kategori</th><th>FIDE No</th><th class="n">ELO</th><th class="n">Fark</th><th>Durum</th></tr>
+        ${st.fr.slice().sort((a, b) => (b.status === 'degisecek') - (a.status === 'degisecek') || nm(a.p).localeCompare(nm(b.p), 'tr')).map(x => { const lk = x.cats.every(n => started.has(n)); if (lk) x.apply = false; const d = x.newElo != null ? x.newElo - (x.oldElo || 0) : null; const fs = FST[x.status] || ['', '']; return `<tr class="${x.apply ? '' : 'dim'}"><td><input type="checkbox" data-act="fdSel" data-a="${x.kisiId}" ${x.apply ? 'checked' : ''} ${x.newElo != null && !lk ? '' : 'disabled'} aria-label="Uygula"></td><td><b>${esc(nm(x.p))}</b>${lk ? '<br><span class="pill gray">turnuva başladı</span>' : ''}${x.warn ? `<br><span class="pill err">${esc(x.warn)}</span>` : ''}</td><td>${esc(x.cats.join(', '))}</td><td>${esc(x.p.fideNo || '')}</td><td class="n">${x.oldElo || '–'}${x.newElo != null ? ' → <b>' + x.newElo + '</b>' : ''}</td><td class="n ${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d == null ? '' : (d > 0 ? '+' : '') + d}</td><td><span class="pill ${fs[1]}">${fs[0]}</span></td></tr>`; }).join('')}</table></div>
+        ${cnt['listede-yok'] ? '<p class="muted">“Listede yok”: standart listede yalnız FIDE Elo’su olan sporcular bulunur; sporcunun standart Elo’su yoksa ya da FIDE No hatalıysa burada görünür. Yabancı sporcu eklediyseniz, FIDE No’sunu girdikten sonra listeyi yeniden yükleyin.</p>' : ''}
+        <div class="row tight noprint" style="margin-top:12px"><button class="b big" data-act="fdApply" ${sel ? '' : 'disabled'}>Seçilenlerin Elo’sunu güncelle (${sel})</button></div>`;
+    }
+    return h + '</div>';
+  }
+  const wantedIds = () => { const w = new Set(); Object.values(A.db().tournaments).forEach(t => t.cats.forEach(c => c.players.forEach(p => { const id = String(p.fideNo || '').replace(/\D/g, '').replace(/^0+/, ''); if (id) w.add(id); }))); return w; };
+  ACT.fdFile = guard(async (el) => {
+    const file = el.files && el.files[0]; if (!file) return; const { tn } = A.ctx(), st = rk(tn);
+    A.toast('Liste okunuyor… (birkaç saniye sürebilir)', 4000);
+    try {
+      const res = await RM.readFideFile(file, { fed: 'TUR', wanted: wantedIds() });
+      if (!res.list.size) return A.toast('Listede Türkiye’den sporcu bulunamadı; dosya doğru mu?', 7000);
+      st.fide = { month: res.month, at: Date.now(), total: res.total, list: res.list };
+      if (RM.fideStatus(st.fide) !== 'guncel') A.toast('Dikkat: bu liste ' + res.month + ' listesi; takvim ayına ait değil (FIDE yeni ayın listesini henüz yayınlamamış olabilir).', 8000);
+      if (!RM.saveFide(st.fide)) A.toast('Liste bu oturumda kullanılır ama tarayıcıya kaydedilemedi (alan dolu).', 5000);
+      st.fr = RM.fideRows(tn.cats, st.fide); A.render();
+    } catch (e) { A.toast(e.message || String(e), 8000); }
+  });
+  ACT.fdCompare = () => { const { tn } = A.ctx(), st = rk(tn); if (!st.fide) return; st.fdOff = false; st.fr = RM.fideRows(tn.cats, st.fide); A.render(); };
+  ACT.fdSel = (el) => { const x = (rk(A.ctx().tn).fr || []).find(r => r.kisiId === el.dataset.a); if (x) x.apply = el.checked; A.render(); };
+  ACT.fdApply = guard(async () => {
+    const { tn } = A.ctx(), st = rk(tn), n = (st.fr || []).filter(x => x.apply).length; if (!n) return;
+    if (!(await A.ask(`${n} sporcunun ELO değeri FIDE ${st.fide.month} listesine göre güncellensin mi? (Yalnız eşleştirmesi başlamamış kategorilerde uygulanır; geri alınabilir.)`, { ok: 'Güncelle' }))) return;
+    await A.snap('fide-elo');
+    const res = RM.applyMatches(tn.cats, st.fr, { src: 'fide:' + st.fide.month });
+    if (res.updated) { tn.lastRatingBatch = res.batch; tn.lastRatingAt = Date.now(); }
+    A.save(); st.fr = RM.fideRows(tn.cats, st.fide);
+    A.toast(`${res.updated} kayıt güncellendi` + (res.blocked.length ? `; ${res.blocked.join(', ')} kategorisinde turnuva başladığı için engellendi` : ''), 6000); A.render();
+  });
   const LVR = (t) => ({ 'kesin-tc': 0, 'kesin-fide': 0, 'kesin-ad': 0, olasi: 1, zayif: 2, belirsiz: 3 }[t] ?? 4);
   const TSF_UKD = 'https://ukd.tsf.org.tr/ukdsorgulama.php';   // TSF UKD sorgulama sayfası (sabit)
   function links(tn) {
