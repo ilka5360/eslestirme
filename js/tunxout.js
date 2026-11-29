@@ -75,6 +75,9 @@
     cat.rounds.forEach(rd => {
       rd.pairings.forEach(p => game(noOf.get(p.w), noOf.get(p.b), CODE[p.result] || 0));
       (rd.byes || []).forEach(by => { if (by.type === 'bye') game(noOf.get(by.p), 65535, 9); else if (by.type === 'zero') game(noOf.get(by.p), 65534, 0); else if (by.type === 'half') game(noOf.get(by.p), 65534, 0); });
+      /* SM her turda her sporcuyu bir kayıtla bekler: eşleşmeyen/bye almayan sporcu 0 puanlı (gelmedi) yazılır */
+      const seen = new Set(); rd.pairings.forEach(p => { seen.add(p.w); seen.add(p.b); }); (rd.byes || []).forEach(by => seen.add(by.p));
+      players.forEach(p => { if (!seen.has(p.id)) game(p.no, 65534, 0); });
     });
     /* d3: bölüm konumları */
     const atd = W.pos(); W.push(new Uint8Array(TAG(0xd3)));

@@ -47,5 +47,12 @@ t('FIDE No, cinsiyet, doğum tarihi, federasyon .TUNx içinde taşınır', () =>
   assert.equal(p2.players[1].female, false); assert.equal(p2.players.length, px.players.length);
   assert.equal(JSON.stringify(p2.rounds), JSON.stringify(px.rounds));
 });
+t('eşleşmeyen sporcu her turda 0 puanlı kayıtla yazılır (SM her sporcuyu bekler)', () => {
+  const px = T.parse(new Uint8Array(fs.readFileSync(path.join(__dirname, 'sm_acik.TUNx')))), c = T.toCategory(M, px).cat;
+  const last = c.rounds[c.rounds.length - 1]; last.pairings = last.pairings.slice(0, -1); last.byes = [];
+  const p2 = T.parse(O.build(c, { name: 'X', date: '2026-12-05' })), r = p2.rounds[p2.rounds.length - 1];
+  const s = new Set(); r.forEach(g => { s.add(g[0]); if (g[1] < 60000) s.add(g[1]); });
+  assert.equal(s.size, c.players.length);
+});
 t('geçersiz dosya anlaşılır hata verir', () => { assert.throws(() => T.parse(new Uint8Array([1, 2, 3, 4, 5])), /Swiss-Manager/); });
 done('test_tunx');
