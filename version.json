@@ -1,1 +1,1 @@
-{"no": 85, "date": "29.11.2026", "notes": "SM dosyası: TC kimlik no boşsa dosyada boş yazılır (SM’de “ID no zaten mevcut” hatası giderildi); SM’den TC’siz sporcu da okunur"}
+{"no": 86, "date": "29.11.2026", "notes": "SM dosyası: çift hükmen (-/-) sonucu SM’e doğru kodla aktarılır (5. tur 13. masa boş kalmıyor, SM’deki “yanlış sporcu numarası” uyarısı gitti)"}

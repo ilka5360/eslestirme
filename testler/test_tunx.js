@@ -67,5 +67,11 @@ t('TC boş ya da sıfırsa dosyada boş yazılır (SM aynı kimlik no uyarısı 
   const p2 = T.parse(O.build(c, { name: 'X', date: '2026-12-05' }));
   assert.equal(p2.players.length, px.players.length); assert.equal(p2.players[0].tc, ''); assert.equal(p2.players[1].tc, ''); assert.equal(p2.players[2].tc, keep);
 });
+t('çift hükmen (-/-) SM koduyla yazılır ve geri okunur (eşleşme sonucu boş kalmaz)', () => {
+  const px = T.parse(new Uint8Array(fs.readFileSync(path.join(__dirname, 'sm_kiz.TUNx')))), c = T.toCategory(M, px).cat;
+  c.rounds[0].pairings[0].result = '--';
+  const p2 = T.toCategory(M, T.parse(O.build(c, { name: 'X', date: '2026-12-05' }))).cat;
+  assert.equal(p2.rounds[0].pairings[0].result, '--');
+});
 t('geçersiz dosya anlaşılır hata verir', () => { assert.throws(() => T.parse(new Uint8Array([1, 2, 3, 4, 5])), /Swiss-Manager/); });
 done('test_tunx');
