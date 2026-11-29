@@ -37,5 +37,15 @@ for (const dosya of ['sm_kiz.TUNx', 'sm_acik.TUNx']) {
     assert.equal(dv.getUint32(pos[0x95] + 11, true), 20261205); assert.equal(dv.getUint32(pos[0x95] + 17, true), 20261206);
   });
 }
+t('FIDE No, cinsiyet, doğum tarihi, federasyon .TUNx içinde taşınır', () => {
+  const px = T.parse(new Uint8Array(fs.readFileSync(path.join(__dirname, 'sm_kiz.TUNx')))), c = T.toCategory(M, px).cat;
+  Object.assign(c.players[0], { fed: 'TUR', fideNo: '123456789', birthDate: '2012-03-05', female: true, elo: 1500 });
+  c.players[1].female = false;
+  const p2 = T.parse(O.build(c, { name: 'X', date: '2026-12-05' }));
+  const q = p2.players[0];
+  assert.equal(q.fed, 'TUR'); assert.equal(q.fideNo, 123456789); assert.equal(q.birthDate, '2012-03-05'); assert.equal(q.female, true); assert.equal(q.elo, 1500);
+  assert.equal(p2.players[1].female, false); assert.equal(p2.players.length, px.players.length);
+  assert.equal(JSON.stringify(p2.rounds), JSON.stringify(px.rounds));
+});
 t('geçersiz dosya anlaşılır hata verir', () => { assert.throws(() => T.parse(new Uint8Array([1, 2, 3, 4, 5])), /Swiss-Manager/); });
 done('test_tunx');

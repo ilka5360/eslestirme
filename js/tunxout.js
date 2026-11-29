@@ -59,9 +59,15 @@
     const blk = b64(TPL.blk);
     players.forEach((p, i) => {
       W.str(cut(p.surname, 30)); W.str(cut(p.firstname, 30)); W.str(''); W.str(''); W.str(''); W.str(cut(String(p.tc || '').replace(/\D/g, '').padStart(11, '0').slice(-11), 11)); W.u16(0); W.u16(0); W.u16(0); W.str(cut(p.club, 40));
-      const b = blk.slice(); const el = Math.min(+p.elo || 0, 65535), uk = Math.min(+p.rating || 0, 65535);
-      const no = i + 1; b[62] = no & 255; b[63] = no >> 8; b[96] = no & 255; b[97] = no >> 8;
-      b[48] = el & 255; b[49] = el >> 8; b[50] = uk & 255; b[51] = uk >> 8; W.push(b);
+      W.str(cut(p.fed, 3));
+      const b = blk.slice(2); const el = Math.min(+p.elo || 0, 65535), uk = Math.min(+p.rating || 0, 65535), no = i + 1;
+      b[46] = el & 255; b[47] = el >> 8; b[48] = uk & 255; b[49] = uk >> 8;
+      b[44] = p.female ? 1 : 0;
+      const bm = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(p.birthDate || ''));
+      if (bm) put32(b, 52, (+bm[1]) * 10000 + (+bm[2]) * 100 + (+bm[3]));
+      const fid = parseInt(String(p.fideNo || '').replace(/\D/g, ''), 10); if (fid > 0 && fid < 4294967295) put32(b, 62, fid);
+      b[60] = no & 255; b[61] = no >> 8; b[94] = no & 255; b[95] = no >> 8;
+      W.push(b);
     });
     /* b3: eşleşmeler */
     const at3b = W.pos(); W.push(new Uint8Array(TAG(0xb3)));

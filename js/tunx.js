@@ -44,9 +44,12 @@
     for (;;) {
       const r = rec(p); if (!r) break;
       let q2 = r.q; while (d[q2] === 0 && d[q2 + 1] === 0) q2 += 2;
-      let club, q3; try { [club, q3] = rs(q2); } catch (e) { break; }
-      if (q3 + 52 > d.length) break;
-      players.push({ surname: r.sur, firstname: r.fn, tc: r.tc, club, elo: dv.getUint16(q3 + 48, true), rating: dv.getUint16(q3 + 50, true) });
+      let club, q3, fed = ''; try { [club, q3] = rs(q2); [fed, q3] = rs(q3); } catch (e) { break; }
+      if (q3 + 70 > d.length) break;
+      const bd = dv.getUint32(q3 + 52, true), by = Math.floor(bd / 10000), bm = Math.floor(bd / 100) % 100, bdd = bd % 100;
+      players.push({ surname: r.sur, firstname: r.fn, tc: r.tc, club, fed, elo: dv.getUint16(q3 + 46, true), rating: dv.getUint16(q3 + 48, true),
+        female: d[q3 + 44] === 1, fideNo: dv.getUint32(q3 + 62, true) || '',
+        birthDate: by > 1900 && by < 2100 && bm >= 1 && bm <= 12 && bdd >= 1 && bdd <= 31 ? by + '-' + String(bm).padStart(2, '0') + '-' + String(bdd).padStart(2, '0') : '' });
       let nxt = null;
       for (let k = q3 + 60; k < q3 + 500 && k + 4 < sA5.b; k += 2) {
         const c = rec(k);
@@ -94,7 +97,7 @@
     o = o || {};
     const name = o.catName || px.meta.ageGroup || 'SM Kategorisi';
     const c = M.newCategory(name);
-    M.addPlayers(c, px.players.map(x => ({ surname: x.surname, firstname: x.firstname, elo: x.elo, rating: x.rating, club: x.club, tc: x.tc })));
+    M.addPlayers(c, px.players.map(x => ({ surname: x.surname, firstname: x.firstname, elo: x.elo, rating: x.rating, club: x.club, tc: x.tc, fed: x.fed, fideNo: x.fideNo ? String(x.fideNo) : '', birthDate: x.birthDate, birthYear: x.birthDate ? +x.birthDate.slice(0, 4) : '', female: x.female ? true : null })));
     const n = px.players.length;
     const idx = new Map(px.players.map((x, i) => [x.surname + ' ' + x.firstname, i + 1]));
     const r1 = (px.rounds[0] || []).find(g => g[0] === 1 || g[1] === 1);

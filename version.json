@@ -1,1 +1,1 @@
-{"no": 81, "date": "29.11.2026", "notes": "Swiss-Manager (.TUNx) uyumu: SM dosyası al (ana sayfa; sporcular, eşleşmeler ve sonuçlar yeni turnuva olarak gelir) ve Sıralama sekmesinden SM dosyası (.TUNx) indir (SM’de Dosya > Turnuvayı Aç ile açılır)"}
+{"no": 82, "date": "29.11.2026", "notes": "Swiss-Manager (.TUNx) uyumu: SM dosyası al (ana sayfa) ve Sıralama sekmesinden SM dosyası indir. Çıkan dosyaya FIDE No, cinsiyet, doğum tarihi ve federasyon da taşınır; SM’de kaldığın yerden devam edebilirsin"}
