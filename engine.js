@@ -685,7 +685,7 @@
   const TB_DEFS = {
     pts:      { name: 'Puanlar (masa puanı) [1]', short: 'Pu', desc: 'Sporcunun turnuvada topladığı puan (galibiyet 1, beraberlik ½, mağlubiyet 0). Sıralamanın ana ölçütüdür; ayrıca ölçüt olarak eklendiğinde yalnızca puanı kullanır.' },
     manual:   { name: 'Sporcu diyaloğunda sıra doğrulamak için elle giriş [5]', short: 'Elle', desc: 'Hakemin sporcu kartına yazdığı değer (kura, hakem kararı, play-off sonucu vb.). Büyük değer öndedir; girilmemişse 0 sayılır.' },
-    direct:   { name: 'Eş puan grubundaki sporcuların sonuçları [11] (yerine [81] kullanılır)', short: 'DK', desc: 'Eş puanlı sporcuların birbirleriyle oynadıkları oyunlardan aldıkları puan (eski ölçüt; Swiss-Manager’da yerini [81] almıştır). Eş puan grubu tümüyle birbiriyle oynamamışsa uygulanmaz ve sonraki ölçüte geçilir.' },
+    direct:   { name: 'Eş puan grubundaki sporcuların sonuçları [11] (yerine [81] kullanılır)', short: 'DK', desc: 'Eş puanlı sporcuların birbirleriyle oynadıkları oyunlardan aldıkları puan (eski ölçüt; Swiss-Manager’da yerini [81] almıştır). Yalnızca eş puan grubunun TÜMÜ birbiriyle oynamışsa uygulanır (sıralamadaki Res. sütunu); oynamamışlarsa uygulanmaz ve sonraki ölçüte geçilir.' },
     sumopp1:  { name: 'Rakiplerin ratinglerinin toplamı (bir sonuç çıkartılarak) [23]', short: 'ΣRtg-1', desc: 'Oynanan oyunlardaki rakiplerin başlangıç ratinglerinin toplamı; en düşük rating bir kez çıkarılır. Büyük değer öndedir.' },
     mp:       { name: 'Matchpoints (değişken) [44]', short: 'MP', desc: 'Maç puanı: galibiyet 2, beraberlik 1, mağlubiyet 0 (oynamadan alınan galibiyet/bye dahil). Puanın iki katıdır; farklı puanlama kullanan turnuvalarda ayrı ölçüt olarak eklenir.' },
     rrp:      { name: 'Recursive Ratingperformance [54]', short: 'RRP', desc: 'Özyinelemeli rating performansı: sporcunun performansı = rakiplerin performanslarının ortalaması + dp(puan yüzdesi). Başlangıçta rakiplerin ratingleri kullanılır, hesap birkaç kez yinelenir.' },
@@ -895,7 +895,7 @@
       const key = order[ci];
       let vals;
       if (key === 'direct' || key === 'directfide') {
-        const d = directEncounter(group, key === 'directfide');
+        const d = directEncounter(group, true);
         if (!d) return rankGroup(group, ci + 1);      // uygulanamaz -> sonraki ölçüt
         vals = group.map(g => d.get(g.p.id));
       } else vals = group.map(g => g.tb[key]);

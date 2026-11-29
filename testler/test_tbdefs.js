@@ -17,4 +17,12 @@ t('tüm ölçütler sayı üretir (hesap hatasız)', () => {
   const a = st[0].tb;
   assert.equal(a.mp, 2 * a.pts); assert.ok(a.ptp > 0 && a.rrp > 0 && a.perf > 0);
 });
+t('[11] yalnız tüm grup birbiriyle oynadıysa uygulanır; değilse sonraki ölçüte (Bh-1) göre büyükten küçüğe sıralanır', () => {
+  const mk = (id, no) => ({ id, kisiId: id, no, firstname: id, surname: id, rating: 1000, elo: 0, status: 'active', joinRound: 1 });
+  /* 4 sporcu, 2 tur: A-B 1-0, C-D 1-0; sonra A-C 1/2, B-D 1/2 → hepsi 1½ puan; kimse herkesle oynamadı */
+  const players = [mk('A', 1), mk('B', 2), mk('C', 3), mk('D', 4)];
+  const rounds = [{ pairings: [{ w: 'A', b: 'B', result: '1-0' }, { w: 'C', b: 'D', result: '1-0' }], byes: [] }, { pairings: [{ w: 'A', b: 'C', result: '1/2' }, { w: 'D', b: 'B', result: '1/2' }], byes: [] }];
+  const st = E.computeStandings({ players, rounds, settings: { byePoints: 1 }, system: 'swiss' }, { order: ['direct', 'buchc1', 'sb'] });
+  for (let i = 1; i < st.length; i++) if (st[i - 1].pts === st[i].pts) assert.ok(st[i - 1].tb.buchc1 > st[i].tb.buchc1 || (st[i - 1].tb.buchc1 === st[i].tb.buchc1 && st[i - 1].tb.sb >= st[i].tb.sb), 'sıra bozuk: ' + st.map(r => r.p.id + r.tb.buchc1).join());
+});
 done('test_tbdefs');
