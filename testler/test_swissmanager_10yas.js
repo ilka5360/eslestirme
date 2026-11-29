@@ -19,4 +19,15 @@ sm.forEach((s, i) => {
   rd.pairings = s.g.map(p => ({ w: byNo.get(p.w), b: byNo.get(p.b), result: p.res }));
   rd.byes = s.byes.map(b => ({ p: byNo.get(b.n), type: b.type }));
 });
+
+/* Final sıralama + BH-C1, SB, AOB: Swiss-Manager PDF'i ile 52 sporcunun tamamı aynı (B.No → {rank,c1,sb,aob}).
+   Kural: rakibin puanına, kaydı olmayan veya SON kaydından sonraki 0 puanlı turlar (çekilen/gelmeyen) için tur başına ½ eklenir. */
+const E = require('../engine.js'), FIN = require('./fix_10yas_final.json');
+t('52 sporcu: final sıra, BH-C1, SB, AOB Swiss-Manager ile aynı', () => {
+  const rows = E.computeStandings(M.stateOf(c), { order: ['directfide', 'buchc1', 'sb', 'aob', 'wins'] });
+  assert.equal(rows.length, 52);
+  rows.forEach(r => { const n = noOf.get(r.p.id), x = FIN[n];
+    assert.equal(r.rank, x.rank, `#${n} sıra`); assert.equal(r.tb.buchc1, x.c1, `#${n} BH-C1`); assert.equal(r.tb.sb, x.sb, `#${n} SB`);
+    assert.ok(Math.abs(r.tb.aob - x.aob) < 0.006, `#${n} AOB`); });
+});
 done('test_swissmanager_10yas');

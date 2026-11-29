@@ -731,7 +731,12 @@
     const unpaired = new Map();
     for (const p of state.players) {
       const jr = p.joinRound || 1;
-      unpaired.set(p.id, hist.get(p.id).filter(x => x.kind === 'none' && !x.skip && x.r >= jr).length);   // 0 puanlı "tur atlama" kaydı (SM'de eşlendirme listesinde yer alır) rakibin Buchholz'una +½ eklemez; kaydı hiç olmayan (çekilen) eklenir
+      {
+      const h = hist.get(p.id);
+      let last = -1; h.forEach((x, k) => { if (!(x.kind === 'none')) last = k; });     // son gerçek kayıt (oyun, hükmen, bye)
+      // kaydı olmayan her tur ½; 0 puanlı "tur atlama" kaydı yalnız oyuncunun SON kaydından sonra ise (çekilen/gelmeyen) ½ (SM: açık ve 10 yaş turnuvaları ile doğrulandı)
+      unpaired.set(p.id, h.filter((x, k) => x.kind === 'none' && x.r >= jr && (!x.skip || k > last)).length);
+    }
     }
     const oppPts = (id) => (fide ? adj.get(id) : isBerg ? pts.get(id) : pts.get(id) + 0.5 * (unpaired.get(id) || 0));
     // oyuncu için rakip puan dizisi (her tur) ve sonuç dizisi
