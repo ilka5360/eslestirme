@@ -5,7 +5,7 @@
   'use strict';
   const TPL = (typeof module !== 'undefined' && module.exports) ? require('./tunxtpl.js') : root.TunXTpl;
   const b64 = (s) => { if (typeof Buffer !== 'undefined') return new Uint8Array(Buffer.from(s, 'base64')); const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
-  const CODE = { '1-0': 1, '1/2': 2, '0-1': 3, '+-': 4, '-+': 5, '--': 10 };
+  const CODE = { '1-0': 1, '1/2': 2, '0-1': 3, '+-': 4, '-+': 5, '--': 6 };
   const TAG = (t) => [t, 0xff, 0x89, 0x44];
 
   function writer() {
