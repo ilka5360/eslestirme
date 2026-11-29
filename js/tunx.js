@@ -32,11 +32,11 @@
     function rec(p) {
       try {
         let [sur, q] = rs(p); let fn; [fn, q] = rs(q);
-        const ex = [];
-        for (let i = 0; i < 4; i++) {
-          const m = tcAt(q); if (m) return { sur, fn, ex, tc: m.tc, q: m.end };
-          let t; [t, q] = rs(q); ex.push(t);
-        }
+        const ex = []; let t;
+        for (let i = 0; i < 3; i++) { [t, q] = rs(q); ex.push(t); }
+        [t, q] = rs(q);   /* TC: boş ya da 11 rakam */
+        if (t !== '' && !/^\d{11}$/.test(t)) return null;
+        return { sur, fn, ex, tc: t, q };
       } catch (e) { /* geçersiz */ }
       return null;
     }

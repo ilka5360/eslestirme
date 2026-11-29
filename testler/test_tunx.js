@@ -61,5 +61,11 @@ t('a3 tur kayıt sayısı b3 ile aynı (SM denetler)', () => {
   let a = 0; while (!(out[a] === 0xa3 && out[a + 1] === 255 && out[a + 2] === 0x89)) a++;
   let p = a + 4; p2.rounds.forEach(r => { assert.equal(out[p + 48] + (out[p + 49] << 8), r.length); p += 118; });
 });
+t('TC boş ya da sıfırsa dosyada boş yazılır (SM aynı kimlik no uyarısı vermesin) ve geri okunur', () => {
+  const px = T.parse(new Uint8Array(fs.readFileSync(path.join(__dirname, 'sm_kiz.TUNx')))), c = T.toCategory(M, px).cat;
+  c.players[0].tc = '00000000000'; c.players[1].tc = ''; const keep = c.players[2].tc;
+  const p2 = T.parse(O.build(c, { name: 'X', date: '2026-12-05' }));
+  assert.equal(p2.players.length, px.players.length); assert.equal(p2.players[0].tc, ''); assert.equal(p2.players[1].tc, ''); assert.equal(p2.players[2].tc, keep);
+});
 t('geçersiz dosya anlaşılır hata verir', () => { assert.throws(() => T.parse(new Uint8Array([1, 2, 3, 4, 5])), /Swiss-Manager/); });
 done('test_tunx');

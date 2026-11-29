@@ -1,1 +1,1 @@
-{"no": 84, "date": "29.11.2026", "notes": "SM dosyası (.TUNx) gerçekten düzeltildi: tur kayıt sayısı SM’in beklediği gibi yazılıyor; eşleşmemiş sporcular her turda 0 puanlı kayıtla; FIDE No, cinsiyet, doğum tarihi, federasyon taşınır"}
+{"no": 85, "date": "29.11.2026", "notes": "SM dosyası: TC kimlik no boşsa dosyada boş yazılır (SM’de “ID no zaten mevcut” hatası giderildi); SM’den TC’siz sporcu da okunur"}

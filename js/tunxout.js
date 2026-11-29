@@ -60,7 +60,7 @@
     const at5 = W.pos(); W.push(new Uint8Array(TAG(0xa5)));
     const blk = b64(TPL.blk);
     players.forEach((p, i) => {
-      W.str(cut(p.surname, 30)); W.str(cut(p.firstname, 30)); W.str(''); W.str(''); W.str(''); W.str(p.tc ? cut(String(p.tc).replace(/\D/g, '').padStart(11, '0').slice(-11), 11) : ''); W.u16(0); W.u16(0); W.u16(0); W.str(cut(p.club, 40));
+      W.str(cut(p.surname, 30)); W.str(cut(p.firstname, 30)); W.str(''); W.str(''); W.str(''); W.str(/[1-9]/.test(String(p.tc || '')) ? cut(String(p.tc).replace(/\D/g, '').padStart(11, '0').slice(-11), 11) : ''); W.u16(0); W.u16(0); W.u16(0); W.str(cut(p.club, 40));
       W.str(cut(p.fed, 3));
       const b = blk.slice(2); const el = Math.min(+p.elo || 0, 65535), uk = Math.min(+p.rating || 0, 65535), no = i + 1;
       b[46] = el & 255; b[47] = el >> 8; b[48] = uk & 255; b[49] = uk >> 8;
