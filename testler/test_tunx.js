@@ -81,4 +81,12 @@ t('yarım puanlık bye SM dosyasına 0 puanlı yazılır ve uyarı verilir (SM y
   assert.ok(back.rounds[0].byes.every(b => b.type === 'zero'));
 });
 t('geçersiz dosya anlaşılır hata verir', () => { assert.throws(() => T.parse(new Uint8Array([1, 2, 3, 4, 5])), /Swiss-Manager/); });
+t('dosyada olmayan sporcu numarasına referans: okuma çökmez, uyarı verir, sonraki tur eşlenir', () => {
+  const px = T.parse(new Uint8Array(fs.readFileSync(path.join(__dirname, 'sm_acik.TUNx'))));
+  px.rounds[1] = px.rounds[1].concat([[99, 65535, 9], [98, 3, 0]]);
+  const r = T.toCategory(M, px);
+  assert.ok(r.warnings.length >= 2);
+  const c = r.cat; c.rounds = c.rounds.slice(0, 3);
+  assert.doesNotThrow(() => M.pairRound(c, 4));
+});
 done('test_tunx');

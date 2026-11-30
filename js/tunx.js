@@ -113,16 +113,20 @@
     c.players.forEach(p => { const k = idx.get(p.surname + ' ' + p.firstname); if (k && !seenNo.has(k)) { p.no = k; seenNo.add(k); } });
     const byNo = new Map(c.players.map(p => [p.no, p.id]));
     if (berger) c.bergerDrawn = true;
-    c.rounds = px.rounds.map(r => {
+    const warnings = [];
+    c.rounds = px.rounds.map((r, ri) => {
       const pairings = [], byes = [];
       r.forEach(([w, b, x]) => {
+        /* SM dosyasında silinmiş/olmayan sporcu numarasına referans olabilir: o kayıt atlanır, eşi sıfır puanlı bye'a döner */
+        if (!byNo.get(w)) { warnings.push('Tur ' + (ri + 1) + ': dosyada olmayan sporcu no ' + w + ' atlandı'); if (b < 65534 && byNo.get(b)) byes.push({ p: byNo.get(b), type: 'zero' }); return; }
         if (b === 65535) byes.push({ p: byNo.get(w), type: 'bye' });
         else if (b === 65534) byes.push({ p: byNo.get(w), type: 'zero' });
+        else if (!byNo.get(b)) { warnings.push('Tur ' + (ri + 1) + ': dosyada olmayan sporcu no ' + b + ' atlandı'); byes.push({ p: byNo.get(w), type: 'zero' }); }
         else pairings.push({ board: pairings.length + 1, w: byNo.get(w), b: byNo.get(b), result: RES[x] || null });
       });
       return { pairings, byes, notes: [] };
     });
-    return { cat: c, info: { name: px.meta.name, tempo: px.meta.tempo } };
+    return { cat: c, info: { name: px.meta.name, tempo: px.meta.tempo }, warnings };
   }
 
   const api = { parse, toCategory, RES };
