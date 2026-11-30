@@ -350,7 +350,10 @@
           }
           if (cand.length > 4000) break;
         }
-        cand.sort((x, y) => x.diff - y.diff);
+        /* C.04.3 4.3.2: 1) en az sayıda oyuncu (k döngüsü), 2) en küçük toplam farkı, 3) S1'den taşınanların en büyük BSN'si büyük olan, 4) S2'den taşınanların en küçük BSN'si küçük olan */
+        const cmpDesc = (u, v) => { const a2 = u.slice().sort((p2, q2) => q2 - p2), b2 = v.slice().sort((p2, q2) => q2 - p2); for (let i = 0; i < a2.length; i++) if (a2[i] !== b2[i]) return b2[i] - a2[i]; return 0; };
+        const cmpAsc = (u, v) => { const a2 = u.slice().sort((p2, q2) => p2 - q2), b2 = v.slice().sort((p2, q2) => p2 - q2); for (let i = 0; i < a2.length; i++) if (a2[i] !== b2[i]) return a2[i] - b2[i]; return 0; };
+        cand.sort((x, y) => x.diff - y.diff || (fideP ? (cmpDesc(x.c1, y.c1) || cmpAsc(x.c2, y.c2)) : 0));
         for (const { c1, c2 } of cand.slice(0, 250)) {
           if (cap.n > cap.lim) return;
           const n1 = S1.filter((_, i) => !c1.includes(i)).concat(c2.map(i => S2[i]));
@@ -431,6 +434,7 @@
       });
     }
 
+    let byeReq = null;   // [C5] (C.04.3 2.3.1): PAB alacak oyuncunun puanı en düşük olmalı; fide2026'da en düşük uygun puan baştan belirlenir ve C6/C7'den önce gelir
     const COST_STEPS = [0, 1, 2, 4, 8, 16, 32, 100000];
     let subCache = new Map();
     function solveRest(gi, F, absMode) {
@@ -445,8 +449,8 @@
     }
     function* solveGroups(gi, floaters, absMode) {
       if (gi >= groups.length) {
-        if (floaters.length === 0) yield { pairs: [], bye: null };
-        else if (floaters.length === 1 && !floaters[0].gotUnplayedPoint) yield { pairs: [], bye: floaters[0] };
+        if (floaters.length === 0) yield { pairs: [], bye: null, chain: [] };
+        else if (floaters.length === 1 && !floaters[0].gotUnplayedPoint && (byeReq === null || floaters[0].score === byeReq)) yield { pairs: [], bye: floaters[0], chain: [] };
         return;
       }
       const grp = groups[gi];
@@ -462,13 +466,13 @@
         const cands = [];
         for (const pick of combos(order, k)) {
           if (cands.length >= 400) break;
-          if (isLast && k === 1 && L[pick[0]].gotUnplayedPoint) continue;
+          if (isLast && k === 1 && (L[pick[0]].gotUnplayedPoint || (byeReq !== null && L[pick[0]].score !== byeReq))) continue;
           cands.push(pick);
         }
         // 1) tamamlanabilir adayları bul (renk maliyetinden bağımsız), en fazla 8 aday
         const feas = [];
         for (const pick of cands) {
-          if (feas.length >= 8) break;
+          if (feas.length >= (fideP ? 40 : 8)) break;
           const pickSet = new Set(pick);
           const F = pick.map(i => L[i]).sort((a, b) => b.score - a.score || a.no - b.no);
           const R = L.filter((_, i) => !pickSet.has(i));
@@ -518,7 +522,7 @@
         const targets = feas.map(c => { const e = exactMin(c.R, c.m); return e !== null ? e : bigMin(c.R, c.m); });
         /* FIDE/Swiss-Manager: skor farkı (PSD: aşağı kayanın puanı) renk maliyetinden önce gelir; renk elemesi yalnız aynı kayan-puan grubundaki adaylar arasında yapılır. */
         const byeOf = (c) => (isLast && k === 1) ? c.F[0] : ((c.sub && c.sub.bye) || null);
-        const psdKey = (c) => c.F.map(z => z.score).sort((a2, b2) => b2 - a2).join(',') + '|' + (byeOf(c) ? byeOf(c).score + (fideP ? ':' + byeOf(c).gp : '') : '');
+        const psdKey = (c) => c.F.map(z => z.score).sort((a2, b2) => b2 - a2).join(',') + '|' + (byeOf(c) ? byeOf(c).score + (fideP ? ':' + byeOf(c).gp : '') : '') + (fideP ? '|' + JSON.stringify(c.sub.chain || []) : '');
         const bestByPsd = new Map();
         feas.forEach((c, idx) => { const t = targets[idx], kk = psdKey(c); if (t !== null && (!bestByPsd.has(kk) || t < bestByPsd.get(kk))) bestByPsd.set(kk, t); });
         feas.forEach((c, idx) => {
@@ -526,10 +530,7 @@
           const t = targets[idx];
           if (t !== null && bestByPsd.has(psdKey(c)) && t > bestByPsd.get(psdKey(c)) && !(isLast && k === 1)) return;   // daha pahalı aday elenir (son grupta bye sahibi renkten önce gelir)
           const tryCost = (maxCost, lim) => { for (const pr of genPairings(c.R, c.m, absMode, maxCost, lim || 1500)) return pr; return null; };
-          let best = null;
-          if (t !== null && t < BIG) {
-            best = tryCost(t, 6000);                              // o maliyetteki sözlük sırasındaki ilk eşlendirme
-            if (!best) best = tryCost(t, 400000);                 // sınır yetmediyse (yüksek maliyetli bracket) aramayı genişlet
+          const improveMdp = (best, t) => {
             if (best && c.m > 0) { // C13/C15: MDP ile eşleşen yerleşik, önceki turda da yukarı float yaptıysa ceza; sözlük sırasındaki ilk 60 çözüm arasından en az cezalı
               const upOf = (pairs) => { let u = 0; pairs.forEach(([x, y]) => { let r = null; if (mdpSet.has(x) && !mdpSet.has(y)) r = y; else if (mdpSet.has(y) && !mdpSet.has(x)) r = x; if (r) { const q = r.floatSeq, k = q.length; u += (k >= 1 && q[k - 1] === 'U' ? 10 : 0) + (k >= 2 && q[k - 2] === 'U' ? 1 : 0); } }); return u; };
               let bu = upOf(best.pairs), cnt = 0;
@@ -546,6 +547,28 @@
               }
               if (bu > 0) for (const pr of genPairings(c.R, c.m, absMode, t, 6000)) { if (++cnt > 3000) break; const u = upOf(pr.pairs); if (u < bu) { bu = u; best = pr; if (u === 0) break; } }
             }
+            if (best && c.m > 0 && fideP && !(typeof process !== 'undefined' && process.env && process.env.NOC15)) {
+              /* [C15],[C17],[C18]-[C21] (C.04.3 2.4): aynı aşağı kayan kümesi ve aynı renk maliyetinde, MDP eşlemelerinin float geçmişi (yukarı float sayıları, skor farkı vektörleri) en iyi olan eşlendirme; eşitlikte FIDE sözlük sırasındaki ilk */
+              const resOf = (x, y) => (mdpSet.has(x) && !mdpSet.has(y) ? [x, y] : mdpSet.has(y) && !mdpSet.has(x) ? [y, x] : null);
+              const sdvP = (pr, kind, fl) => { const prev = (kind === 1 || kind === 2) ? 1 : 2; const out = []; const has = (z) => { const q = z.floatSeq, kk = q.length; return kk >= prev && q[kk - prev] === fl; };
+                if (kind === 1 || kind === 3) { c.F.forEach(f => { if (mdpSet.has(f) && has(f)) out.push(1e6); }); pr.pairs.forEach(([x, y]) => { const mr = resOf(x, y); if (mr && has(mr[0])) out.push(mr[0].score - mr[1].score); }); }
+                else pr.pairs.forEach(([x, y]) => { const mr = resOf(x, y); if (mr && has(mr[1])) out.push(mr[0].score - mr[1].score); });
+                return out.sort((p2, q2) => q2 - p2); };
+              const keyOf = (pr) => { let u1 = 0, u2 = 0; pr.pairs.forEach(([x, y]) => { const mr = resOf(x, y); if (mr) { const q = mr[1].floatSeq, kk = q.length; if (kk >= 1 && q[kk - 1] === 'U') u1++; if (kk >= 2 && q[kk - 2] === 'U') u2++; } });
+                return [[u1], [u2], sdvP(pr, 1, 'D'), sdvP(pr, 2, 'U'), sdvP(pr, 3, 'D'), sdvP(pr, 4, 'U')]; };
+              const cmpK = (p2, q2) => { for (let i = 0; i < p2.length; i++) { const u = p2[i], v = q2[i]; for (let j = 0; j < Math.min(u.length, v.length); j++) if (u[j] !== v[j]) return u[j] - v[j]; if (u.length !== v.length) return u.length - v.length; } return 0; };
+              let bk = keyOf(best), cnt = 0;
+              const n0 = nodes;   // bu arama yalnızca karşılaştırma içindir; asıl arama bütçesini tüketmez
+              if (bk.some(v => v.length && (v.length > 1 || v[0] !== 0 || true) && v.some(z => z !== 0))) for (const pr of genPairings(c.R, c.m, absMode, t, 6000)) { if (++cnt > 3000) break; const kk = keyOf(pr); if (cmpK(kk, bk) < 0) { best = pr; bk = kk; if (!bk.some(v => v.some(z => z !== 0))) break; } }
+              nodes = n0;
+            }
+            return best;
+          };
+          let best = null;
+          if (t !== null && t < BIG) {
+            best = tryCost(t, 6000);                              // o maliyetteki sözlük sırasındaki ilk eşlendirme
+            if (!best) best = tryCost(t, 400000);                 // sınır yetmediyse (yüksek maliyetli bracket) aramayı genişlet
+            if (best && c.m > 0) best = improveMdp(best, t);
             if (!best) { // aday ailesinde yok: ikili arama (üstten sınırlı)
               let hi = c.any.cost, lo = t; best = c.any;
               while (lo < hi && nodes <= budget) { const mid = Math.floor((lo + hi) / 2); const pr = tryCost(mid, 800); if (pr) { best = pr; hi = pr.cost; } else lo = mid + 1; }
@@ -555,6 +578,7 @@
             let hi = c.any.cost, lo = 0; best = c.any;
             for (let it = 0; it < 4 && lo < hi && nodes <= budget; it++) { const mid = Math.floor((lo + hi) / 2); const pr = tryCost(mid, 500); if (pr) { best = pr; hi = pr.cost; } else lo = mid + 1; }
             if (hi < c.any.cost) { const pr = tryCost(hi, 500); if (pr) best = pr; }
+            if (fideP && best && c.m > 0 && best.cost < 100000) best = improveMdp(best, best.cost);
           }
           // Eşleşme dizisi: sıradaki her oyuncu için (daha üstteki) eşinin sırası; FIDE transpozisyon sırasında küçük dizi öndedir
           const pos = new Map(L.map((x, i) => [x, i]));
@@ -562,7 +586,7 @@
           best.pairs.forEach(([x, y]) => { const i = pos.get(x), j = pos.get(y); part.set(Math.min(i, j), Math.max(i, j)); });
           const seq = [...part.keys()].sort((a2, b2) => a2 - b2).map(k => part.get(k));
           // S1xS1 (değişim dalı) çiftleri: saf S1/S2 transpozisyonu her zaman önce gelir
-          let ex = 0, exK = 0, exD = 0;
+          let ex = 0, exK = 0, exD = 0, exA = [], exB = [];
           { const mdpPaired = new Set();
             best.pairs.forEach(([x, y]) => { if (mdpSet.has(x) && !mdpSet.has(y)) mdpPaired.add(y); else if (mdpSet.has(y) && !mdpSet.has(x)) mdpPaired.add(x); });
             const lres = L.filter(x => !mdpSet.has(x) && !mdpPaired.has(x));
@@ -574,7 +598,10 @@
             /* FIDE değişim sırası (C.04.3 sıra üretimi): önce değişen oyuncu sayısı, sonra S1 sıra toplamındaki artış en küçük olan */
             const s1n = new Set(); rp.forEach(([x, y]) => s1n.add(pos.get(x) < pos.get(y) ? x : y));
             exK = [...s1n].filter(x => !s1.has(x)).length;
-            exD = [...s1n].reduce((a2, x) => a2 + pos.get(x), 0) - [...s1].reduce((a2, x) => a2 + pos.get(x), 0); }
+            exD = [...s1n].reduce((a2, x) => a2 + pos.get(x), 0) - [...s1].reduce((a2, x) => a2 + pos.get(x), 0);
+            /* C.04.3 4.3.2 (3)-(4): eşit toplam farkında S1'den S2'ye taşınanların en büyük BSN'si büyük olan; sonra S2'den S1'e taşınanların en küçük BSN'si küçük olan üstün */
+            exA = [...s1].filter(x => !s1n.has(x)).map(x => pos.get(x)).sort((p, q) => q - p);
+            exB = [...s1n].filter(x => !s1.has(x)).map(x => pos.get(x)).sort((p, q) => p - q); }
           const sdv = (bp, cc, kind, fl) => {
             // kind 1/3: MDP'ler (önceki tur / iki tur önce downfloat) ; 2/4: MDP rakibi yerleşikler (upfloat)
             const prev = (kind === 1 || kind === 2) ? 1 : 2; const out = [];
@@ -593,7 +620,7 @@
           const mseq = []; { const pos2 = new Map(L.map((x, i) => [x, i]));
             best.pairs.forEach(([x, y]) => { const mx = mdpSet.has(x), my = mdpSet.has(y); if (mx && !my) mseq.push([pos2.get(x), pos2.get(y)]); else if (my && !mx) mseq.push([pos2.get(y), pos2.get(x)]); });
             mseq.sort((p, q) => p[0] - q[0]); }
-          ranked.push({ c, mseq: mseq.map(p => p[1]), idx, cost: best.cost, pen: fideP ? 0 : floatPenalty(c.F), upen: fideP ? 0 : u1 * 10 + u2, d1, d2, u1, u2, v18: sdv(best, c, 1, 'D'), v19: sdv(best, c, 2, 'U'), v20: sdv(best, c, 3, 'D'), v21: sdv(best, c, 4, 'U'), pr: best, seq, ex, exK, exD, fp: c.F.map(x => L.indexOf(x)).sort((a2, b2) => b2 - a2) });
+          ranked.push({ c, mseq: mseq.map(p => p[1]), idx, cost: best.cost, pen: fideP ? 0 : floatPenalty(c.F), upen: fideP ? 0 : u1 * 10 + u2, d1, d2, u1, u2, v18: sdv(best, c, 1, 'D'), v19: sdv(best, c, 2, 'U'), v20: sdv(best, c, 3, 'D'), v21: sdv(best, c, 4, 'U'), pr: best, seq, ex, exK, exD, exA, exB, fp: c.F.map(x => L.indexOf(x)).sort((a2, b2) => b2 - a2) });
         });
         if (nodes > budget) return;
         if (ranked.length) {
@@ -606,22 +633,29 @@
           /* PAB (bye) en düşük puanlıya: alt bracket'larda verilecek bye'nin puanı da (sub.bye) aday sıralamasında önce gelir */
           const byeS = (x) => (isLast && k === 1) ? x.c.F[0].score : (x.c.sub && x.c.sub.bye ? x.c.sub.bye.score : null);
           const byeK2 = (x, y) => { const a = byeS(x), b = byeS(y); return (a !== null && b !== null) ? a - b : 0; };
-          ranked.sort((x, y) => byeK(x, y) || byeK2(x, y) || psdK(x, y) || (!fideP ? (x.cost - y.cost || x.pen - y.pen || x.upen - y.upen) : (byeG(x, y) || x.cost - y.cost || x.d1 - y.d1 || x.u1 - y.u1 || x.d2 - y.d2 || x.u2 - y.u2 || cmpV(x.v18, y.v18) || cmpV(x.v19, y.v19) || cmpV(x.v20, y.v20) || cmpV(x.v21, y.v21))) || (x.mseq.length === y.mseq.length && x.mseq.length === mdpSet.size ? cmpSeq(x.mseq, y.mseq) : 0) || x.ex - y.ex || x.exK - y.exK || x.exD - y.exD || cmpSeq(x.seq, y.seq) || x.idx - y.idx);
+          /* [C8] (C.04.3 2.4.3): aşağı kayanlar, sonraki bracket(lar)da C6 (kayan sayısı) ve C7 (kayanların puanları) en iyi olacak biçimde seçilir */
+          const chainK = (x, y) => { const a = x.c.sub.chain || [], b = y.c.sub.chain || []; for (let i = 0; i < Math.min(a.length, b.length); i++) { if (a[i].length !== b[i].length) return a[i].length - b[i].length; for (let j = 0; j < a[i].length; j++) if (a[i][j] !== b[i][j]) return a[i][j] - b[i][j]; } return 0; };
+          ranked.sort((x, y) => byeK(x, y) || byeK2(x, y) || psdK(x, y) || (fideP ? chainK(x, y) : 0) || (!fideP ? (x.cost - y.cost || x.pen - y.pen || x.upen - y.upen) : (byeG(x, y) || x.cost - y.cost || x.d1 - y.d1 || x.u1 - y.u1 || x.d2 - y.d2 || x.u2 - y.u2 || cmpV(x.v18, y.v18) || cmpV(x.v19, y.v19) || cmpV(x.v20, y.v20) || cmpV(x.v21, y.v21))) || (x.mseq.length === y.mseq.length && x.mseq.length === mdpSet.size ? cmpSeq(x.mseq, y.mseq) : 0) || x.ex - y.ex || x.exK - y.exK || x.exD - y.exD || (fideP ? (cmpFp(x.exA, y.exA) || cmpV(x.exB, y.exB)) : 0) || cmpSeq(x.seq, y.seq) || x.idx - y.idx);
           const w = ranked[0];
-          yield { pairs: w.pr.pairs.concat(w.c.sub.pairs), bye: w.c.sub.bye };
+          yield { pairs: w.pr.pairs.concat(w.c.sub.pairs), bye: w.c.sub.bye, chain: [w.c.F.map(z => z.score).sort((p, q) => q - p)].concat(w.c.sub.chain || []) };
           return;
         }
-        yield { pairs: feas[0].any.pairs.concat(feas[0].sub.pairs), bye: feas[0].sub.bye };
+        yield { pairs: feas[0].any.pairs.concat(feas[0].sub.pairs), bye: feas[0].sub.bye, chain: [feas[0].F.map(z => z.score).sort((p, q) => q - p)].concat(feas[0].sub.chain || []) };
         return;
       }
     }
 
     let sol = null, usedLevel = null;
+    const byeScores = (fideP && list.length % 2 === 1) ? [...new Set(list.filter(x => !x.gotUnplayedPoint).map(x => x.score))].sort((a2, b2) => a2 - b2) : [null];
     for (const absMode of [0, -1]) {
-      nodes = 0; subCache = new Map();
-      const it = solveGroups(0, [], absMode);
-      const r = it.next();
-      if (!r.done) { sol = r.value; usedLevel = absMode; break; }
+      for (const bs of byeScores) {
+        byeReq = bs; nodes = 0; subCache = new Map();
+        const it = solveGroups(0, [], absMode);
+        const r = it.next();
+        if (!r.done) { sol = r.value; usedLevel = absMode; break; }
+      }
+      byeReq = null;
+      if (sol) break;
     }
     if (!sol) throw new Error('Eşlendirme bulunamadı (kısıtlar çok sıkı). Oyuncu durumlarını kontrol edin.');
     if (usedLevel < 0) notes.push('DİKKAT: Mutlak renk kuralı ihlal edilmeden eşlendirme bulunamadı; elle kontrol edin.');

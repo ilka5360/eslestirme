@@ -1,1 +1,1 @@
-{"no": 92, "date": "30.11.2026", "notes": "FIDE Arbiter Manual 2026 esas alındı: yeni turnuvalarda varsayılan eşlendirme ve oynanmamış tur (Madde 16) kuralı FIDE 2026. Swiss-Manager uyumlu mod ayarlardan seçilebilir; mevcut turnuvaların ayarı değişmez."}
+{"no": 93, "date": "30.11.2026", "notes": "FIDE modunda eşleştirme bbpPairings (FIDE onaylı program) ile çapraz doğrulandı ve düzeltildi: [C5] PAB puanı en düşükte, [C8] sonraki bracket kayanları, değişim sırası (4.3.2), MDP float geçmişi ([C15],[C17],[C18]-[C21])."}
