@@ -1,1 +1,1 @@
-{"no": 93, "date": "30.11.2026", "notes": "FIDE modunda eşleştirme bbpPairings (FIDE onaylı program) ile çapraz doğrulandı ve düzeltildi: [C5] PAB puanı en düşükte, [C8] sonraki bracket kayanları, değişim sırası (4.3.2), MDP float geçmişi ([C15],[C17],[C18]-[C21])."}
+{"no": 94, "date": "30.11.2026", "notes": "Büyük puan gruplarında (>20 oyuncu) FIDE eşleştirme: kendi yazdığımız ağırlıklı eşleştirme algoritmasıyla (js/matching.js) renk maliyetinin gerçek en iyisi bulunur; bbpPairings ile 766 turda fark %0,26."}

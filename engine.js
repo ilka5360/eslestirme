@@ -6,6 +6,7 @@
  * ========================================================================= */
 (function (root) {
   'use strict';
+  const Matching = root.Matching || (typeof require !== 'undefined' ? require('./js/matching.js') : null);
 
   /* ------------------------------------------------------------------ *
    *  Yardımcılar
@@ -519,14 +520,21 @@
           const t = assignMat(C, idx, idx);
           return (t === Infinity || t >= BIG) ? null : t;
         }
-        const targets = feas.map(c => { const e = exactMin(c.R, c.m); return e !== null ? e : bigMin(c.R, c.m); });
+        // Büyük bracket (>20): genel çizgede en düşük maliyetli tam eşleşme (Edmonds blossom) = C10–C13 için gerçek en iyi maliyet
+        function genMin(R, m) {
+          const n2 = R.length; if (n2 <= 20 || n2 % 2 || !Matching) return null;
+          const fm = forbidMdp(R, m);
+          const r = Matching.minCostPerfect(n2, (i, j) => { const x = R[i], y = R[j]; if (fm && mdpSet.has(x) && mdpSet.has(y)) return null; const c0 = pairCost(x, y, absMode); return c0 >= BIG ? null : c0; });
+          return r ? r.cost : null;
+        }
+        const targets = feas.map(c => { const e = exactMin(c.R, c.m); if (e !== null) return e; const g = genMin(c.R, c.m); return g !== null ? g : bigMin(c.R, c.m); });
         /* FIDE/Swiss-Manager: skor farkı (PSD: aşağı kayanın puanı) renk maliyetinden önce gelir; renk elemesi yalnız aynı kayan-puan grubundaki adaylar arasında yapılır. */
         const byeOf = (c) => (isLast && k === 1) ? c.F[0] : ((c.sub && c.sub.bye) || null);
         const psdKey = (c) => c.F.map(z => z.score).sort((a2, b2) => b2 - a2).join(',') + '|' + (byeOf(c) ? byeOf(c).score + (fideP ? ':' + byeOf(c).gp : '') : '') + (fideP ? '|' + JSON.stringify(c.sub.chain || []) : '');
         const bestByPsd = new Map();
         feas.forEach((c, idx) => { const t = targets[idx], kk = psdKey(c); if (t !== null && (!bestByPsd.has(kk) || t < bestByPsd.get(kk))) bestByPsd.set(kk, t); });
         feas.forEach((c, idx) => {
-          if (c.R.length > 20 && idx >= 2) return;               // büyük bracket'ta yalnız ilk 2 aday (hız)
+          if (c.R.length > 20 && idx >= (fideP ? 16 : 2)) return;   // büyük bracket'ta sınırlı sayıda aday (hız)
           const t = targets[idx];
           if (t !== null && bestByPsd.has(psdKey(c)) && t > bestByPsd.get(psdKey(c)) && !(isLast && k === 1)) return;   // daha pahalı aday elenir (son grupta bye sahibi renkten önce gelir)
           const tryCost = (maxCost, lim) => { for (const pr of genPairings(c.R, c.m, absMode, maxCost, lim || 1500)) return pr; return null; };
