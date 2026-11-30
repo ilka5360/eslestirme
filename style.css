@@ -526,3 +526,10 @@ input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.2em}
 .gd[open]>summary::before{content:"▾ "}
 .gdb{padding:0 14px 10px}
 .gdb ul,.gdb ol{margin:6px 0 6px 18px;padding:0}
+@media (max-width:760px){
+  #nav{overflow-x:auto;scrollbar-width:none}
+  #nav::-webkit-scrollbar{display:none}
+  #nav a{flex:1 0 44px;min-width:44px;padding:6px 1px;font-size:10px;letter-spacing:-.2px;overflow:hidden}
+  #nav a span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  #nav a .ic{width:20px;height:20px}
+}
