@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 100, date: '30.11.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 101, date: '30.11.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -63,13 +63,14 @@
     const bb = $('#banner');
     const parts = [];
     if (banner) parts.push(`<div class="note ${banner.level === 'err' ? 'err' : 'ok'} bn"><span>${esc(banner.msg)}</span><button class="b sm sec" data-act="hideBanner">Tamam</button></div>`);
-    if (upd) parts.push(`<div class="note info bn"><span><b>Yeni sürüm v${upd.no} hazır</b>${upd.notes ? ' – ' + esc(upd.notes) : ''}${A.native ? '. Android’de APK’yı indirip kurmanız gerekir; verileriniz silinmez.' : '.'}</span><span class="row tight"><button class="b sm" data-act="doUpdate">${A.native ? 'APK’yı indir' : 'Güncelle'}</button><button class="b sm sec" data-act="hideUpd">Sonra</button></span></div>`);
+    if (upd) parts.push(`<div class="note info bn"><span><b>Yeni sürüm v${upd.no} hazır</b>${upd.notes ? ' – ' + esc(upd.notes) : ''}${A.native ? '. Android’de APK’yı indirip kurmanız gerekir; verileriniz silinmez.' : WIN ? '. Yeni Esle-Windows.zip dosyasını indirip eski klasörün üzerine ayıklayın; verileriniz silinmez.' : '.'}</span><span class="row tight"><button class="b sm" data-act="doUpdate">${A.native ? 'APK’yı indir' : WIN ? 'ZIP’i indir' : 'Güncelle'}</button><button class="b sm sec" data-act="hideUpd">Sonra</button></span></div>`);
     if (quotaFail) parts.push(`<div class="note err bn"><span><b>Kayıt başarısız:</b> tarayıcı depolaması dolu. Verileriniz kaybolabilir.</span><button class="b sm" data-act="backup">Şimdi yedek indir</button></div>`);
     bb.innerHTML = parts.join(''); A.bind(bb);
   }
   ACT.hideBanner = () => { banner = null; chrome(); };
 
   /* ---- Güncelleme denetimi: sitedeki version.json ile karşılaştırır ---- */
+  const WIN = location.protocol === 'app:', WIN_URL = 'https://github.com/ilka5360/eslestirme/releases/download/windows-latest/Esle-Windows.zip';   // Windows masaüstü paketi (Electron, app://)
   const BASE = 'https://ilka5360.github.io/eslestirme/', APK_URL = 'https://github.com/ilka5360/eslestirme/releases/download/android-latest/Esle.apk';
   let upd = null;
   A.checkUpdate = async (manual) => {
@@ -88,6 +89,7 @@
      yüklenmeyebilir. Çözüm: dosyaları her seferinde benzersiz adresle (önbelleği aşarak) indirip hizmet çalışanı önbelleğine kendimiz yazarız. */
   ACT.doUpdate = async () => {
     if (A.native) { location.href = APK_URL; return; }   // Android: APK indirme bağlantısı sistem tarayıcısında açılır
+    if (WIN) { window.open(WIN_URL, '_blank'); A.toast('İndirme tarayıcıda başlatıldı. İndirince zip’i ayıklayıp Esle.exe’yi yeniden açın.', 7000); return; }   // paket dosyaları programın içindedir; önbelleğe yazılamaz
     A.toast('Güncelleniyor…', 15000);
     try {
       const root = new URL('./', location.href).href, stamp = Date.now();
