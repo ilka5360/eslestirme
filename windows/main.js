@@ -1,25 +1,36 @@
-/* Eşle – Windows sarmalayıcı (Electron). Web uygulaması ./app klasöründe yerel olarak çalışır; internet gerekmez. */
-const { app, BrowserWindow, Menu, shell } = require('electron');
+/* Eşle – Windows sarmalayıcı (Electron). Web uygulaması ./app klasöründe yerel olarak çalışır; internet gerekmez.
+   Uygulama file:// yerine özel "app://esle" adresinden açılır: fetch/Worker/WASM (fotoğraftan okuma) ve kalıcı depolama güvenilir çalışır. */
+const { app, BrowserWindow, Menu, shell, protocol, net } = require('electron');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 let win = null;
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
+const ROOT = path.join(__dirname, 'app');
+const MIME = { '.js': 'text/javascript', '.wasm': 'application/wasm', '.gz': 'application/gzip', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.html': 'text/html', '.css': 'text/css' };
+function serve(req) {
+  const u = new URL(req.url); let rel = decodeURIComponent(u.pathname); if (rel === '/' || rel === '') rel = '/index.html';
+  const f = path.normalize(path.join(ROOT, rel));
+  if (!f.startsWith(ROOT + path.sep)) return new Response('yasak', { status: 403 });
+  return net.fetch(pathToFileURL(f).toString()).then(r => {
+    const t = MIME[path.extname(f).toLowerCase()]; if (!t) return r;
+    const h = new Headers(r.headers); h.set('content-type', t); return new Response(r.body, { status: r.status, headers: h });
+  });
+}
 function create() {
   win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 900, minHeight: 600, backgroundColor: '#0f2a24',
-    title: 'Eşle', icon: path.join(__dirname, 'app', 'icon-512.png'), autoHideMenuBar: true,
+    title: 'Eşle', icon: path.join(ROOT, 'icon-512.png'), autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false }
   });
   Menu.setApplicationMenu(null);
-  win.loadFile(path.join(__dirname, 'app', 'index.html'));
-  win.webContents.setWindowOpenHandler(({ url }) => {   // dış bağlantılar varsayılan tarayıcıda açılır
-    if (/^https?:/i.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
-  });
+  win.loadURL('app://esle/index.html');
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (/^https?:/i.test(url)) { e.preventDefault(); shell.openExternal(url); } });
   win.on('closed', () => { win = null; });
 }
-app.whenReady().then(create);
+app.whenReady().then(() => { protocol.handle('app', serve); create(); });
 app.on('window-all-closed', () => app.quit());

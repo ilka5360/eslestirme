@@ -209,6 +209,7 @@
     <div class="card noprint"><div class="row tight">
       <button class="b" data-act="addP" ${canAdd ? '' : 'disabled'}>+ Sporcu ekle</button>
       <button class="b" data-act="impP" ${canAdd ? '' : 'disabled'}>📄 Excel / CSV yükle</button>
+      <button class="b" data-act="ocrP" ${canAdd ? '' : 'disabled'} title="Basılı/ekrandaki sporcu listesinin fotoğrafını okur">📷 Fotoğraftan al</button>
       <button class="b sec" data-act="fromT" ${canAdd ? '' : 'disabled'}>Başka kategoriden aktar</button>
       ${can && n ? `<span class="tb-sep" aria-hidden="true"></span><button class="b sec" data-act="spAll">${sel.length === n ? 'Seçimi kaldır' : 'Tümünü seç'}</button><button class="b red" data-act="delSel" ${sel.length ? '' : 'disabled'}>Seçilenleri sil${sel.length ? ' (' + sel.length + ')' : ''}</button>${sel.length ? `<span class="selcount">${sel.length} / ${n} seçili</span>` : ''}` : ''}
       ${reo && n > 1 ? '<button class="b sec" data-act="spResort" title="UKD/ELO → unvan → soyad A–Z kuralıyla tüm numaraları yeniden verir">↻ Başlangıç sıralamasını yenile</button>' : ''}
@@ -386,6 +387,7 @@
   ACT.impP = guard(() => A.pickFile('.xlsx,.xls,.csv,.txt', async (f) => {
     try { const wb = I.readWorkbook(XLSX, await f.arrayBuffer(), f.size); const res = await parseAsk(I.sheetRows(XLSX, wb.Sheets[wb.SheetNames[0]])); if (res) importDialog(res, f.name); } catch (e) { A.toast(e.message, 6000); }
   }));
+  ACT.ocrP = guard(() => A.ocrPlayers({ onAdd: async (l) => { await A.snap('fotoğraftan-ekleme'); const late = M.addPlayers(CAT(), l); A.save(); A.render(); A.toast(l.length + ' sporcu eklendi' + (late ? ' (' + late + ' sporcu 2. turdan itibaren)' : '')); } }));
   ACT.fromT = guard(() => {
     const { tn, cat } = CT(); const src = [];
     Object.values(A.db().tournaments).forEach(t => t.cats.forEach(c => { if (c !== cat && c.players.length) src.push({ t, c }); }));

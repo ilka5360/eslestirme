@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 98, date: '30.11.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 99, date: '30.11.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -417,6 +417,7 @@
     const yonCard = `<div class="card"><h3>Yönergeden doldur <small class="muted">(isteğe bağlı)</small></h3>
       <p class="muted" style="margin-top:0">Yarışma yönergesi PDF’sini seçin: turnuva adı, tarih, yer, zaman kontrolü, kategoriler, tur sayısı ve tur saatleri otomatik doldurulur. Sporcuları sonra eklersiniz. Doldurulanları aşağıda kontrol edip düzeltebilirsiniz.</p>
       <button class="b sec" data-act="wiYon">📄 Yönerge PDF’si seç</button>
+      <button class="b sec" data-act="wiYonFoto">📷 Yönerge fotoğrafı</button>
       ${yr ? `<div class="note ${yr.warnings.length ? '' : 'info'}" style="margin-top:10px"><b>${esc(W.yonFile || 'Yönerge')}</b> okundu: ${esc(yr.found.join(', ') || 'bilgi bulunamadı')}.${yr.cats.length ? `<br>Kategoriler: ${esc(yr.cats.map(c => c.name + (c.minYear ? ' (' + (c.minYear === c.maxYear ? c.minYear : c.minYear + '–' + c.maxYear) + ')' : '')).join(' · '))}` : ''}${yr.extra.quota ? `<br>Kontenjan: ${yr.extra.quota} sporcu` : ''}${yr.warnings.length ? `<br>⚠ ${esc(yr.warnings.join(' '))}` : ''}</div>` : ''}</div>`;
     return yonCard + `<div class="card"><div class="row frm dates">${f('name', 'Turnuva adı *', 'Örn. 3. Mübin Boysan Anma Turnuvası')}${f('date', 'Başlama tarihi', '', 'date')}${f('dateEnd', 'Bitiş tarihi', '', 'date')}</div>
       <div class="row frm" style="margin-top:10px">${f('place', 'Yer', 'Rize')}${f('arbiter', 'Başhakem')}${f('tempo', 'Zaman kontrolü', '35+30')}
@@ -472,7 +473,7 @@
     h += `</div><div class="card"><h3>2) Elle sporcu ekle</h3>
       <div style="margin-bottom:8px"><label>Kategori (Gr)</label><input id="m_gr" list="grs" value="${esc(W.lastCat)}" placeholder="Örn. A KATEGORİSİ" maxlength="40"><datalist id="grs">${[...new Set(wizPlayers().map(p => p.src.gr).filter(Boolean))].map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
       ${A.pForm({}, 'm_')}
-      <div style="margin-top:10px"><button class="b" data-act="wiAdd">+ Sporcuyu ekle</button></div>
+      <div style="margin-top:10px"><button class="b" data-act="wiAdd">+ Sporcuyu ekle</button> <button class="b sec" data-act="wiOcr">📷 Fotoğraftan al</button></div>
       ${W.manual.length ? `<div class="tblw" style="margin-top:10px;max-height:260px"><table><tr><th>Soyad Ad</th><th>Kategori</th><th class="n">UKD</th><th>Doğum</th><th></th></tr>${W.manual.map(p => `<tr><td>${esc(p.surname)} ${esc(p.firstname)}</td><td>${esc(p.src.gr)}</td><td class="n">${p.rating || ''}</td><td>${esc(fmtDate(p.birthDate))}</td><td><button class="b sm red" data-act="wiRm" data-a="${p.id}" aria-label="Kaldır">✕</button></td></tr>`).join('')}</table></div>` : ''}</div>
       <p class="muted">Excel yüklemeden, sporcu eklemeden de devam edebilirsiniz (boş kategorilerle başlanır).</p>`;
     return h + wnav(1, 3, 'İleri →');
@@ -498,6 +499,12 @@
   ACT.wiSheet = async (el) => { try { await readWizFile(W.file, el.value); } catch (e) { A.toast(e.message); } A.render(); };
   ACT.wiClear = () => { W.src = null; W.wb = null; W.raw = []; W.stay = new Set(); A.render(); };
   ACT.wiRm = (el) => { W.manual = W.manual.filter(p => p.id !== el.dataset.a); A.render(); };
+  ACT.wiOcr = () => A.ocrPlayers({ askGr: true, gr: W.lastCat, onAdd: (l, gr) => {
+    W.lastCat = gr || W.lastCat;
+    l.forEach(x => { const id = M.uid(); W.manual.push(Object.assign(M.newPlayer(Object.assign({}, x, { id, kisiId: id, rating: x.rating || 0 })), { src: { gr: W.lastCat || 'KATEGORİ 1', row: 0 } })); });
+    A.toast(l.length + ' sporcu eklendi'); A.render();
+  } });
+  ACT.wiYonFoto = () => A.ocrYon((r, name) => { applyYon(r, name); A.toast('Yönerge okundu – bilgileri kontrol edin.'); A.render(); });
   ACT.wiAdd = () => {
     const root = $('#app'), id = M.uid(), p = A.readForm(root, { id, kisiId: id }, 'm_');
     if (!p.firstname || !p.surname) return A.toast(A.NAME_REQ);
