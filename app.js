@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 95, date: '30.11.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 96, date: '30.11.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -53,7 +53,7 @@
 
   A.after = [];
 
-  const NAV = [['home', 'Ana', 'p-knight'], ['t', 'Turnuva', 'p-rook'], ['arsiv', 'Arşiv', 'p-bishop'], ['sorgu', 'UKD/ELO', 'p-queen'], ['kayit', 'Kayıt', 'p-pawn'], ['kart', 'Kartlar', 'p-king'], ['kurallar', 'Kurallar', 'p-bishop']];
+  const NAV = [['home', 'Anasayfa', 'p-knight'], ['t', 'Turnuva', 'p-rook'], ['arsiv', 'Arşiv', 'p-bishop'], ['sorgu', 'UKD/ELO', 'p-queen'], ['kayit', 'Kayıt', 'p-pawn'], ['kart', 'Kartlar', 'p-king'], ['kurallar', 'Kurallar', 'p-bishop']];
   function chrome() {
     const { tn } = A.ctx();
     const cur = DB.tournaments[DB.cur] ? DB.cur : null;

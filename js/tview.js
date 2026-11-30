@@ -465,6 +465,16 @@
     }
     return out;
   }
+  /* Eşlendirmeden çıkarılan sporcular: çekilenler (tüm turlar) ve yalnız sıradaki turu atlayanlar (tek tur) */
+  function outBox(c, round, withSkip) {
+    const wd = c.players.filter(p => p.status === 'withdrawn' && (p.wdFrom || 1) <= round).sort((a, b) => a.no - b.no);
+    const sk = withSkip ? Object.keys(c.skipNext || {}).map(id => c.players.find(x => x.id === id)).filter(p => p && p.status !== 'withdrawn' && (p.joinRound || 1) <= round).sort((a, b) => a.no - b.no) : [];
+    if (!wd.length && !sk.length) return '';
+    const row = (p, txt) => `<tr class="out"><td class="n">${p.no}</td><td>${esc(nm(p))}</td><td>${txt}</td></tr>`;
+    return `<div class="card"><h3>Eşlendirmeden çıkarılan sporcular (${wd.length + sk.length})</h3><div class="tblw"><table><tr><th class="n">No</th><th>Sporcu</th><th>Durum</th></tr>
+      ${sk.map(p => row(p, '<b>Yalnız bu tur</b> atlıyor (' + ((c.skipNext || {})[p.id] === 'half' ? '½ puan' : '0 puan') + ')')).join('')}
+      ${wd.map(p => row(p, '<b>Tüm turlar:</b> ' + (p.wdFrom || round) + '. turdan itibaren çekildi' + (p.wdNote ? ' – ' + esc(p.wdNote) : ''))).join('')}</table></div></div>`;
+  }
   function pairPanel(tn, c, round) {
     if (c.system === 'berger') return '<div class="card">Bu tur Berger tablosunda mevcut değil.</div>';
     const prev = c.rounds[round - 2];
@@ -487,7 +497,7 @@
         <td class="n">${r.ci.seq.length ? (r.ci.cd > 0 ? '+' : '') + r.ci.cd : ''}</td><td>${r.ci.pref ? (r.ci.pref === 'W' ? 'Beyaz' : 'Siyah') + (r.ci.strength === 2 ? ' (mutlak)' : r.ci.strength === 1 ? ' (güçlü)' : '') : ''}</td>
 </tr>`).join('')}</table></div>
       <p class="muted" style="margin:8px 0">Renkler: b = beyaz, s = siyah, B = bye, + / - = hükmen. Rf = renk farkı (beyaz − siyah).</p>
-    </div>`;
+    </div>` + outBox(c, round, true);
     return h;
   }
   ACT.excuseP = guard((el) => { const c = CAT(); c.excuse = c.excuse || {}; if (c.excuse[el.dataset.a]) delete c.excuse[el.dataset.a]; else c.excuse[el.dataset.a] = true; A.save(); A.render(); });
@@ -544,7 +554,7 @@
       h += `<div class="note info noprint" style="margin-top:10px"><b>Oyunsuz kalan sporcuları eşleştir (C.05 6.7(3))</b><div class="row tight" style="margin-top:6px"><select id="xp_a" style="width:auto">${opt}</select><select id="xp_b" style="width:auto">${opt}</select>
         <label class="chk"><input type="checkbox" id="xp_ok"> Hakem ve iki sporcu onayladı</label><button class="b sm" data-act="extraP" data-a="${round}">Eşleştir</button></div><small class="muted">Daha önce oynamış çift eşleştirilemez. PAB / 0 puan kaydı varsa kalkar.</small></div>`;
     }
-    return h + `<p class="muted noprint" style="margin-top:10px">Hükmen: <b>+/-</b> beyaz, <b>-/+</b> siyah kazanır; <b>-/-</b> iki oyuncu da gelmedi (0-0). ⇄ ile renkler elle değiştirilebilir (sonuç girilmemişken).</p></div>`;
+    return h + `<p class="muted noprint" style="margin-top:10px">Hükmen: <b>+/-</b> beyaz, <b>-/+</b> siyah kazanır; <b>-/-</b> iki oyuncu da gelmedi (0-0). ⇄ ile renkler elle değiştirilebilir (sonuç girilmemişken).</p></div>` + outBox(c, round, false);
   }
   const catFinished = (x) => x.started && x.rounds.length && M.completedRounds(x) >= M.totalRounds(x);
   const allFinished = (tn) => tn.cats.length > 0 && tn.cats.every(catFinished);
