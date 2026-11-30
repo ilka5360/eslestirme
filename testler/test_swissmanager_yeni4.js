@@ -7,7 +7,7 @@ const RES = { 1: '1-0', 2: '1/2', 3: '0-1', 4: '+-', 5: '-+' };
 for (const [ad, dosya, turSayisi, test] of [['10 yaş (35)', 'fix_10_35_baslangic.json', 6, 6], ['14 yaş (24)', 'fix_14_24b_baslangic.json', 6, 5], ['erkek (14)', 'fix_erkek_baslangic.json', 4, 4], ['kız (6)', 'fix_kiz_baslangic.json', 3, 3]]) {
   const fx = require('./' + dosya);
   const sm = fx.rounds.map(r => { const g = [], byes = []; r.forEach(([w, b, x]) => { if (b === 65535) byes.push({ n: w, type: 'bye' }); else if (b === 65534) byes.push({ n: w, type: 'zero' }); else g.push({ w, b, res: RES[x] }); }); return { g, byes }; });
-  const c = M.newCategory(ad);
+  const c = M.newCategory(ad); c.settings.pairMode = 'sm'; c.settings.tbUnplayed = 'sm'; // SM uyum testi
   M.addPlayers(c, fx.players.map(x => ({ surname: x[0], firstname: x[1], elo: x[2], rating: x[3], club: x[4] })));
   const r1 = sm[0].g.find(g => g.w === 1 || g.b === 1); c.settings.initialWhite = r1.w === 1;
   M.setSystem(c, 'swiss'); M.setRounds(c, turSayisi); M.startCategory(c);

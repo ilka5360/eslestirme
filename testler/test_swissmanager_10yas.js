@@ -3,7 +3,7 @@ const { assert, t, done, M } = require('./_h');
 const fx = require('./fix_10yas_baslangic.json');
 const RES = { 1: '1-0', 2: '1/2', 3: '0-1', 4: '+-', 5: '-+' };
 const sm = fx.rounds.map(r => { const g = [], byes = []; r.forEach(([w, b, x]) => { if (b === 65535) byes.push({ n: w, type: 'bye' }); else if (b === 65534) byes.push({ n: w, type: 'zero' }); else g.push({ w, b, res: RES[x] }); }); return { g, byes }; });
-const c = M.newCategory('10 YAŞ');
+const c = M.newCategory('10 YAŞ'); c.settings.pairMode = 'sm'; c.settings.tbUnplayed = 'sm'; // SM uyum testi
 M.addPlayers(c, fx.players.map(x => ({ surname: x[0], firstname: x[1], elo: x[2], rating: x[3], club: x[4] })));
 M.setSystem(c, 'swiss'); M.setRounds(c, 6); M.startCategory(c);
 const byNo = new Map(c.players.map(p => [p.no, p.id])), noOf = new Map(c.players.map(p => [p.id, p.no]));

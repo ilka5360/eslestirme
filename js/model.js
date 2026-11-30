@@ -23,7 +23,8 @@
   }
   function newSettings() {
     return { rounds: null, roundsManual: false, byePoints: 1, initialWhite: true, double: null,
-      pairMode: 'sm',          // 'sm' (Swiss-Manager uyumlu, varsayılan) | 'fide2026' (manual metnine birebir; _plan madde 1,6,7,12)
+      pairMode: 'fide2026',    // 'fide2026' (FIDE Arbiter Manual 2026'ya birebir, varsayılan) | 'sm' (Swiss-Manager uyumlu, isteğe bağlı)
+      tbUnplayed: 'fide2026',  // oynanmamış turlar: 'fide2026' (C.07 Madde 16, varsayılan) | 'sm' | 'fide' (eski)
       halfByeMax: 1,           // C.05 6.7(4): yarım puanlık bye bir sporcu için turnuva boyunca en çok bu kadar (0 = kapalı)
       tbKoyaLimit: 0,          // Koya limiti (14.5): yarım puanlık adımlarla %50 eşiğinin üstüne eklenir
       tbSwiss: E.DEFAULT_TB.swiss.slice(), tbBerger: E.DEFAULT_TB.berger.slice() };

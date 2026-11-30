@@ -1,1 +1,1 @@
-{"no": 91, "date": "30.11.2026", "notes": "SM dosyasında olmayan sporcu numarasına referans olan turnuva dosyası artık çökmeden açılır (ilgili kayıt atlanır, uyarı verilir)."}
+{"no": 92, "date": "30.11.2026", "notes": "FIDE Arbiter Manual 2026 esas alındı: yeni turnuvalarda varsayılan eşlendirme ve oynanmamış tur (Madde 16) kuralı FIDE 2026. Swiss-Manager uyumlu mod ayarlardan seçilebilir; mevcut turnuvaların ayarı değişmez."}

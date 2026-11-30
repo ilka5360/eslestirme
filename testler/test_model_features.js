@@ -5,8 +5,8 @@ const E = require('../engine.js');
 const mkC = (n, o) => { const c = M.newCategory('K'); M.addPlayers(c, Array.from({ length: n }, (_, i) => ({ firstname: 'A' + i, surname: 'S' + i, rating: 2000 - i * 10 }))); if (!o || !o.berger) M.setSystem(c, 'swiss'); else M.setSystem(c, 'berger'); return c; };
 const finish = (c, r) => c.rounds[r - 1].pairings.forEach(p => { p.result = p.result || '1-0'; });
 
-t('varsayılanlar: pairMode sm, halfByeMax 1, tbKoyaLimit 0, schedule.defaultTime yok (null)', () => {
-  const s = M.newSettings(); assert.equal(s.pairMode, 'sm'); assert.equal(s.halfByeMax, 1); assert.equal(s.tbKoyaLimit, 0);
+t('varsayılanlar: pairMode fide2026, tbUnplayed fide2026, halfByeMax 1, tbKoyaLimit 0, schedule.defaultTime yok (null)', () => {
+  const s = M.newSettings(); assert.equal(s.pairMode, 'fide2026'); assert.equal(s.tbUnplayed, 'fide2026'); assert.equal(s.halfByeMax, 1); assert.equal(s.tbKoyaLimit, 0);
   assert.ok(M.newCategory('x').schedule === null);
 });
 t('PAB puanı: eşlendirme başlamadan değişir, sonra kilitlenir; PAB kaydı pts taşır; geçmiş bye puanı sabit', () => {
