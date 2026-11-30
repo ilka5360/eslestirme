@@ -533,10 +533,3 @@ input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.2em}
   #nav a span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
   #nav a .ic{width:20px;height:20px}
 }
-.ocrt{width:100%;border-collapse:collapse}
-.ocrt td,.ocrt th{padding:3px 3px;text-align:left}
-.ocrt input:not([type=checkbox]){padding:6px 5px;font-size:13px;border-radius:7px;min-width:0;width:100%}
-.ocrt input[data-k=surname]{min-width:104px}
-.ocrt input[data-k=firstname]{min-width:124px}
-.ocrt input[data-k=birthYear]{min-width:58px}
-.ocrt input[data-k=club]{min-width:96px}

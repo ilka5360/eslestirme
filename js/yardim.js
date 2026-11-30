@@ -13,17 +13,13 @@
       <p><b>Önemli:</b> Veriler bu cihazda saklanır (başka cihaza kendiliğinden geçmez). Aşağıdaki “Yedek” başlığını okuyun.</p>`, true)}
     ${S('2. Hızlı başlangıç (5 adım)', `
       <ol><li><b>Anasayfa › Yeni turnuva.</b> Ad, tarih, yer, hakem ve tempo girilir.</li>
-      <li><b>Sporcular:</b> “Şablonu indir (.xlsx)” ile Excel şablonunu alıp doldurun ve yükleyin; ya da sporcuları elle ekleyin. Basılı veya ekrandaki bir listenin <b>fotoğrafı</b> da olur: “📷 Fotoğraftan al” (okunanları kontrol edip düzeltirsiniz). Başka bir Swiss-Manager dosyası varsa Anasayfa’daki “SM dosyası al (.TUNx)” ile turnuvayı olduğu gibi alabilirsiniz.</li>
+      <li><b>Sporcular:</b> “Şablonu indir (.xlsx)” ile Excel şablonunu alıp doldurun ve yükleyin; ya da sporcuları elle ekleyin. Başka bir Swiss-Manager dosyası varsa Anasayfa’daki “SM dosyası al (.TUNx)” ile turnuvayı olduğu gibi alabilirsiniz.</li>
       <li><b>Kategoriler:</b> Excel’deki “Gr” sütununa göre otomatik oluşur; adını değiştirebilir, birleştirebilir, yaş kategorisi ekleyebilirsiniz. “Turnuvayı oluştur” deyin.</li>
       <li><b>Kategori ve tur başlat:</b> Sistem (İsviçre/Berger) ve tur sayısı önerilir; gerekirse değiştirin, eşitlik bozma sırasını seçin ve kategoriyi başlatın.</li>
       <li><b>Eşlendirme ve sonuç:</b> “1. turu eşleştir” deyin, sonuçları girin, sonra “2. tur eşlendirmesine geç”. Son turdan sonra <b>Sıralama</b> ve <b>Çapraz Tablo</b> hazırdır.</li></ol>`, true)}
-    ${S('Fotoğraftan okuma (sporcu listesi ve yönerge)', `
-      <ul><li><b>Sporcu listesi:</b> Sporcular sekmesi (veya yeni turnuva sihirbazı) › “📷 Fotoğraftan al”. Listeyi düz, tam kadrajda ve gölgesiz çekin; telefonda kamera açılır. Okunan satırlar tabloda gösterilir: ad, soyad, doğum yılı ve kulübü düzeltin, “Soyad Ad / Ad Soyad” sırasını seçin, sporcuları ekleyin. Her satırda en az ad, soyad ve doğum yılı (veya sıra numarası) bulunmalı.</li>
-      <li><b>Yönerge:</b> Yeni turnuva sihirbazı › “📷 Yönerge fotoğrafı”. Turnuva adı, tarih, yer, tempo ve sistem gibi bilgiler doldurulur; tur saatleri ve kategoriler fotoğraftan güvenilir okunmayabilir, bu durumda elle girin. Mümkünse yönergenin PDF’ini kullanın, çok daha doğru okunur.</li>
-      <li>İlk kullanımda okuma modeli yüklenir (birkaç saniye, ~10 MB); sonra internetsiz çalışır. Okuma hatasız değildir, kayıtları mutlaka kontrol edin.</li></ul>`)}
     ${S('3. Turnuva ekranı', `
       <p>Üstte iki bölüm vardır: <b>Ana sayfa</b> (turnuva bilgileri, ayarlar, yedek) ve her kategori için sekmeler:</p>
-      <ul><li><b>Sporcular:</b> liste, ekleme, düzenleme, Excel/CSV yükleme, fotoğraftan alma, çekilme, kategori değiştirme.</li>
+      <ul><li><b>Sporcular:</b> liste, ekleme, düzenleme, Excel/CSV yükleme, çekilme, kategori değiştirme.</li>
       <li><b>Kategori ve tur başlat:</b> sistem, tur sayısı, saatler, eşlendirme modu, eşitlik bozma ölçütleri.</li>
       <li><b>Eşlendirme ve sonuç:</b> tur tur eşleşmeler ve sonuç girişi; altında eşlendirmeden çıkarılan sporcular görünür.</li>
       <li><b>Sıralama:</b> puan durumu; Excel’e aktarma ve yazdırma. <b>Çapraz Tablo:</b> kim kiminle oynadı, sonuçlar.</li></ul>
