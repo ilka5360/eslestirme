@@ -1,0 +1,28 @@
+ESLE - Satranc turnuvasi eslendirme programi (Windows)
+=======================================================
+
+KURULUM (ilk kez)
+1) Esle-Windows.zip dosyasina sag tiklayin > "Tumunu ayikla" (Extract all).
+2) Acilan klasoru istediginiz yere koyun (ornegin Belgeler veya Masaustu).
+   NOT: Zip'in icinden dogrudan calistirmayin; once ayiklayin.
+3) Klasordeki Esle.exe dosyasina cift tiklayin. Kurulum gerekmez, internet gerekmez.
+4) Isterseniz Esle.exe'ye sag tiklayip "Masaustune kisayol olustur" deyin.
+
+"Windows bilgisayarinizi korudu" (SmartScreen) uyarisi cikarsa:
+   "Ek bilgi" > "Yine de calistir" deyin. Program imzali degildir, zararsizdir.
+
+VERILERINIZ
+- Turnuva verileri bu bilgisayarda, kullanici profilinizde saklanir
+  (C:\Users\<kullanici>\AppData\Roaming\Esle). Klasoru silseniz bile veriler silinmez.
+- Ana sayfadaki "Yedek al (JSON)" ile duzenli yedek alin; baska bilgisayara
+  "Yedekten yukle" ile tasiyabilirsiniz.
+
+GUNCELLEME
+- Yeni Esle-Windows.zip dosyasini indirip eski klasorun uzerine ayiklayin.
+  Verileriniz silinmez.
+
+KALDIRMA
+- Esle klasorunu silmeniz yeterlidir. (Veriler de silinsin istenirse
+  AppData\Roaming\Esle klasorunu de silin; once yedek alin!)
+
+Yardim: program icindeki "Yardim" menusu.

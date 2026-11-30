@@ -1,0 +1,48 @@
+name: Windows paketi
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows-zip
+  cancel-in-progress: true
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Web dosyalarını hazırla
+        shell: bash
+        run: |
+          mkdir -p windows/app
+          for f in index.html style.css app.js engine.js manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png logo-tsf.jpg logo-bakanlik.png version.json; do cp "$f" windows/app/; done
+          cp -r js vendor windows/app/
+      - name: Paketle
+        shell: bash
+        working-directory: windows
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win zip --x64 --publish never
+          ls -la out
+      - name: Sürüm etiketini güncelle
+        shell: bash
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git tag -f windows-latest
+          git push -f origin windows-latest
+      - name: Yayınla (Releases)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-latest
+          name: Eşle Windows (ZIP)
+          body: |
+            Windows için son Eşle sürümü. `Esle-Windows.zip` dosyasını indirin, sağ tık › Tümünü ayıkla, klasördeki `Esle.exe` dosyasını çalıştırın. Kurulum gerekmez. Ayrıntı: klasördeki OKU-BENI.txt.
+          files: windows/out/Esle-Windows.zip
+          make_latest: false

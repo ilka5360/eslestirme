@@ -519,3 +519,10 @@ input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.2em}
 @media (max-width:760px){
   .row.frm.dates>div{flex:1 1 100%}
 }
+.gd{border:1px solid var(--line);border-radius:10px;margin:8px 0;background:var(--card,transparent)}
+.gd>summary{cursor:pointer;padding:10px 12px;list-style:none}
+.gd>summary::-webkit-details-marker{display:none}
+.gd>summary::before{content:"▸ ";color:var(--mut)}
+.gd[open]>summary::before{content:"▾ "}
+.gdb{padding:0 14px 10px}
+.gdb ul,.gdb ol{margin:6px 0 6px 18px;padding:0}
