@@ -1,1 +1,1 @@
-{"no": 94, "date": "30.11.2026", "notes": "Büyük puan gruplarında (>20 oyuncu) FIDE eşleştirme: kendi yazdığımız ağırlıklı eşleştirme algoritmasıyla (js/matching.js) renk maliyetinin gerçek en iyisi bulunur; bbpPairings ile 766 turda fark %0,26."}
+{"no": 95, "date": "30.11.2026", "notes": "SM (.TUNx) içe aktarma düzeltildi: kulüp/federasyon alanı boş olan dosyalarda sporcu kayıtları kayıyor, yalnız 3 sporcu geliyordu. Artık 49 sporcunun hepsi, doğum tarihi ve eşleşmeleriyle okunur."}

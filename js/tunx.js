@@ -43,7 +43,8 @@
     const players = []; let p = sA5.a;
     for (;;) {
       const r = rec(p); if (!r) break;
-      let q2 = r.q; while (d[q2] === 0 && d[q2 + 1] === 0) q2 += 2;
+      /* TC'den sonra 3 sıfır sözcük, sonra kulüp dizgesi (boş olabilir: tek 0 sözcük). Tüm sıfırları atlamak boş kulüpte kaydı kaydırır. */
+      let q2 = r.q + 6;
       let club, q3, fed = ''; try { [club, q3] = rs(q2); [fed, q3] = rs(q3); } catch (e) { break; }
       if (q3 + 70 > d.length) break;
       const bd = dv.getUint32(q3 + 52, true), by = Math.floor(bd / 10000), bm = Math.floor(bd / 100) % 100, bdd = bd % 100;

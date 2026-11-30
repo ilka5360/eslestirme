@@ -89,4 +89,12 @@ t('dosyada olmayan sporcu numarasına referans: okuma çökmez, uyarı verir, so
   const c = r.cat; c.rounds = c.rounds.slice(0, 3);
   assert.doesNotThrow(() => M.pairRound(c, 4));
 });
+t('boş kulüp/federasyonlu 49 sporculu dosya: tüm sporcular, isim, doğum ve eşleşmeler okunur (kayıt kayması yok)', () => {
+  const px = T.parse(new Uint8Array(fs.readFileSync(path.join(__dirname, 'sm_8yas_bos_kulup.TUNx'))));
+  assert.equal(px.players.length, 49);
+  const r = T.toCategory(M, px), c = r.cat;
+  assert.equal(r.warnings.length, 0); assert.equal(c.system, 'swiss'); assert.equal(c.rounds.length, 6);
+  assert.equal(c.players[0].surname, 'İRHAN'); assert.equal(c.players[2].surname, 'ÖNER'); assert.equal(c.players[48].surname, 'ZENGİN');
+  assert.ok(c.players.every(p => p.club === '' && /^\d{4}-\d\d-\d\d$/.test(p.birthDate)));
+});
 done('test_tunx');
