@@ -503,6 +503,7 @@
   ACT.excuseP = guard((el) => { const c = CAT(); c.excuse = c.excuse || {}; if (c.excuse[el.dataset.a]) delete c.excuse[el.dataset.a]; else c.excuse[el.dataset.a] = true; A.save(); A.render(); });
   ACT.pair = guard((el) => {
     const c = CAT(), round = +el.dataset.a;
+    if (A.licGate && !A.licGate(c.id, round).ok) return;
     el.disabled = true; el.textContent = 'Eşleştiriliyor…';
     setTimeout(() => {
       try { const res = M.pairRound(c, round); rv[c.id] = round; A.save(); A.snap('eşleştirme-' + c.name + '-' + round); A.render(); A.toast(round + '. tur eşleştirildi' + (res.notes.length ? ' – uyarı var' : '')); }
@@ -560,11 +561,12 @@
   const allFinished = (tn) => tn.cats.length > 0 && tn.cats.every(catFinished);
   ACT.res = guard(async (el) => {
     const [r, i, val] = el.dataset.a.split('|'), c = CAT(), pr = c.rounds[r - 1].pairings[+i];
+    if (A.licGate && !A.licGate(c.id, +r).ok) return;
     /* Sonraki tur eşlendirmesi yayınlanmışken (Berger: sonraki turlarda sonuç varken) girilmiş eski sonucu değiştirme/silme onay ister */
     const later = c.system === 'berger' ? c.rounds.slice(+r).some(rd => rd.pairings.some(x => x.result)) : +r < c.rounds.length;
     if (pr.result && later && !(await A.ask(`${r}. turdaki bu sonuç değiştirilecek, ancak sonraki tur(lar) bu sonuca göre ${c.system === 'berger' ? 'oynanmış' : 'eşlendirilmiş'}.\nSıralama ve sonraki tur eşlendirmeleri geçersiz kalabilir. Devam edilsin mi?`, { title: 'Eski sonuç değiştiriliyor', ok: 'Evet, değiştir', danger: true }))) return;
     const rdd = c.rounds[r - 1], was = rdd.pairings.every(x => x.result);
-    M.setResult(c, +r, +i, val); A.save(); A.render();
+    M.setResult(c, +r, +i, val); if (A.lic) A.lic.use(c.id, +r); A.save(); A.render();
     if (!was && rdd.pairings.every(x => x.result)) {
       /* Tur tamamlandı: otomatik yedek (uygulama içi anlık yedek; Yedek ekranından geri yüklenir) */
       const ok = await A.snap(`otomatik: ${c.name} ${r}. tur sonuçları tamam`);

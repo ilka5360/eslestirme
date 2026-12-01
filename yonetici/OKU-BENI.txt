@@ -1,0 +1,4 @@
+Bu klasör yalnızca yöneticiye aittir; müşteriye verilmez. (Web yayınında kullanılmaz.)
+1) lisans-uretici.html dosyasını tarayıcıda açın → "Yeni anahtar çifti üret". ozel-anahtar.json iner; SAKLAYIN, kimseyle paylaşmayın.
+2) Ekrandaki AÇIK anahtarı geliştiriciye gönderin (js/lisans-anahtar.js içine konur, lisanslama o zaman açılır).
+3) Müşteri Lisans sayfasındaki cihaz kodunu gönderir → aracı açın, özel anahtarı seçin, kodu/paketi/tarihleri girin → anahtarı müşteriye iletin.

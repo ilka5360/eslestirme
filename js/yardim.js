@@ -56,7 +56,13 @@
       <li>Turnuva bitince <b>Arşive taşı</b>: salt okunur olur; “Arşivden çıkar” ile geri açılır.</li></ul>`)}
     ${S('9. Güncelleme', `
       <p>Anasayfada sürüm numarası görünür. “Güncellemeyi denetle” yeni sürüm olup olmadığına bakar; yeni sürüm varsa üstte bildirim çıkar ve tek dokunuşla güncellenir. Turnuva verileriniz korunur. Android ve Windows’ta güncelleme için yeni <code>Esle.apk</code> / <code>Esle-Windows.zip</code> dosyasını indirip aynı şekilde kurun (Windows’ta eski klasörün üzerine ayıklayın; veriler silinmez).</p>`)}
-    ${S('10. Sık sorulanlar', `
+    ${S('10. Lisans', `
+      <ul><li>Program kurulduktan sonra <b>3 tur</b> ücretsiz denenebilir; sonrasında lisans anahtarı gerekir.</li>
+      <li>Lisans <b>yıllıktır ve cihaz başınadır</b> (1, 2 veya 3 cihaz paketi).</li>
+      <li><b>Anasayfa › Lisans ve cihaz kodu</b> sayfasındaki cihaz kodunu satıcıya gönderin; size bu koda özel anahtar verilir, aynı sayfaya yapıştırıp “Etkinleştir” deyin.</li>
+      <li>Süre dolunca 30 gün ek süre tanınır; ardından program salt okunur olur (görüntüleme, yazdırma, yedek alma açık kalır).</li>
+      <li>Tarayıcı verisini silmek veya yeniden kurmak cihaz kodunu değiştirir; önce yedek alın, yeni anahtar isteyin.</li></ul>`)}
+    ${S('11. Sık sorulanlar', `
       <ul><li><b>Eşlendirme yapılamadı uyarısı:</b> önceki turun bütün sonuçları girilmemiştir ya da kurallara uygun eşleşme kalmamıştır (çok az sporcu/çok fazla tur). Tur sayısını azaltmayı deneyin.</li>
       <li><b>Sonucu yanlış girdim:</b> aynı düğmeye tekrar basarak veya doğrusunu seçerek düzeltin; sonraki tur eşlenmişse program onay ister.</li>
       <li><b>Sporcu numaraları nasıl verilir?</b> Güç puanına (UKD/ELO), unvana, sonra soyada göre; Berger’de kura ile.</li>

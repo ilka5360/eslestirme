@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 103, date: '30.11.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 104, date: '01.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -36,7 +36,7 @@
     if (['t', 'sorgu', 'kayit', 'kart'].includes(n)) {
       r.tid = ID.test(p[1] || '') ? p[1] : null;
       if (n === 't') { r.cid = p[2] === 'ayarlar' ? 'ayarlar' : (ID.test(p[2] || '') ? p[2] : null); r.tab = p[3] || 'spor'; }
-    } else if (!['home', 'yeni', 'arsiv', 'kurallar', 'yardim'].includes(n)) r.name = 'home';
+    } else if (!['home', 'yeni', 'arsiv', 'kurallar', 'yardim', 'lisans'].includes(n)) r.name = 'home';
     return r;
   }
   A.route = () => R_;
@@ -57,13 +57,14 @@
   function chrome() {
     const { tn } = A.ctx();
     const cur = DB.tournaments[DB.cur] ? DB.cur : null;
-    const hrefs = { kurallar: '#/kurallar', yardim: '#/yardim', home: '#/', t: cur ? '#/t/' + cur : '#/', arsiv: '#/arsiv', sorgu: '#/sorgu' + (cur ? '/' + cur : ''), kayit: '#/kayit' + (cur ? '/' + cur : ''), kart: '#/kart' + (cur ? '/' + cur : '') };
+    const hrefs = { lisans: '#/lisans', kurallar: '#/kurallar', yardim: '#/yardim', home: '#/', t: cur ? '#/t/' + cur : '#/', arsiv: '#/arsiv', sorgu: '#/sorgu' + (cur ? '/' + cur : ''), kayit: '#/kayit' + (cur ? '/' + cur : ''), kart: '#/kart' + (cur ? '/' + cur : '') };
     $('#nav').innerHTML = NAV.map(([k, l, ic]) => `<a href="${hrefs[k]}" class="${(R_.name === k || (k === 'home' && R_.name === 'yeni')) ? 'on' : ''}" ${R_.name === k ? 'aria-current="page"' : ''}><svg class="ic"><use href="#${ic}"/></svg><span>${l}</span></a>`).join('');
     document.title = (tn ? tn.info.name + ' – ' : '') + 'Eşle';
     const bb = $('#banner');
     const parts = [];
     if (banner) parts.push(`<div class="note ${banner.level === 'err' ? 'err' : 'ok'} bn"><span>${esc(banner.msg)}</span><button class="b sm sec" data-act="hideBanner">Tamam</button></div>`);
     if (upd) parts.push(`<div class="note info bn"><span><b>Yeni sürüm v${upd.no} hazır</b>${upd.notes ? ' – ' + esc(upd.notes) : ''}${A.native ? '. Android’de APK’yı indirip kurmanız gerekir; verileriniz silinmez.' : WIN ? '. Yeni Esle-Windows.zip dosyasını indirip eski klasörün üzerine ayıklayın; verileriniz silinmez.' : '.'}</span><span class="row tight"><button class="b sm" data-act="doUpdate">${A.native ? 'APK’yı indir' : WIN ? 'ZIP’i indir' : 'Güncelle'}</button><button class="b sm sec" data-act="hideUpd">Sonra</button></span></div>`);
+    const lb = A.licBanner && A.licBanner(); if (lb) parts.push(`<div class="note ${lb.lvl === 'err' ? 'err' : 'info'} bn"><span>${esc(lb.msg)}</span><a class="b sm" href="#/lisans">Lisans</a></div>`);
     if (quotaFail) parts.push(`<div class="note err bn"><span><b>Kayıt başarısız:</b> tarayıcı depolaması dolu. Verileriniz kaybolabilir.</span><button class="b sm" data-act="backup">Şimdi yedek indir</button></div>`);
     bb.innerHTML = parts.join(''); A.bind(bb);
   }
@@ -125,7 +126,7 @@
     A.after = [];
     let out;
     try {
-      const v = { home: vHome, yeni: vWizard, arsiv: vArsiv, kurallar: toolView('kurallar'), yardim: toolView('yardim'), t: vTournament, sorgu: toolView('sorgu'), kayit: toolView('kayit'), kart: toolView('kart') }[R_.name];
+      const v = { home: vHome, yeni: vWizard, arsiv: vArsiv, kurallar: toolView('kurallar'), yardim: toolView('yardim'), lisans: toolView('lisans'), t: vTournament, sorgu: toolView('sorgu'), kayit: toolView('kayit'), kart: toolView('kart') }[R_.name];
       out = v(ctx);
     } catch (e) { console.error(e); out = `<div class="note err">Sayfa çizilemedi: ${esc(e.message)}</div>`; }
     const app = $('#app'); app.innerHTML = out; A.bind(app);
@@ -172,7 +173,7 @@
       <div class="stats"><div><b>${act.length}</b><small>Aktif turnuva</small></div><div><b>${pl}</b><small>Sporcu</small></div><div><b>${kc}</b><small>Kategori</small></div><div><b>${arch.length}</b><small>Arşiv</small></div></div>`;
     if (need) h += `<div class="note bn"><span>${DB.lastBackup ? 'Son yedek: ' + A.ago(DB.lastBackup) + ' ve sonrasında değişiklik yapıldı.' : 'Henüz yedek almadınız.'} Tarayıcı verisi silinirse turnuvalar kaybolur.</span><button class="b sm" data-act="backup">Yedek al</button></div>`;
     if (wizHasData() && (W.raw.length || W.manual.length || W.step > 1)) h += `<div class="note info bn"><span><b>Yarım kalan turnuva:</b> “${esc(W.info.name || 'adsız')}” (${W.raw.length + W.manual.length} sporcu, ${W.step}. adım)</span><span class="row tight"><a class="b sm" href="#/yeni">Devam et</a>${A.ib('wiDrop', null, 'del', 'Yarım kalan turnuvayı sil', 'red')}</span></div>`;
-    h += '<h2>Aktif turnuvalar</h2>';
+    h += `<p class="muted" style="margin:6px 2px;font-size:12px;text-align:right"><a href="#/lisans">Lisans ve cihaz kodu</a></p><h2>Aktif turnuvalar</h2>`;
     if (!act.length) h += `<div class="empty board"><div><h3>${all.length ? 'Aktif turnuva yok' : 'İlk turnuvanı oluştur'}</h3><p class="muted">Sporcu kayıt Excel’ini yükleyin; kategoriler ve sporcular otomatik oluşur.</p><a class="b big" href="#/yeni">Turnuva oluştur</a></div></div>`;
     act.forEach(tn => {
       h += `<div class="card tcard"><div class="tc-top"><div><h3 style="margin:0"><a href="#/t/${tn.id}">${esc(tn.info.name)}</a> ${statusPill(tn)}</h3>
