@@ -675,37 +675,62 @@
   }
 
   /* ============================================================= KURALLAR */
+  /* Eşitlik bozma tabloları: kullanılan (varsayılan sıralarda yer alan) ölçütler numarasına göre; kalanlar açılır liste */
+  function tbTables() {
+    const D = E.DEFAULT_TB, num = (k) => { const m = /\[(\d+)\]/.exec(E.TB_DEFS[k].name); return m ? +m[1] : 9999; };
+    const clean = (k) => E.TB_DEFS[k].name.replace(/\s*\[\d+\]\s*/, ' ').replace(/\s+/g, ' ').trim();
+    const usedKeys = ['pts'].concat([...new Set([].concat(D.swiss, D.berger))]);
+    const use = (k) => k === 'pts' ? 'Her iki sistem (ilk ölçüt)' : (D.swiss.includes(k) && D.berger.includes(k) ? 'Her iki sistem' : D.swiss.includes(k) ? 'İsviçre' : 'Berger');
+    const byNo = (a, b) => num(a) - num(b) || clean(a).localeCompare(clean(b), 'tr');
+    const row = (k, withUse) => `<tr><td class="n">${num(k) === 9999 ? '–' : num(k)}</td><td><b>${esc(clean(k))}</b></td><td>${esc(E.TB_DEFS[k].short)}</td>${withUse ? `<td>${use(k)}</td>` : ''}<td>${esc(E.TB_DEFS[k].desc || '')}</td></tr>`;
+    const rest = Object.keys(E.TB_DEFS).filter(k => !usedKeys.includes(k)).sort(byNo);
+    return {
+      used: `<div class="tblw"><table><tr><th class="n">No</th><th>Ölçüt</th><th>Kısa</th><th>Kullanıldığı sistem</th><th>Tanım</th></tr>${usedKeys.sort(byNo).map(k => row(k, true)).join('')}</table></div>`,
+      rest: `<details class="gd"><summary><b>Diğer ölçütler (${rest.length})</b> – isteğe bağlı, Ayar sekmesinden seçilir</summary><div class="gdb"><div class="tblw"><table><tr><th class="n">No</th><th>Ölçüt</th><th>Kısa</th><th>Tanım</th></tr>${rest.map(k => row(k, false)).join('')}</table></div></div></details>`
+    };
+  }
   function vHelp() {
+    const tb = tbTables();
     return `<div class="card help"><h2>Uygulanan kurallar</h2>
     <h3>Sistem ve tur sayısı</h3><p>Her kategori kendi sistemi ve tur sayısıyla oynanır. <b>Berger en çok 8 sporcu</b> ile oynanır; 9 ve üzeri sporcuda İsviçre sistemi kullanılır. Öneri tablosu:</p>
     <div class="tblw"><table><tr><th>Sporcu sayısı</th><th>Sistem</th><th class="n">Tur sayısı</th></tr>${R.RULE_TABLE.map(r => `<tr><td>${r.from} – ${r.to}</td><td>${r.label}</td><td class="n"><b>${r.rounds}</b></td></tr>`).join('')}<tr><td>129 ve üzeri</td><td>İsviçre</td><td class="n">hakem belirler</td></tr></table></div>
     <p>Berger tur sayısı: sporcu sayısı çiftse n−1, tekse n (tek sayıda her turda biri dinlenir, puan almaz); çift devrede ×2 (3-4 sporcu: 6 tur). Öneriyi hakem değiştirebilir (etiket “Elle”); “Öneriye dön” ile geri alınır. Sistem ve tur sayısı teknik toplantıda belirlenir ve kategori başlatıldıktan sonra değişmez (Prosedür md.17/4). Kayıt kontrolünden sonra 3’ten az sporcusu olan kategori oluşmamış sayılır (md.13/7).</p>
-    <h3>Başlangıç sıralaması</h3><p>Kuvvet puanı (UKD ve ELO’dan yüksek olan) → unvan (GM, IM, WGM, FM, WIM, CM, WFM, WCM) → alfabetik (soyad). Berger’de numaralar kura ile verilir.</p>
-    <h3>İsviçre eşlendirmesi (FIDE Dutch ilkeleri)</h3><ul>
-    <li>Aynı iki sporcu birden fazla kez eşlenmez.</li><li><b>Bye (PAB):</b> en az puanlı, daha önce bye veya oynamadan puan almamış sporcuya verilir; bye’nin kime düşeceği, kalan sporcuların eşlenebilmesiyle birlikte en başta (C5) belirlenir.</li><li>Oynamadan puan alan (bye, hükmen kazanç, yarım bye) sporcu tur atlayamaz.</li>
-    <li>Renk farkı ±2’yi geçemez; aynı renk üst üste 3 kez verilmez (mutlak tercih). Aynı mutlak tercihe sahip iki sporcu eşlenmez (son turda üst puan grubu istisnası).</li>
-    <li>Eşlendirme en üst puan grubundan başlar; gruplar ortadan bölünür (S1/S2). Eşleşme olmazsa önce S2’de yer değiştirme, sonra S1–S2 değiş-tokuşu denenir; olmazsa en alttaki sporcu bir alt gruba kayar.</li>
-    <li>Tek sayıda sporcuda bye yukarıdaki kurala göre verilir. Puan grubunda eşleşemeyen sporcu (floater) alt gruba iner; sonraki grubun da eşlenebilmesi gözetilir (C6–C8). Renk ve floater geçmişi ölçütleri C10–C21 sırasıyla uygulanır; 20’den büyük gruplarda renk en iyisi kendi yazdığımız ağırlıklı eşleştirme algoritmasıyla bulunur.</li>
-    <li>Masalar: üstteki sporcunun puanı → çiftin toplam puanı → üstteki sporcunun başlangıç numarası.</li>
-    <li>Dilekçe vermeden hükmen yenik (gelmedi) sonuçlu sporcu çekilmiş sayılır ve sonraki turlarda eşlendirmeden çıkarılır (md.17/5); dilekçeli sporcu eşlendirme ekranında işaretlenir.</li>
-    <li>Geç gelenler: 1. tur başlamadan listeye girer; 1. tur başladıktan sonra gelenler 2. turdan itibaren alınır (md.17/2-3).</li></ul>
-    <h3>Berger</h3><p>Dokümandaki Berger tablolarıyla birebir uyumludur (3–10 sporcu kontrol edildi). Tek sayıda sporcuda “dinlenen” tur 0 puandır. İsterseniz çift devre seçilir (2. devrede renkler ters).</p>
-    <h3>Eşitlik bozma</h3><p>Sıra “Ayar” sekmesinden kategori başına ayarlanır. Varsayılan sıralar “Eşitlik bozma yöntemleri” belgesindeki öneriye göredir: <b>Berger:</b> Doğrudan karşılaşma (DE) → Sonneborn-Berger → Galibiyet sayısı (WIN). <b>İsviçre (varsayılan):</b> Eş puan grubundaki sonuçlar → Buchholz alttan −1 → Sonneborn-Berger → Rakiplerin Buchholz ortalaması → Galibiyet sayısı.</p>
-    <p><b>Ayarlanmış puan:</b> oynanmayan her tur ½ sayılır. <b>Sanal rakip:</b> kendi oynamadığı turlarda rakip puanı yerine <code>Ov = Sp + (1 − Sr) + ½·(N − R)</code> kullanılır. Hepsi eşitse başlangıç numarası küçük olan önde gösterilir (kura/hakem kararı gerekir).</p>
-    <h3>Eşitlik bozma ölçütlerinin tanımları</h3><p>Ayar sekmesindeki listeden istediğiniz ölçütleri seçip sıralayabilirsiniz; Swiss-Manager’daki kod numaraları köşeli parantez içindedir. Eşit puanlı sporcular, listedeki ilk ölçütten başlayarak sıralanır; ilki eşitse sonrakine geçilir.</p>
-    <div class="tblw"><table><tr><th>Ölçüt</th><th>Kısa</th><th>Tanım</th></tr>${Object.keys(E.TB_DEFS).map(k => `<tr><td><b>${esc(E.TB_DEFS[k].name)}</b></td><td>${esc(E.TB_DEFS[k].short)}</td><td>${esc(E.TB_DEFS[k].desc || '')}</td></tr>`).join('')}</table></div>
-    <h3>Eşlendirme modu: FIDE 2026 (varsayılan) ve Swiss-Manager uyumlu (Ayar › Eşlendirme modu)</h3><p>Program <b>FIDE Arbiter Manual 2026</b> metnine göre çalışır; bu varsayılan moddur. İsterseniz kategori başına <b>Swiss-Manager uyumlu</b> mod seçilebilir; bu modda aşağıdaki noktalarda manual’den bilerek ayrılınır. Mod yalnız sonraki turları etkiler.</p>
-    <ol><li>Topscorer: SM puanı %50 olanı da topscorer sayar (manual 1.8: %50’nin <i>üstü</i>).</li>
+    <h3>Sporcu silme ve çekilme</h3><p><b>İlk tur eşlendirmesinden önce:</b> sporcu listeden silinebilir; yeni sporcu eklenebilir.</p>
+    <p><b>İlk tur eşlendirmesinden sonra:</b> sporcu silinemez, yalnızca <b>çekilir</b>. Çekilen sporcu listede ve sıralamada kalır, kalan turlarda eşlendirilmez ve ödül sıralamasına alınmaz (Prosedür md.19/3). Çekilme, <b>Sporcular</b> sekmesindeki <b>“Çekilme”</b> düğmesiyle yapılır; önceki turun sonuçları tamamlanmış, sıradaki tur henüz eşlendirilmemiş olmalıdır. İki seçenek vardır:</p>
+    <ul><li><b>Sadece bu tur:</b> sporcu yalnızca sıradaki turu atlar (0 puan) ve sonraki turlarda oynamaya devam eder.</li>
+    <li><b>Bu tur ve sonraki turlar:</b> sporcu turnuvadan çekilmiş sayılır.</li>
+    <li><b>Dilekçesiz gelmeyen sporcu:</b> son turda hükmen yenik (-/+) sonuçlanan sporcu, dilekçe vermediyse çekilmiş sayılır ve sonraki turlarda eşlendirilmez (md.17/5). Dilekçesi bulunan sporcu eşlendirme ekranında işaretlenir ve oynamaya devam eder.</li>
+    <li><b>Geç gelenler:</b> 1. tur başlamadan gelen sporcu listeye alınır; 1. tur başladıktan sonra gelen sporcu 2. turdan itibaren eşlendirilir (md.17/2-3).</li>
+    <li><b>Berger sisteminde</b> da çekilme yapılabilir: kalan oyunlar hükmen yenilgi sayılır, sporcu listede kalır (C.05, md.6.6).</li></ul>
+    <h3>Başlangıç sıralaması</h3><p>Sporcular sırasıyla şu ölçütlere göre numaralandırılır: kuvvet puanı (UKD ve ELO’dan yüksek olan) → unvan (GM, IM, WGM, FM, WIM, CM, WFM, WCM) → soyada göre alfabetik sıra. Berger sisteminde numaralar kura ile verilir.</p>
+    <h3>İsviçre eşlendirme kuralları</h3><p>Eşlendirme, FIDE Arbiter Manual 2026, C.04.3 (FIDE Dutch Sistemi) esaslarına göre yapılır.</p><ul>
+    <li>Aynı iki sporcu birden fazla kez eşlendirilmez.</li>
+    <li><b>Bye (PAB):</b> daha önce bye almamış ve oynamadan puan kazanmamış, en az puanlı sporcuya verilir. Bye’nin kime düşeceği, kalan sporcuların eşlendirilebilmesi koşuluyla eşlendirmenin başında belirlenir (C.04.3, C5).</li>
+    <li>Oynamadan puan alan (bye, hükmen galibiyet, yarım puanlık bye) sporcu, o tur için tekrar bye alamaz.</li>
+    <li>Renk farkı ±2’yi geçemez; aynı renk üst üste üç kez verilmez. Aynı mutlak renk tercihine sahip iki sporcu eşlendirilmez (son turda üst puan grubu için istisna uygulanır).</li>
+    <li>Eşlendirme en yüksek puan grubundan başlar; her grup ortadan ikiye bölünür (S1/S2). Eşleşme sağlanamazsa önce S2 içinde yer değiştirme, ardından S1–S2 değişimi denenir; sonuç alınamazsa grubun en alttaki sporcusu bir alt gruba iner.</li>
+    <li>Grubunda eşlendirilemeyen sporcu (floater) alt gruba iner; sonraki grubun da eşlendirilebilmesi gözetilir (C6–C8). Renk ve floater geçmişi ölçütleri C10–C21 sırasıyla uygulanır.</li>
+    <li>Masa sırası: üstteki sporcunun puanı → çiftin toplam puanı → üstteki sporcunun başlangıç numarası.</li></ul>
+    <h3>Berger sistemi</h3><p>Her sporcu, kategorideki diğer tüm sporcularla bir kez oynar. Sporcu sayısı çiftse tur sayısı n−1, tekse n’dir; tek sayıda her turda bir sporcu dinlenir ve bu tur için puan almaz. Başlangıç numaraları kura ile verilir; her turun eşleşmeleri ve renkleri FIDE Berger tablolarına göre belirlenir (C.05, Ek). İstenirse çift devre seçilir: ikinci devrede aynı eşleşmeler renkler ters olarak oynanır.</p>
+    <h3>Eşitlik bozma</h3><p>Sporcular önce puana göre sıralanır; puanı eşit olanlar aşağıdaki tabloda gösterilen ölçütlerle, kategori için belirlenen sıraya göre ayrılır. Bir ölçüt eşitliği bozmuyorsa sıradaki ölçüte geçilir. Tüm ölçütler eşitse başlangıç numarası küçük olan önde gösterilir; kura gerekiyorsa “Elle” ölçütü kullanılır. Ölçüt sırası <b>Ayar</b> sekmesinden kategori başına değiştirilebilir. Varsayılan sıralar “Eşitlik bozma yöntemleri” belgesindeki öneriye göredir: <b>İsviçre:</b> Eş puan grubundaki sonuçlar [11] → Buchholz alttan −1 [84] → Sonneborn-Berger [85] → Rakiplerin Buchholz ortalaması [77] → Galibiyet sayısı [68]. <b>Berger:</b> Doğrudan karşılaşma [81] → Sonneborn-Berger [85] → Galibiyet sayısı [68].</p>
+    <p><b>Kullanılan ölçütler</b> (numaralarına göre):</p>
+    ${tb.used}
+    ${tb.rest}
+    <h3>Eşlendirme modu</h3><p>Varsayılan mod <b>FIDE 2026</b>’dır ve FIDE Arbiter Manual 2026 metnine uyar. Kategori bazında (Ayar › Eşlendirme modu) <b>Swiss-Manager uyumlu</b> mod seçilebilir; bu modda aşağıdaki noktalarda manual’den bilinçli olarak ayrılınır. Mod yalnızca sonraki turları etkiler.</p>
+    <ol><li>Topscorer: puanı %50 olan sporcu da topscorer sayılır (manual 1.8: %50’nin <i>üstü</i>).</li>
     <li>1. tur renkleri listedeki sıraya göre verilir (manual 5.2.5: başlangıç sıra numarası paritesi).</li>
-    <li>Hükmenle biten çift tekrar eşlenemez (manual [C1] notu: eşlenebilir).</li>
+    <li>Hükmenle biten çift tekrar eşlendirilemez (manual [C1] notu: eşlendirilebilir).</li>
     <li>Yarım puanlık bye, PAB almayı engeller (manual C.04.1:4: engellemez).</li>
-    <li>Oynanmamış oyunların Buchholz/SB hesabı: ‘FIDE 2026 – Madde 16’ (varsayılan), ‘Swiss-Manager gibi’ veya eski ‘FIDE sanal rakip’ (Ayar’dan seçilir). Manual’in Madde 16 başlığı “(Until 28th February 2026)” der; aynı sayfadaki örnekler ve 16.4 tavan cümleleri yeni davranışı anlatır. Uygulama örnek sayılarına (Laxman BH 57→55, Örnek 01 51→49,5 vb.) uyar; resmî FIDE Handbook C.07 ile hakem teyit etmelidir.</li>
-    <li>Tüm eşitlik bozmalar eşitse kura yerine başlangıç numarası küçük olan öndedir (kura için ‘Elle’ [5] anahtarı kullanılır).</li>
-    <li>Berger’de hükmenli oyunun eşitlik bozması: ‘FIDE 2026’da hükmen normal oyun sayılır (C.07 15.2); Swiss-Manager modunda eski davranış.</li>
-    <li>Yeni anahtarlar (BPG, STD, FB, TPN, RTNG, SB-C1) ve DE 6.2/6.3 yeniden uygulama ([81] için); APRO = rakip TPR, APPO = rakip PTP (manual 10.4/10.5).</li></ol>
-    <h3>Eşlendirme gerekçesi, oyunsuz kalanlar, default time</h3><p>Her eşleşmenin gerekçesi Turlar sekmesinde “ⓘ Neden bu eşleşme?” ile gösterilir (C.04.1:9; yazdırmada gizlidir). Oyunsuz kalan iki sporcu, hakem ve iki sporcunun onayıyla, daha önce oynamadılarsa aynı turda eşleştirilebilir (C.05 6.7(3)). Yarım puanlık bye bir sporcuya turnuva boyunca en çok bir kez verilir (6.7(4); Ayar’dan değiştirilebilir). Default time (Art. 6.7): boşsa 0 sayılır; sporcu, saati başlarken masada olmalıdır (6.7.1); değer girilirse o süre sonunda gelmeyen oyunu kaybeder (6.7.2). PAB puanı eşlendirme başladıktan sonra değiştirilemez (C.04.1:3). TPN düzeltmesi 4. tur eşlenene kadar yapılabilir (C.04.2:2.3).</p>
-    <h3>Yaş kategorileri</h3><p>“N yaş ve altı” = turnuva yılı − doğum yılı ≤ N. Varsayılan olarak sporcu bir kategoride yer alır (en küçük yaş kategorisine taşınır); sihirbazda “birden çok kategoride oynayabilsin” seçilirse kopyalanır.</p>
-    <h3>Doğrulama</h3><p>Eşlendirme, bbpPairings (FIDE onaylı Dutch motoru) ile 700’den fazla turda karşılaştırılmış, fark %0,3 düzeyindedir; gerçek Swiss-Manager turnuva dosyalarıyla (61 dosya, 337 tur) sıralamalar aynı çıkmıştır. Kalan farklar yukarıdaki bilinçli sapmalar ve Madde 16 belirsizliğidir.</p>
-    <h3>Not</h3><p>Bu program FIDE Dutch ilkeleriyle yazılmıştır; Swiss-Manager’a göre çok küçük masa farkları olabilir. Resmî UKD/ELO bildirimleri için kullanılmaz. Amacım özel turnuvalarda eşleştirme programı ihtiyacını karşılamaktır.</p></div>`;
+    <li>Oynanmamış oyunların Buchholz/SB hesabı Ayar’dan seçilir: ‘FIDE 2026 – Madde 16’ (varsayılan), ‘Swiss-Manager gibi’ veya eski ‘FIDE sanal rakip’. Manual’in Madde 16 başlığı “(Until 28th February 2026)” ifadesini taşır; aynı bölümdeki örnekler ve 16.4 tavan hükümleri yeni uygulamayı anlatır ve program bunlara uyar. Resmî uygulama için FIDE Handbook C.07 hakem tarafından teyit edilmelidir.</li>
+    <li>Tüm eşitlik bozmalar eşitse kura yerine başlangıç numarası küçük olan öndedir.</li>
+    <li>Berger’de hükmenli oyunun eşitlik bozması: ‘FIDE 2026’da hükmen normal oyun sayılır (C.07, md.15.2); Swiss-Manager modunda eski uygulama geçerlidir.</li></ol>
+    <h3>Eşlendirme gerekçesi, oyunsuz kalanlar, default time</h3><p>Her eşleşmenin gerekçesi Turlar sekmesinde “ⓘ Neden bu eşleşme?” ile gösterilir (C.04.1:9; yazdırmada gizlidir). Oyunsuz kalan iki sporcu, hakemin ve sporcuların onayıyla, daha önce oynamadılarsa aynı turda eşlendirilebilir (C.05, md.6.7(3)). Yarım puanlık bye bir sporcuya turnuva boyunca en çok bir kez verilir (md.6.7(4); Ayar’dan değiştirilebilir). Default time (md.6.7): boş bırakılırsa 0 kabul edilir; sporcu saat başladığında masada bulunmalıdır (6.7.1), süre girilirse bu süre sonunda gelmeyen sporcu oyunu kaybeder (6.7.2). PAB puanı eşlendirme başladıktan sonra değiştirilemez (C.04.1:3). TPN düzeltmesi 4. tur eşlendirilene kadar yapılabilir (C.04.2:2.3).</p>
+    <h3>Yaş kategorileri</h3><p>“N yaş ve altı” kategorisi, turnuva yılı − doğum yılı ≤ N koşuluyla belirlenir. Sporcu varsayılan olarak tek kategoride yer alır (en küçük yaş kategorisine alınır); sihirbazda “birden çok kategoride oynayabilsin” seçilirse sporcu kopyalanır.</p>
+    <h3>Kaynaklar</h3><ul>
+    <li>FIDE Arbiter Manual 2026: C.04.1 (Swiss sistemleri temel kuralları), C.04.2 (genel işleyiş), C.04.3 (FIDE Dutch Sistemi), C.05 (Berger tabloları), C.07 (eşitlik bozma).</li>
+    <li>Türkiye Satranç Federasyonu: Satranç Yarışmaları Prosedürü ve Talimatı; “Eşitlik bozma yöntemleri” belgesi.</li>
+    <li>FIDE Satranç Kuralları (oyun kuralları ve default time).</li></ul>
+    <p class="muted">Bu program özel turnuvalarda eşlendirme ve sonuç takibi içindir; resmî UKD/ELO bildirimleri için kullanılmaz. Resmî sonuçlarda hakem kararı geçerlidir.</p>
+    </div>`;
   }
 })();
