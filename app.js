@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 108, date: '01.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 109, date: '01.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -421,10 +421,42 @@
       <p class="muted" style="margin-top:0">Yarışma yönergesi PDF’sini seçin: turnuva adı, tarih, yer, zaman kontrolü, kategoriler, tur sayısı ve tur saatleri otomatik doldurulur. Sporcuları sonra eklersiniz. Doldurulanları aşağıda kontrol edip düzeltebilirsiniz.</p>
       <button class="b sec" data-act="wiYon">📄 Yönerge PDF’si seç</button>
       ${yr ? `<div class="note ${yr.warnings.length ? '' : 'info'}" style="margin-top:10px"><b>${esc(W.yonFile || 'Yönerge')}</b> okundu: ${esc(yr.found.join(', ') || 'bilgi bulunamadı')}.${yr.cats.length ? `<br>Kategoriler: ${esc(yr.cats.map(c => c.name + (c.minYear ? ' (' + (c.minYear === c.maxYear ? c.minYear : c.minYear + '–' + c.maxYear) + ')' : '')).join(' · '))}` : ''}${yr.extra.quota ? `<br>Kontenjan: ${yr.extra.quota} sporcu` : ''}${yr.warnings.length ? `<br>⚠ ${esc(yr.warnings.join(' '))}` : ''}</div>` : ''}</div>`;
-    return yonCard + `<div class="card"><div class="row frm dates">${f('name', 'Turnuva adı *', 'Örn. 3. Mübin Boysan Anma Turnuvası')}${f('date', 'Başlama tarihi', '', 'date')}${f('dateEnd', 'Bitiş tarihi', '', 'date')}</div>
+    return yonCard + oldCard() + `<div class="card"><div class="row frm dates">${f('name', 'Turnuva adı *', 'Örn. 3. Mübin Boysan Anma Turnuvası')}${f('date', 'Başlama tarihi', '', 'date')}${f('dateEnd', 'Bitiş tarihi', '', 'date')}</div>
       <div class="row frm" style="margin-top:10px">${f('place', 'Yer', 'Rize')}${f('arbiter', 'Başhakem')}${f('tempo', 'Zaman kontrolü', '35+30')}
       <div><label>Yaş hesabı yılı</label><input type="number" data-act="wi" data-a="refYear" min="1990" max="2100" value="${W.info.refYear}"><small class="muted">Yaş = bu yıl − doğum yılı</small></div></div><div class="note info">Başlama / bitiş tarihi ve zaman kontrolü, kategorilerin <b>Kategori ve tur başlat</b> sayfasına otomatik taşınır (1. tur 10:00, turlar arası 150 dk).</div></div>${wnav(0, 2, 'İleri →')}`;
   }
+  /* Önceki / arşivdeki turnuvadan bilgi ve sporcu listesi al */
+  function oldCard() {
+    const list = sorted(); if (!list.length) return '';
+    const opt = list.map(t => `<option value="${t.id}">${esc(t.info.name)} · ${esc(fmtDate(t.info.date))} · ${M.countPlayers(t)} sporcu${t.status === 'arsiv' ? ' · arşiv' : ''}</option>`).join('');
+    return `<div class="card"><h3>Önceki turnuvadan al <small class="muted">(isteğe bağlı)</small></h3>
+      <p class="muted" style="margin-top:0">Arşivdeki ya da kayıtlı herhangi bir turnuvanın bilgilerini ve sporcu listesini yeni turnuvaya kopyalar. Sonuçlar, eşlendirmeler ve çekilmeler alınmaz; sporcular yeni turnuvada sıfırdan başlar. Turnuva adı ve tarihi siz girersiniz.</p>
+      <div class="row frm"><div style="flex:3 1 260px"><label>Turnuva</label><select id="ot_sel">${opt}</select></div></div>
+      <label class="chk"><input type="checkbox" id="ot_info" checked> Turnuva bilgilerini al <span class="muted">(yer, başhakem, zaman kontrolü, organizatör, yaş kategorileri)</span></label>
+      <label class="chk"><input type="checkbox" id="ot_pl" checked> Sporcu listesini al <span class="muted">(kişisel bilgiler ve kategori dahil)</span></label>
+      <div class="row tight" style="margin-top:8px"><button class="b" data-act="wiFromTn">Al</button></div></div>`;
+  }
+  ACT.wiFromTn = () => {
+    const tn = DB.tournaments[$('#ot_sel').value]; if (!tn) return A.toast('Turnuva seçin.');
+    const wantInfo = $('#ot_info').checked, wantPl = $('#ot_pl').checked; if (!wantInfo && !wantPl) return A.toast('Alınacak bir şey seçin.');
+    let np = 0, dup = 0;
+    if (wantInfo) {
+      ['place', 'arbiter', 'tempo', 'organizer', 'director', 'email', 'quota', 'deadline', 'forfeitMin', 'awards'].forEach(k => { if (tn.info[k]) W.info[k] = tn.info[k]; });
+      const ages = tn.cats.filter(c => c.kind === 'age' && c.ageMax).map(c => c.ageMax);
+      ages.forEach(a => { if (!W.ageGroups.includes(a)) W.ageGroups.push(a); });
+      if (tn.info.refYear && !W.refManual && !W.info.name) { /* yaş hesabı yılı tarihe göre belirlenir */ }
+    }
+    if (wantPl) {
+      const have = new Set(wizPlayers().map(p => p.kisiId || p.id)), seen = new Set(), ordered = tn.cats.slice().sort((a, b) => (a.kind === 'age') - (b.kind === 'age'));
+      ordered.forEach(c => c.players.forEach(p => {
+        const key = p.kisiId || p.id; if (seen.has(key)) return; seen.add(key);
+        if (have.has(key)) { dup++; return; }
+        const q = M.newPlayer(Object.assign({}, p, { id: undefined, kisiId: key, src: { gr: (p.src && p.src.gr) || (c.kind === 'age' ? '' : c.name) || 'KATEGORİ 1', row: 0 } }));
+        W.manual.push(q); np++;
+      }));
+    }
+    A.render(); A.toast(`“${tn.info.name}” turnuvasından ${wantInfo ? 'bilgiler' : ''}${wantInfo && wantPl ? ' ve ' : ''}${wantPl ? np + ' sporcu' : ''} alındı${dup ? ` (${dup} sporcu zaten listede)` : ''}.`, 5000);
+  };
   /* Yönerge PDF'si → sihirbaz alanları (sporcular hariç). Mevcut turnuvalara dokunmaz. */
   const applyYon = (r, fname) => {
     const keep = ['name', 'date', 'dateEnd', 'place', 'tempo', 'organizer', 'director', 'email', 'arbiter'];
