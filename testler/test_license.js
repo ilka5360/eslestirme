@@ -81,5 +81,21 @@ const clock = (iso) => { let d = new Date(iso + 'T12:00:00'); return { now: () =
     assert.equal(s.status().state, 'grace');
     const r = await s.activate(await L.sign(kp.priv, s.device(), 2, '2027-12-20', '2028-12-20')); assert.ok(r.ok); assert.equal(s.status().state, 'valid'); assert.equal(s.status().lic.pkg, 2);
   });
+  await ok('donanım kimliğinden türetilen cihaz kodu: kalıcı, farklı kimlikte farklı; silip kurmada (boş depo) aynı', async () => {
+    const d1 = await L.derive('ABCDEF-123'), d2 = await L.derive('abcdef-123 '), d3 = await L.derive('baska');
+    assert.equal(d1, d2); assert.notEqual(d1, d3); assert.ok(/^[0-9A-F]{16}$/.test(d1));
+    const c = clock('2026-12-01'), a = L.make({ store: mem(), pub: kp.pub, now: c.now, hw: 'ABCDEF-123' }); await a.init();
+    assert.equal(a.device(), d1);
+    const key = await L.sign(kp.priv, a.device(), 1, '2026-12-01', '2027-12-01'); assert.ok((await a.activate(key)).ok);
+    const b = L.make({ store: mem(), pub: kp.pub, now: c.now, hw: 'ABCDEF-123' }); await b.init();   // uygulama silinip yeniden kuruldu: depo boş
+    assert.equal(b.device(), a.device()); assert.ok((await b.activate(key)).ok); assert.equal(b.status().state, 'valid');
+    const other = L.make({ store: mem(), pub: kp.pub, now: c.now, hw: 'baska' }); await other.init(); assert.equal((await other.activate(key)).ok, false);
+  });
+  await ok('web sürümü: lisans etkinleşmez, 3 tur deneme sınırı', async () => {
+    const c = clock('2026-12-01'), w = L.make({ store: mem(), pub: kp.pub, now: c.now, web: true }); await w.init();
+    assert.equal(w.status().web, true);
+    const key = await L.sign(kp.priv, w.device(), 1, '2026-12-01', '2027-12-01'); const r = await w.activate(key); assert.equal(r.ok, false); assert.ok(r.msg.includes('Android'));
+    for (let i = 1; i <= 3; i++) w.use('c', i); assert.equal(w.allow('c', 4).ok, false);
+  });
   console.log(n + ' test geçti'); if (process.exitCode) process.exit(1);
 })();

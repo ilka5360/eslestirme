@@ -55,6 +55,11 @@
     } catch (e) { return null; }
     return { dev: hex(p.slice(1, 9)), pkg: p[9], issued: dayIso((p[10] << 8) | p[11]), expiry: dayIso((p[12] << 8) | p[13]) };
   }
+  /** Donanım kimliğinden 8 baytlık cihaz kodu türetir (16 onaltılık karakter). */
+  async function derive(hw) {
+    const d = new Uint8Array(await subtle().digest('SHA-256', new TextEncoder().encode('esle-device-v1|' + String(hw).trim().toLowerCase())));
+    return hex(d.slice(0, 8));
+  }
   async function genKeyPair() {
     const kp = await subtle().generateKey(ECDSA, true, ['sign', 'verify']);
     const priv = await subtle().exportKey('jwk', kp.privateKey), pub = await subtle().exportKey('jwk', kp.publicKey);
@@ -66,15 +71,17 @@
     const o = opts || {}, store = o.store, pub = o.pub || null, now = o.now || (() => new Date());
     const rnd = o.random || ((n) => { const u = new Uint8Array(n); root.crypto.getRandomValues(u); return u; });
     const get = (k) => { try { return store.get(k); } catch (e) { return null; } }, set = (k, v) => { try { store.set(k, v); } catch (e) { /* depo yok */ } };
-    let st = { state: pub ? 'trial' : 'off' }, usedSet = new Set();
-    function device() { let d = get('esle_dev'); if (!unhex(d)) { d = hex(rnd(8)); set('esle_dev', d); } return d; }
+    let st = { state: pub ? 'trial' : 'off' }, usedSet = new Set(), devHex = null;
+    function device() { if (devHex) return devHex; let d = get('esle_dev'); if (!unhex(d)) { d = hex(rnd(8)); set('esle_dev', d); } return d; }
     function loadUsed() { try { usedSet = new Set(JSON.parse(get('esle_trial') || '[]')); } catch (e) { usedSet = new Set(); } }
     async function init() {
+      devHex = o.hw ? await derive(o.hw) : null;   // Android/Windows: cihaz kodu donanım kimliğinden türetilir (silip kurmakla değişmez)
       device(); loadUsed();
       const today = isoOf(now()), seen = get('esle_seen');
       const rolled = !!seen && dayNo(today) < dayNo(seen) - 1;
       if (!seen || today > seen) set('esle_seen', today);
       if (!pub) { st = { state: 'off', used: usedSet.size, left: TRIAL_ROUNDS }; return st; }
+      if (o.web) { st = { state: 'trial', web: true, used: usedSet.size, left: Math.max(0, TRIAL_ROUNDS - usedSet.size) }; return st; }   // web sürümü: yalnız tanıtım/deneme
       const key = get('esle_lic'); let lic = null, why = '';
       if (key) {
         lic = await verify(key, pub);
@@ -91,6 +98,7 @@
     }
     async function activate(keyStr) {
       if (!pub) return { ok: false, msg: 'Lisanslama bu sürümde etkin değil.' };
+      if (o.web) return { ok: false, msg: 'Web sürümü tanıtım ve deneme içindir. Lisanslı kullanım için Android veya Windows uygulamasını kurun.' };
       const lic = await verify(keyStr, pub);
       if (!lic) return { ok: false, msg: 'Lisans anahtarı geçersiz. Anahtarı eksiksiz yapıştırdığınızdan emin olun.' };
       if (lic.dev !== device()) return { ok: false, msg: 'Bu anahtar başka bir cihaz için üretilmiş. Bu cihazın kodunu gönderip yeni anahtar isteyin.' };
@@ -111,6 +119,6 @@
     }
     return { init, activate, allow, use, device, status: () => st, enforced: !!pub };
   }
-  const API = { make, sign, verify, genKeyPair, b32enc, b32dec, fmtDev, unhex, hex, dayNo, dayIso, isoOf, TRIAL_ROUNDS, GRACE_DAYS };
+  const API = { make, sign, verify, derive, genKeyPair, b32enc, b32dec, fmtDev, unhex, hex, dayNo, dayIso, isoOf, TRIAL_ROUNDS, GRACE_DAYS };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Lic = API;
 })(typeof window !== 'undefined' ? window : globalThis);

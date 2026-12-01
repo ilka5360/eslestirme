@@ -1,6 +1,7 @@
 /* Eşle – Windows sarmalayıcı (Electron). Web uygulaması ./app klasöründe yerel olarak çalışır; internet gerekmez.
    Uygulama file:// yerine özel "app://esle" adresinden açılır: fetch/Worker/WASM (fotoğraftan okuma) ve kalıcı depolama güvenilir çalışır. */
-const { app, BrowserWindow, Menu, shell, protocol, net } = require('electron');
+const { app, BrowserWindow, Menu, shell, protocol, net, ipcMain } = require('electron');
+const { execFile } = require('child_process');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
@@ -24,7 +25,7 @@ function create() {
   win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 900, minHeight: 600, backgroundColor: '#0f2a24',
     title: 'Eşle', icon: path.join(ROOT, 'icon-512.png'), autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false }
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload.js') }
   });
   Menu.setApplicationMenu(null);
   win.loadURL('app://esle/index.html');
@@ -32,5 +33,11 @@ function create() {
   win.webContents.on('will-navigate', (e, url) => { if (/^https?:/i.test(url)) { e.preventDefault(); shell.openExternal(url); } });
   win.on('closed', () => { win = null; });
 }
+/* Lisans için makine kimliği (Windows MachineGuid; Windows'u yeniden kurmadıkça değişmez) */
+ipcMain.handle('esle:hwid', () => new Promise((res) => {
+  execFile('reg', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'], { windowsHide: true, timeout: 5000 }, (e, out) => {
+    const m = /MachineGuid\s+REG_SZ\s+([0-9a-fA-F-]{16,})/.exec(String(out || '')); res(m ? m[1].toLowerCase() : null);
+  });
+}));
 app.whenReady().then(() => { protocol.handle('app', serve); create(); });
 app.on('window-all-closed', () => app.quit());

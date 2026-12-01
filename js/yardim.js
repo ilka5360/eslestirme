@@ -61,7 +61,7 @@
       <li>Lisans <b>yıllıktır ve cihaz başınadır</b> (1, 2 veya 3 cihaz paketi).</li>
       <li><b>Anasayfa › Lisans ve cihaz kodu</b> sayfasındaki cihaz kodunu satıcıya gönderin; size bu koda özel anahtar verilir, aynı sayfaya yapıştırıp “Etkinleştir” deyin.</li>
       <li>Süre dolunca 30 gün ek süre tanınır; ardından program salt okunur olur (görüntüleme, yazdırma, yedek alma açık kalır).</li>
-      <li>Tarayıcı verisini silmek veya yeniden kurmak cihaz kodunu değiştirir; önce yedek alın, yeni anahtar isteyin.</li></ul>`)}
+      <li>Android ve Windows'ta cihaz kodu donanım kimliğinden üretilir; programı silip yeniden kurmak kodu değiştirmez. Cihaz değişirse ya da fabrika ayarına dönülürse yeni anahtar gerekir; önce yedek alın.</li><li>Web sürümü yalnızca tanıtım ve denemedir (3 tur); lisanslı kullanım Android ve Windows uygulamasındadır.</li></ul>`)}
     ${S('11. Sık sorulanlar', `
       <ul><li><b>Eşlendirme yapılamadı uyarısı:</b> önceki turun bütün sonuçları girilmemiştir ya da kurallara uygun eşleşme kalmamıştır (çok az sporcu/çok fazla tur). Tur sayısını azaltmayı deneyin.</li>
       <li><b>Sonucu yanlış girdim:</b> aynı düğmeye tekrar basarak veya doğrusunu seçerek düzeltin; sonraki tur eşlenmişse program onay ister.</li>
