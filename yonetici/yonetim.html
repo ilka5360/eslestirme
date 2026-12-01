@@ -15,7 +15,7 @@ tr.c{cursor:pointer}tr.c:hover{background:#eef3fb}
 .k{font-family:monospace;font-size:12px;word-break:break-all}.m{color:#666;font-size:12px}.tabs button{background:#fff;color:#2b5fb3}.tabs button.on{background:#2b5fb3;color:#fff}
 </style></head><body>
 <h1>Eşle – Müşteri ve Lisans Yönetimi</h1>
-<p class="w"><b>Gizli:</b> Bu araç yalnız sizde kalmalı. Müşteri kayıtları <u>bu tarayıcıda</u> saklanır; tarayıcı verisi silinirse kaybolur. Her işlemden sonra <b>“Yedek indir”</b> deyip dosyayı saklayın. <code>ozel-anahtar.json</code> dosyasını kimseyle paylaşmayın.</p>
+<p class="w"><b>Gizli:</b> Bu araç yalnız sizde kalmalı. Müşteri kayıtları <u>bu tarayıcıda</u> saklanır; tarayıcı verisi silinirse kaybolur. Her işlemden sonra <b>“Yedek indir”</b> deyip dosyayı saklayın. <b>Yedek dosyası özel anahtarı da içerir</b> (yüklüyse); bu dosyayı kimseyle paylaşmayın, güvenli yerde saklayın.</p>
 <div class="card row" id="bar"></div>
 <div class="tabs" id="tabs"></div>
 <div id="main"></div>
@@ -163,8 +163,12 @@ function custForm(c){ c=c||{}; return `<div class="row"><div><label>Ad soyad / k
 function readCust(){ return {name:$('#cn').value.trim(),email:$('#ce').value.trim(),phone:$('#cp').value.trim(),note:$('#cm').value.trim()}; }
 function vNew(){ return `<div class="card"><h2>Yeni müşteri</h2>${custForm()}<button data-a="addCust">Kaydet</button></div>`; }
 function licRow(c,l){ const s=status(l); return `<tr><td class="k">${L.fmtDev(l.dev||'')}</td><td>${l.pkg||'?'} cihaz</td><td>${tr(l.issued)} → <b>${tr(l.expiry)}</b></td><td><span class="t ${s.c}">${s.t}</span></td><td>${l.price?esc(l.price)+' ':''}${l.paid?'<span class="t ok">ödendi</span>':''}</td><td class="k">${esc(l.key||'(anahtar kaydedilmemiş)')}<div class="m">${esc(l.note)}${l.imported?' • eski kayıt':''}</div></td>
- <td>${l.key?`<button class="s" data-a="copyKey" data-v="${l.id}">Kopyala</button><a class="btn s" href="${mailto(c,l)}">E-posta</a>`:''}<button class="s" data-a="renew" data-v="${l.id}">Yenile</button><button class="s" data-a="editLic" data-v="${l.id}">Düzenle</button><button class="d" data-a="delLic" data-v="${l.id}">Sil</button></td></tr>`; }
-function mailto(c,l){ const b=`Merhaba ${c.name},\n\nEşle lisans anahtarınız aşağıdadır. Programda Lisans sayfasındaki alana yapıştırıp “Etkinleştir” deyin.\n\nPaket: ${l.pkg} cihaz\nBitiş: ${tr(l.expiry)}\nCihaz kodu: ${L.fmtDev(l.dev)}\n\nLisans anahtarı:\n${l.key}\n\nİyi çalışmalar.`; return 'mailto:'+encodeURIComponent(c.email||'')+'?subject='+encodeURIComponent('Eşle lisans anahtarınız')+'&body='+encodeURIComponent(b); }
+ <td>${l.key?`<button class="s" data-a="copyKey" data-v="${l.id}">Kopyala</button><button class="s" data-a="copyMail" data-v="${l.id}">Mesajı kopyala</button><a class="btn s" target="_blank" rel="noopener" href="${gmail(c,l)}">Gmail</a><a class="btn s" href="${mailto(c,l)}">E-posta programı</a>`:''}<button class="s" data-a="renew" data-v="${l.id}">Yenile</button><button class="s" data-a="editLic" data-v="${l.id}">Düzenle</button><button class="d" data-a="delLic" data-v="${l.id}">Sil</button></td></tr>`; }
+const asc=(t)=>String(t).replace(/ç/g,'c').replace(/Ç/g,'C').replace(/ğ/g,'g').replace(/Ğ/g,'G').replace(/ı/g,'i').replace(/İ/g,'I').replace(/ö/g,'o').replace(/Ö/g,'O').replace(/ş/g,'s').replace(/Ş/g,'S').replace(/ü/g,'u').replace(/Ü/g,'U').replace(/[“”]/g,'"').replace(/[’‘]/g,"'");
+function mailText(c,l){ return `Merhaba ${c.name},\n\nEşle lisans anahtarınız aşağıdadır. Programda Lisans sayfasındaki alana yapıştırıp "Etkinleştir" deyin.\n\nPaket: ${l.pkg} cihaz\nBitiş: ${tr(l.expiry)}\nCihaz kodu: ${L.fmtDev(l.dev)}\n\nLisans anahtarı:\n${l.key}\n\nİyi çalışmalar.`; }
+/* mailto bazı e-posta programlarında Türkçe karakteri bozar: mailto yalnız ASCII içerir; tam Türkçe metin için Gmail bağlantısı veya Kopyala kullanın */
+function mailto(c,l){ return 'mailto:'+encodeURIComponent(c.email||'')+'?subject='+encodeURIComponent('Esle lisans anahtariniz')+'&body='+encodeURIComponent(asc(mailText(c,l))); }
+function gmail(c,l){ return 'https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(c.email||'')+'&su='+encodeURIComponent('Eşle lisans anahtarınız')+'&body='+encodeURIComponent(mailText(c,l)); }
 function licForm(c,pre){ pre=pre||{}; const t=today(), e=new Date(); e.setFullYear(e.getFullYear()+1);
  return `<div class="row"><div><label>Cihaz kodu *</label><input id="ld" placeholder="XXXX-XXXX-XXXX-XXXX" value="${esc(pre.dev?L.fmtDev(pre.dev):'')}"></div><div><label>Paket</label><select id="lp">${[1,2,3].map(n=>`<option value="${n}" ${(+pre.pkg||1)===n?'selected':''}>${n} cihaz</option>`).join('')}</select></div><div><label>Başlangıç</label><input type="date" id="l1" value="${pre.issued||t}"></div><div><label>Bitiş</label><input type="date" id="l2" value="${pre.expiry||L.isoOf(e)}"></div></div>
  <div class="row"><div><label>Ücret (isteğe bağlı)</label><input id="lf" value="${esc(pre.price)}"></div><div><label><input type="checkbox" id="lq" style="width:auto" ${pre.paid?'checked':''}> Ödeme alındı</label></div><div style="flex:3 1 300px"><label>Not</label><input id="ln" value="${esc(pre.note)}"></div></div>`; }
@@ -186,7 +190,7 @@ function msg(t){ const m=$('#msg'); if(m) m.textContent=t; }
 const A={
  tab(v){ tab=v; cur=null; editLic=null; render(); },
  open(v){ cur=v; tab='cust'; editLic=null; render(); },
- export(){ db.saved=Date.now(); try{localStorage.setItem(LS,JSON.stringify(db));}catch(e){} dirty=false; dl('esle-musteriler-'+today()+'.json',JSON.stringify(db,null,1)); render(); },
+ export(){ if(!priv&&!confirm('Özel anahtar yüklü değil; bu yedek anahtarı İÇERMEZ. Yine de indirilsin mi?'))return; db.saved=Date.now(); try{localStorage.setItem(LS,JSON.stringify(db));}catch(e){} dirty=false; const out=Object.assign({},db); if(priv) out.anahtar={priv:priv,pub:{kty:priv.kty,crv:priv.crv,x:priv.x,y:priv.y}}; dl('esle-musteriler-'+today()+'.json',JSON.stringify(out,null,1)); render(); },
  importBtn(){ $('#imp').click(); },
  csv(){ const rows=[['Müşteri','E-posta','Telefon','Cihaz kodu','Paket','Başlangıç','Bitiş','Durum','Ücret','Ödendi','Anahtar','Not']]; db.customers.forEach(c=>(c.licenses||[]).forEach(l=>rows.push([c.name,c.email,c.phone,L.fmtDev(l.dev||''),l.pkg,l.issued,l.expiry,status(l).t,l.price||'',l.paid?'Evet':'',l.key||'',l.note||'']))); dl('esle-lisanslar-'+today()+'.csv','﻿'+rows.map(r=>r.map(x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"').join(';')).join('\r\n'),'text/csv'); },
  addCust(){ const d=readCust(); if(!d.name){alert('Ad soyad girin');return;} const c=Object.assign({id:uid(),created:Date.now(),licenses:[]},d); db.customers.push(c); save(); cur=c.id; tab='cust'; render(); },
@@ -206,6 +210,7 @@ const A={
  delLic(v){ if(!confirm('Bu lisans kaydı silinsin mi?'))return; const c=db.customers.find(x=>x.id===cur); c.licenses=c.licenses.filter(x=>x.id!==v); save(); render(); },
  renew(v){ const c=db.customers.find(x=>x.id===cur), l=c.licenses.find(x=>x.id===v); const start=l.expiry>today()?l.expiry:today(); const e=new Date(start+'T12:00:00'); e.setFullYear(e.getFullYear()+1);
   editLic=null; render(); const pre={dev:l.dev,pkg:l.pkg,issued:start,expiry:L.isoOf(e)}; $('#ld').value=L.fmtDev(l.dev); $('#lp').value=l.pkg; $('#l1').value=pre.issued; $('#l2').value=pre.expiry; $('#ln').value='Yenileme'; msg('Yenileme bilgileri dolduruldu: kontrol edip “Lisans anahtarı üret ve kaydet” deyin. (Cihaz kodu değiştiyse yeni kodu girin.)'); $('#ld').scrollIntoView(); },
+ async copyMail(v){ const c=db.customers.find(x=>x.id===cur), l=c.licenses.find(x=>x.id===v); try{await navigator.clipboard.writeText(mailText(c,l)); alert('Mesaj kopyalandı; e-postaya yapıştırın.');}catch(e){prompt('Kopyalayın:',mailText(c,l));} },
  async copyKey(v){ const l=db.customers.find(x=>x.id===cur).licenses.find(x=>x.id===v); try{await navigator.clipboard.writeText(l.key);}catch(e){} },
  async loadPriv(){ try{ const j=JSON.parse($('#pk').value); await crypto.subtle.importKey('jwk',j,{name:'ECDSA',namedCurve:'P-256'},false,['sign']); priv=j; $('#pst').textContent='Yüklü ✓'; $('#pk').value=''; }catch(e){ $('#pst').textContent='Geçersiz özel anahtar'; } },
  async genPair(){ if(!confirm('Mevcut çiftle verilmiş lisanslar yeni çiftle çalışmaz. Emin misiniz?'))return; const k=await L.genKeyPair(); $('#pub').value=JSON.stringify(k.pub); $('#pubo').style.display='block'; dl('ozel-anahtar-YENI.json',JSON.stringify(k.priv)); priv=k.priv; $('#pst').textContent='Yeni anahtar yüklü ✓'; }
@@ -215,7 +220,7 @@ document.addEventListener('input',e=>{ if(e.target.id==='q'){ q=e.target.value; 
 document.addEventListener('change',e=>{
  if(e.target.id==='flt'){ flt=e.target.value; render(); }
  if(e.target.id==='pf'){ const f=e.target.files[0]; if(f) f.text().then(t=>{ $('#pk').value=t; }); }
- if(e.target.id==='imp'){ const f=e.target.files[0]; if(!f) return; f.text().then(t=>{ try{ const j=JSON.parse(t); if(!Array.isArray(j.customers)) throw new Error('Geçersiz yedek'); if(db.customers.length&&!confirm('Mevcut kayıtların yerine yedekteki '+j.customers.length+' müşteri yüklensin mi?'))return; db=j; save(); tab='list'; render(); }catch(x){alert('Yedek okunamadı: '+x.message);} }); }
+ if(e.target.id==='imp'){ const f=e.target.files[0]; if(!f) return; f.text().then(t=>{ try{ const j=JSON.parse(t); if(!Array.isArray(j.customers)) throw new Error('Geçersiz yedek'); if(db.customers.length&&!confirm('Mevcut kayıtların yerine yedekteki '+j.customers.length+' müşteri yüklensin mi?'))return; if(j.anahtar&&j.anahtar.priv){ priv=j.anahtar.priv; } delete j.anahtar; db=j; save(); tab='list'; render(); alert('Yedek yüklendi.'+(priv?' Özel anahtar da yüklendi.':' Yedekte anahtar yok; Anahtar çifti sekmesinden yükleyin.')); }catch(x){alert('Yedek okunamadı: '+x.message);} }); }
 });
 window.addEventListener('beforeunload',e=>{ if(dirty){ e.preventDefault(); e.returnValue=''; } });
 render();
