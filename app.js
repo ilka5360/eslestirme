@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 109, date: '01.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 110, date: '01.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -89,8 +89,19 @@
   /* Güncelleme: GitHub Pages dosyaları birkaç dakika eski (CDN) sunabilir; sürüm bilgisi her seferinde taze okunur, bu yüzden "yeni sürüm var" görünüp
      yüklenmeyebilir. Çözüm: dosyaları her seferinde benzersiz adresle (önbelleği aşarak) indirip hizmet çalışanı önbelleğine kendimiz yazarız. */
   ACT.doUpdate = async () => {
-    if (A.native) { location.href = APK_URL; return; }   // Android: APK indirme bağlantısı sistem tarayıcısında açılır
-    if (WIN) { window.open(WIN_URL, '_blank'); A.toast('İndirme tarayıcıda başlatıldı. İndirince zip’i ayıklayıp Esle.exe’yi yeniden açın.', 7000); return; }   // paket dosyaları programın içindedir; önbelleğe yazılamaz
+    if (A.native || WIN) {
+      /* Güncellemeden önce tüm turnuvaların yedeğini al: kurulum sorun çıkarırsa veri yedekten geri yüklenir */
+      const go = () => { if (A.native) location.href = APK_URL; else { window.open(WIN_URL, '_blank'); A.toast('İndirme tarayıcıda başlatıldı. İndirince zip’i ayıklayıp Esle.exe’yi yeniden açın.', 7000); } };
+      const all = Object.keys(DB.tournaments);
+      if (!all.length) { go(); return; }
+      A.dialog(`<h3>Önce yedek alın</h3><p style="margin-top:0">Güncelleme sırasında bir sorun çıkarsa turnuva verileriniz silinebilir. Şimdi <b>${all.length} turnuvanın</b> yedeği indirilecek, ardından güncelleme başlayacak.</p>
+        <div class="note">Yedek dosyası TC kimlik ve telefon bilgilerini içerir; güvenli saklayın. Yedek dosyasını telefon dışına da (bilgisayar, e-posta) kopyalamanız önerilir.</div>
+        <div class="row tight" style="margin-top:12px"><button class="b" id="up_ok">Yedek al ve güncelle</button><button class="b sec" id="up_skip">Yedeksiz devam et</button><button class="b sec" data-close>Vazgeç</button></div>`, d => {
+        $('#up_ok', d).onclick = async () => { try { await runBackup(all, true, false); d.close(); A.render(); go(); } catch (e) { A.fail(e); } };
+        $('#up_skip', d).onclick = () => { d.close(); go(); };
+      });
+      return;
+    }   // paket dosyaları programın içindedir; önbelleğe yazılamaz
     A.toast('Güncelleniyor…', 15000);
     try {
       const root = new URL('./', location.href).href, stamp = Date.now();
