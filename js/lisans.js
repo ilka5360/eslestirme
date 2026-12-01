@@ -5,6 +5,7 @@
   const store = { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) };
   const lic = A.lic = window.Lic.make({ store, pub: window.LIC_PUB || null });
   A.licReady = lic.init().then(() => { try { A.render(); } catch (e) { /* ilk çizim öncesi */ } });
+  const MAIL = 'esle5360@gmail.com';
   const PK = { 1: '1 cihaz', 2: '2 cihaz', 3: '3 cihaz' };
   const trDate = (iso) => iso.split('-').reverse().join('.');
 
@@ -38,8 +39,8 @@
   A.views.lisans = function () {
     const dev = window.Lic.fmtDev(lic.device());
     return `<div class="card help"><h2>Lisans</h2>${statusHtml()}
-      <h3>Cihaz kodu</h3><p class="muted" style="margin-top:0">Lisans bu cihaza özeldir. Aşağıdaki kodu satıcıya gönderin; size bu koda özel lisans anahtarı verilecektir.</p>
-      <div class="row tight"><input readonly id="lc_dev" value="${dev}" style="font-family:monospace;font-size:18px;letter-spacing:1px;max-width:340px" aria-label="Cihaz kodu"><button class="b sec" data-act="licCopy">Kopyala</button></div>
+      <h3>Cihaz kodu</h3><p class="muted" style="margin-top:0">Lisans bu cihaza özeldir. Aşağıdaki cihaz kodunu <b>${MAIL}</b> adresine e-posta ile gönderin. Lisans anahtarı, e-postayı gönderdiğiniz adrese e-posta ile iletilecektir.</p>
+      <div class="row tight"><input readonly id="lc_dev" value="${dev}" style="font-family:monospace;font-size:18px;letter-spacing:1px;max-width:340px" aria-label="Cihaz kodu"><button class="b sec" data-act="licCopy">Kopyala</button><a class="b" href="mailto:${MAIL}?subject=${encodeURIComponent('Eşle lisans isteği')}&body=${encodeURIComponent('Merhaba,\nEşle için lisans istiyorum.\nCihaz kodu: ' + dev + '\nAd soyad / kurum: \nİstenen paket (1/2/3 cihaz): ')}">E-posta ile gönder</a></div>
       <h3>Lisans anahtarı</h3><textarea id="lc_key" rows="3" placeholder="Lisans anahtarını buraya yapıştırın" style="width:100%;font-family:monospace"></textarea>
       <div class="row tight" style="margin-top:8px"><button class="b" data-act="licAct">Etkinleştir</button></div>
       <p class="muted" style="font-size:12px;margin-top:14px">Lisans yıllıktır ve cihaz başınadır (1, 2 veya 3 cihaz paketi; her cihaz için ayrı anahtar). Tarayıcı verisini silmek veya programı yeniden kurmak cihaz kodunu değiştirir; bu durumda yeni anahtar gerekir. Önce <b>Yedek</b> alın.</p></div>`;

@@ -1,0 +1,223 @@
+<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Eşle – Müşteri ve Lisans Yönetimi (YÖNETİCİ)</title>
+<style>
+*{box-sizing:border-box}body{font:14px system-ui,sans-serif;max-width:1000px;margin:0 auto;padding:12px;color:#222;background:#f6f7f9}
+h1{font-size:20px;margin:6px 0}h2{font-size:16px;margin:14px 0 6px}
+.card{background:#fff;border:1px solid #d6d9de;border-radius:8px;padding:12px;margin:10px 0}
+input,select,textarea{font:inherit;padding:6px;margin:2px 0;width:100%;border:1px solid #b9bec6;border-radius:5px;background:#fff}
+textarea{font-family:monospace;font-size:12px}
+button,.btn{font:inherit;padding:6px 12px;margin:3px 4px 3px 0;cursor:pointer;border:1px solid #2b5fb3;background:#2b5fb3;color:#fff;border-radius:5px;text-decoration:none;display:inline-block}
+button.s,.btn.s{background:#fff;color:#2b5fb3}button.d{background:#b32b2b;border-color:#b32b2b}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 150px}.w{background:#fff3cd;padding:8px;border-radius:6px}
+table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e3e5e9;padding:5px 6px;text-align:left;vertical-align:top}th{font-size:12px;color:#555}
+tr.c{cursor:pointer}tr.c:hover{background:#eef3fb}
+.t{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;color:#fff}.ok{background:#2e8b57}.wn{background:#d98a00}.gr{background:#7a5cc4}.er{background:#b32b2b}
+.stats{display:flex;gap:8px;flex-wrap:wrap}.stats div{background:#fff;border:1px solid #d6d9de;border-radius:8px;padding:8px 14px;flex:1 1 120px}.stats b{font-size:22px;display:block}
+.k{font-family:monospace;font-size:12px;word-break:break-all}.m{color:#666;font-size:12px}.tabs button{background:#fff;color:#2b5fb3}.tabs button.on{background:#2b5fb3;color:#fff}
+</style></head><body>
+<h1>Eşle – Müşteri ve Lisans Yönetimi</h1>
+<p class="w"><b>Gizli:</b> Bu araç yalnız sizde kalmalı. Müşteri kayıtları <u>bu tarayıcıda</u> saklanır; tarayıcı verisi silinirse kaybolur. Her işlemden sonra <b>“Yedek indir”</b> deyip dosyayı saklayın. <code>ozel-anahtar.json</code> dosyasını kimseyle paylaşmayın.</p>
+<div class="card row" id="bar"></div>
+<div class="tabs" id="tabs"></div>
+<div id="main"></div>
+<script>
+/* Lisanslama çekirdeği (cihaz başı, yıllık, çevrimdışı imzalı anahtar).
+   - Cihaz kodu: ilk açılışta üretilen rastgele 8 bayt (yerel depoda saklanır).
+   - Lisans anahtarı: 14 bayt veri (sürüm, cihaz kodu, paket, veriliş, bitiş) + ECDSA P-256 imzası; Crockford Base32 ile yazılır.
+   - İmzalama yalnızca yönetici aracında (özel anahtarla) yapılır; uygulamada yalnızca açık anahtar bulunur.
+   - Açık anahtar tanımlı değilse (LIC_PUB = null) lisanslama kapalıdır ve her şey serbesttir. */
+(function (root) {
+  'use strict';
+  const TRIAL_ROUNDS = 3, GRACE_DAYS = 30, EPOCH = Date.UTC(2020, 0, 1), DAY = 864e5;
+  const ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  const ECDSA = { name: 'ECDSA', namedCurve: 'P-256' }, SIG = { name: 'ECDSA', hash: 'SHA-256' };
+
+  function b32enc(bytes) {
+    let bits = 0, val = 0, out = '';
+    for (const b of bytes) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += ALPHA[(val >>> (bits - 5)) & 31]; bits -= 5; } }
+    if (bits > 0) out += ALPHA[(val << (5 - bits)) & 31];
+    return out;
+  }
+  function b32dec(str) {
+    const s = String(str || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+    let bits = 0, val = 0; const out = [];
+    for (const ch of s) { const i = ALPHA.indexOf(ch); if (i < 0) return null; val = (val << 5) | i; bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } }
+    return new Uint8Array(out);
+  }
+  const group = (s, n) => s.replace(new RegExp('(.{' + n + '})(?=.)', 'g'), '$1-');
+  const hex = (u8) => Array.from(u8, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const unhex = (h) => { const s = String(h || '').replace(/[^0-9A-Fa-f]/g, ''); if (s.length !== 16) return null; const o = new Uint8Array(8); for (let i = 0; i < 8; i++) o[i] = parseInt(s.substr(i * 2, 2), 16); return o; };
+  const fmtDev = (h) => group(h.toUpperCase(), 4);
+  const dayNo = (iso) => Math.round((Date.parse(iso + 'T00:00:00Z') - EPOCH) / DAY);
+  const dayIso = (n) => new Date(EPOCH + n * DAY).toISOString().slice(0, 10);
+  const isoOf = (d) => { const x = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return x.toISOString().slice(0, 10); };
+  const subtle = () => (root.crypto && root.crypto.subtle) || null;
+
+  function payloadBytes(devHex, pkg, issued, expiry) {
+    const dev = unhex(devHex); if (!dev) throw new Error('Cihaz kodu geçersiz (16 onaltılık karakter olmalı).');
+    if (![1, 2, 3].includes(+pkg)) throw new Error('Paket 1, 2 veya 3 olmalıdır.');
+    const a = dayNo(issued), b = dayNo(expiry); if (!(b >= a) || b > 65535 || a < 0) throw new Error('Tarihler geçersiz.');
+    const p = new Uint8Array(14); p[0] = 1; p.set(dev, 1); p[9] = +pkg; p[10] = a >> 8; p[11] = a & 255; p[12] = b >> 8; p[13] = b & 255; return p;
+  }
+  /** Yönetici: özel anahtar (JWK) ile lisans anahtarı üretir. */
+  async function sign(privJwk, devHex, pkg, issued, expiry) {
+    const p = payloadBytes(devHex, pkg, issued, expiry);
+    const key = await subtle().importKey('jwk', privJwk, ECDSA, false, ['sign']);
+    const sig = new Uint8Array(await subtle().sign(SIG, key, p));
+    const all = new Uint8Array(p.length + sig.length); all.set(p); all.set(sig, p.length);
+    return group(b32enc(all), 5);
+  }
+  /** Anahtarı açık anahtarla doğrular; {dev, pkg, issued, expiry} ya da null. */
+  async function verify(keyStr, pubJwk) {
+    const raw = b32dec(keyStr); if (!raw || raw.length < 78) return null;
+    const p = raw.slice(0, 14), sig = raw.slice(14, 78);
+    if (p[0] !== 1) return null;
+    try {
+      const key = await subtle().importKey('jwk', pubJwk, ECDSA, false, ['verify']);
+      if (!(await subtle().verify(SIG, key, sig, p))) return null;
+    } catch (e) { return null; }
+    return { dev: hex(p.slice(1, 9)), pkg: p[9], issued: dayIso((p[10] << 8) | p[11]), expiry: dayIso((p[12] << 8) | p[13]) };
+  }
+  async function genKeyPair() {
+    const kp = await subtle().generateKey(ECDSA, true, ['sign', 'verify']);
+    const priv = await subtle().exportKey('jwk', kp.privateKey), pub = await subtle().exportKey('jwk', kp.publicKey);
+    return { priv, pub: { kty: pub.kty, crv: pub.crv, x: pub.x, y: pub.y } };
+  }
+
+  /** Uygulama içi lisans durumu. opts: {store:{get,set}, pub, now(), random(n)} */
+  function make(opts) {
+    const o = opts || {}, store = o.store, pub = o.pub || null, now = o.now || (() => new Date());
+    const rnd = o.random || ((n) => { const u = new Uint8Array(n); root.crypto.getRandomValues(u); return u; });
+    const get = (k) => { try { return store.get(k); } catch (e) { return null; } }, set = (k, v) => { try { store.set(k, v); } catch (e) { /* depo yok */ } };
+    let st = { state: pub ? 'trial' : 'off' }, usedSet = new Set();
+    function device() { let d = get('esle_dev'); if (!unhex(d)) { d = hex(rnd(8)); set('esle_dev', d); } return d; }
+    function loadUsed() { try { usedSet = new Set(JSON.parse(get('esle_trial') || '[]')); } catch (e) { usedSet = new Set(); } }
+    async function init() {
+      device(); loadUsed();
+      const today = isoOf(now()), seen = get('esle_seen');
+      const rolled = !!seen && dayNo(today) < dayNo(seen) - 1;
+      if (!seen || today > seen) set('esle_seen', today);
+      if (!pub) { st = { state: 'off', used: usedSet.size, left: TRIAL_ROUNDS }; return st; }
+      const key = get('esle_lic'); let lic = null, why = '';
+      if (key) {
+        lic = await verify(key, pub);
+        if (!lic) why = 'Lisans anahtarı geçersiz.'; else if (lic.dev !== device()) { why = 'Bu lisans başka bir cihaz için üretilmiş.'; lic = null; }
+      }
+      if (lic) {
+        const left = dayNo(lic.expiry) - dayNo(today);
+        if (rolled) st = { state: 'expired', lic, left, why: 'Sistem saati geri alınmış görünüyor; tarihi düzeltin.' };
+        else if (left >= 0) st = { state: 'valid', lic, left };
+        else if (-left <= GRACE_DAYS) st = { state: 'grace', lic, left, graceLeft: GRACE_DAYS + left };
+        else st = { state: 'expired', lic, left };
+      } else st = { state: 'trial', why, used: usedSet.size, left: Math.max(0, TRIAL_ROUNDS - usedSet.size) };
+      return st;
+    }
+    async function activate(keyStr) {
+      if (!pub) return { ok: false, msg: 'Lisanslama bu sürümde etkin değil.' };
+      const lic = await verify(keyStr, pub);
+      if (!lic) return { ok: false, msg: 'Lisans anahtarı geçersiz. Anahtarı eksiksiz yapıştırdığınızdan emin olun.' };
+      if (lic.dev !== device()) return { ok: false, msg: 'Bu anahtar başka bir cihaz için üretilmiş. Bu cihazın kodunu gönderip yeni anahtar isteyin.' };
+      if (dayNo(lic.expiry) < dayNo(isoOf(now())) - GRACE_DAYS) return { ok: false, msg: 'Bu anahtarın süresi dolmuş (' + lic.expiry + ').' };
+      set('esle_lic', keyStr.trim()); await init(); return { ok: true, msg: 'Lisans etkinleştirildi. Bitiş: ' + lic.expiry };
+    }
+    const keyOf = (catId, round) => catId + '|' + round;
+    function allow(catId, round) {
+      if (st.state === 'off' || st.state === 'valid' || st.state === 'grace') return { ok: true };
+      if (usedSet.has(keyOf(catId, round))) return { ok: true };
+      if (usedSet.size < TRIAL_ROUNDS) return { ok: true };
+      return { ok: false, reason: st.state === 'expired' ? 'Lisans süresi doldu.' : 'Deneme sürümünde ' + TRIAL_ROUNDS + ' tur oynatılabilir; bu sınıra ulaşıldı.' };
+    }
+    function use(catId, round) {
+      if (st.state === 'valid' || st.state === 'grace') return;
+      usedSet.add(keyOf(catId, round)); set('esle_trial', JSON.stringify([...usedSet]));
+      if (st.state === 'trial' || st.state === 'off') { st.used = usedSet.size; st.left = Math.max(0, TRIAL_ROUNDS - usedSet.size); }
+    }
+    return { init, activate, allow, use, device, status: () => st, enforced: !!pub };
+  }
+  const API = { make, sign, verify, genKeyPair, b32enc, b32dec, fmtDev, unhex, hex, dayNo, dayIso, isoOf, TRIAL_ROUNDS, GRACE_DAYS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Lic = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script><script>
+(function(){
+'use strict';
+const L=window.Lic, LS='esle_yonetim_v1', MAIL='esle5360@gmail.com';
+const $=(s,r)=>(r||document).querySelector(s), esc=(x)=>String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>L.isoOf(new Date()), tr=(i)=>i?i.split('-').reverse().join('.'):'';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+let db={customers:[],saved:0}, priv=null, tab='list', cur=null, q='', flt='all', dirty=false, editLic=null;
+try{const r=localStorage.getItem(LS); if(r) db=JSON.parse(r);}catch(e){}
+function save(){ dirty=true; try{localStorage.setItem(LS,JSON.stringify(db));}catch(e){alert('Kayıt yapılamadı: '+e.message);} }
+const days=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/864e5);
+function status(l){ const d=days(today(),l.expiry); if(d>30) return {c:'ok',t:'Aktif',d}; if(d>=0) return {c:'wn',t:'Yakında bitiyor',d}; if(d>=-30) return {c:'gr',t:'Ek süre',d}; return {c:'er',t:'Süresi doldu',d}; }
+function lastLic(c){ return (c.licenses||[]).slice().sort((a,b)=>b.expiry.localeCompare(a.expiry))[0]||null; }
+function bar(){ $('#bar').innerHTML=`<button data-a="export">Yedek indir (JSON)</button><button class="s" data-a="importBtn">Yedek yükle</button><button class="s" data-a="csv">Excel için CSV</button><input type="file" id="imp" accept=".json" style="display:none"><span class="m" style="flex:2 1 220px;align-self:center">${db.saved?'Son yedek: '+new Date(db.saved).toLocaleString('tr-TR'):'Henüz yedek alınmadı.'}${dirty?' • <b>yedeklenmemiş değişiklik var</b>':''}</span>`; }
+function tabs(){ $('#tabs').innerHTML=[['list','Müşteriler'],['new','Yeni müşteri'],['keys','Anahtar çifti']].map(([k,l])=>`<button data-a="tab" data-v="${k}" class="${tab===k||(tab==='cust'&&k==='list')?'on':''}">${l}</button>`).join(''); }
+function stats(){ let a=0,w=0,e=0,g=0; db.customers.forEach(c=>{const l=lastLic(c); if(!l)return; const s=status(l); if(s.c==='ok')a++; else if(s.c==='wn'){a++;w++;} else if(s.c==='gr')g++; else e++;});
+ return `<div class="stats"><div><b>${db.customers.length}</b>Müşteri</div><div><b>${a}</b>Aktif lisans</div><div><b>${w}</b>30 gün içinde bitecek</div><div><b>${g}</b>Ek sürede</div><div><b>${e}</b>Süresi dolmuş</div></div>`; }
+function vList(){
+ let rows=db.customers.filter(c=>{ const l=lastLic(c), s=l?status(l).c:'none'; const hay=(c.name+' '+c.email+' '+c.phone+' '+c.note+' '+(c.licenses||[]).map(x=>x.dev+' '+x.key).join(' ')).toLowerCase();
+  return (!q||hay.includes(q.toLowerCase()))&&(flt==='all'||(flt==='ok'&&(s==='ok'||s==='wn'))||(flt==='wn'&&s==='wn')||(flt==='gr'&&s==='gr')||(flt==='er'&&s==='er')||(flt==='none'&&s==='none')); })
+  .sort((a,b)=>{const x=lastLic(a),y=lastLic(b); return (x?x.expiry:'9999').localeCompare(y?y.expiry:'9999');});
+ return stats()+`<div class="card"><div class="row"><input id="q" placeholder="Ara: ad, e-posta, cihaz kodu…" value="${esc(q)}"><select id="flt">${[['all','Tümü'],['ok','Aktif'],['wn','30 gün içinde bitecek'],['gr','Ek sürede'],['er','Süresi dolmuş'],['none','Lisansı yok']].map(([k,l])=>`<option value="${k}" ${flt===k?'selected':''}>${l}</option>`).join('')}</select></div>
+ <table><tr><th>Müşteri</th><th>E-posta</th><th>Cihaz</th><th>Son lisans bitişi</th><th>Durum</th></tr>${rows.map(c=>{const l=lastLic(c),s=l?status(l):null; return `<tr class="c" data-a="open" data-v="${c.id}"><td><b>${esc(c.name)}</b></td><td>${esc(c.email)}</td><td>${(c.licenses||[]).length}</td><td>${l?tr(l.expiry):'-'}</td><td>${s?`<span class="t ${s.c}">${s.t}</span> <span class="m">${s.d>=0?s.d+' gün':(-s.d)+' gün önce'}</span>`:'<span class="m">lisans yok</span>'}</td></tr>`;}).join('')||'<tr><td colspan="5" class="m">Kayıt yok. “Yeni müşteri” ile ekleyin ya da yedek yükleyin.</td></tr>'}</table></div>`; }
+function custForm(c){ c=c||{}; return `<div class="row"><div><label>Ad soyad / kurum *</label><input id="cn" value="${esc(c.name)}"></div><div><label>E-posta (anahtarın gideceği adres)</label><input id="ce" type="email" value="${esc(c.email)}"></div><div><label>Telefon</label><input id="cp" value="${esc(c.phone)}"></div></div><label>Not</label><textarea id="cm" rows="2">${esc(c.note)}</textarea>`; }
+function readCust(){ return {name:$('#cn').value.trim(),email:$('#ce').value.trim(),phone:$('#cp').value.trim(),note:$('#cm').value.trim()}; }
+function vNew(){ return `<div class="card"><h2>Yeni müşteri</h2>${custForm()}<button data-a="addCust">Kaydet</button></div>`; }
+function licRow(c,l){ const s=status(l); return `<tr><td class="k">${L.fmtDev(l.dev||'')}</td><td>${l.pkg||'?'} cihaz</td><td>${tr(l.issued)} → <b>${tr(l.expiry)}</b></td><td><span class="t ${s.c}">${s.t}</span></td><td>${l.price?esc(l.price)+' ':''}${l.paid?'<span class="t ok">ödendi</span>':''}</td><td class="k">${esc(l.key||'(anahtar kaydedilmemiş)')}<div class="m">${esc(l.note)}${l.imported?' • eski kayıt':''}</div></td>
+ <td>${l.key?`<button class="s" data-a="copyKey" data-v="${l.id}">Kopyala</button><a class="btn s" href="${mailto(c,l)}">E-posta</a>`:''}<button class="s" data-a="renew" data-v="${l.id}">Yenile</button><button class="s" data-a="editLic" data-v="${l.id}">Düzenle</button><button class="d" data-a="delLic" data-v="${l.id}">Sil</button></td></tr>`; }
+function mailto(c,l){ const b=`Merhaba ${c.name},\n\nEşle lisans anahtarınız aşağıdadır. Programda Lisans sayfasındaki alana yapıştırıp “Etkinleştir” deyin.\n\nPaket: ${l.pkg} cihaz\nBitiş: ${tr(l.expiry)}\nCihaz kodu: ${L.fmtDev(l.dev)}\n\nLisans anahtarı:\n${l.key}\n\nİyi çalışmalar.`; return 'mailto:'+encodeURIComponent(c.email||'')+'?subject='+encodeURIComponent('Eşle lisans anahtarınız')+'&body='+encodeURIComponent(b); }
+function licForm(c,pre){ pre=pre||{}; const t=today(), e=new Date(); e.setFullYear(e.getFullYear()+1);
+ return `<div class="row"><div><label>Cihaz kodu *</label><input id="ld" placeholder="XXXX-XXXX-XXXX-XXXX" value="${esc(pre.dev?L.fmtDev(pre.dev):'')}"></div><div><label>Paket</label><select id="lp">${[1,2,3].map(n=>`<option value="${n}" ${(+pre.pkg||1)===n?'selected':''}>${n} cihaz</option>`).join('')}</select></div><div><label>Başlangıç</label><input type="date" id="l1" value="${pre.issued||t}"></div><div><label>Bitiş</label><input type="date" id="l2" value="${pre.expiry||L.isoOf(e)}"></div></div>
+ <div class="row"><div><label>Ücret (isteğe bağlı)</label><input id="lf" value="${esc(pre.price)}"></div><div><label><input type="checkbox" id="lq" style="width:auto" ${pre.paid?'checked':''}> Ödeme alındı</label></div><div style="flex:3 1 300px"><label>Not</label><input id="ln" value="${esc(pre.note)}"></div></div>`; }
+function vCust(){ const c=db.customers.find(x=>x.id===cur); if(!c){tab='list';return vList();}
+ const ls=(c.licenses||[]).slice().sort((a,b)=>b.expiry.localeCompare(a.expiry));
+ const ed=editLic&&c.licenses.find(x=>x.id===editLic);
+ return `<p><button class="s" data-a="tab" data-v="list">← Listeye dön</button></p><div class="card"><h2>${esc(c.name)}</h2>${custForm(c)}<button data-a="saveCust">Bilgileri kaydet</button><button class="d" data-a="delCust">Müşteriyi sil</button></div>
+ <div class="card"><h2>Lisanslar</h2><div style="overflow-x:auto"><table><tr><th>Cihaz kodu</th><th>Paket</th><th>Süre</th><th>Durum</th><th>Ödeme</th><th>Anahtar</th><th></th></tr>${ls.map(l=>licRow(c,l)).join('')||'<tr><td colspan="7" class="m">Bu müşteriye henüz lisans yok.</td></tr>'}</table></div></div>
+ <div class="card"><h2>${ed?'Lisans kaydını düzenle':'Yeni lisans üret'}</h2>${licForm(c,ed||{})}
+ ${ed?'<button data-a="saveLic">Kaydı güncelle</button><button class="s" data-a="cancelEdit">Vazgeç</button>':`<button data-a="gen">Lisans anahtarı üret ve kaydet</button><button class="s" data-a="oldLic">Eski lisansı kaydet (anahtar üretmeden)</button>`}
+ <p class="m">${priv?'Özel anahtar yüklü ✓':'Anahtar üretmek için “Anahtar çifti” sekmesinden özel anahtar dosyasını yükleyin. “Eski lisansı kaydet” özel anahtar gerektirmez; daha önce verdiğiniz lisansı cihaz kodu, tarih ve (varsa) anahtarla kaydeder.'}</p>
+ <div id="oldk" style="display:none"><label>Önceden verilen lisans anahtarı (isteğe bağlı)</label><textarea id="lk" rows="2"></textarea></div><p id="msg" class="m"></p></div>`; }
+function vKeys(){ return `<div class="card"><h2>Özel anahtar</h2><p class="m">Anahtar üretmek için özel anahtar dosyasını bu oturumda yükleyin (tarayıcıda saklanmaz).</p><input type="file" id="pf" accept=".json"><textarea id="pk" rows="2" placeholder="veya özel anahtarı (JSON) buraya yapıştırın"></textarea><button data-a="loadPriv">Yükle</button> <span id="pst" class="m">${priv?'Yüklü ✓':'Yüklü değil'}</span></div>
+ <div class="card"><h2>Yeni anahtar çifti (yalnız ilk kurulumda)</h2><p class="w">Uyarı: Yeni çift üretirseniz, şu an kullandığınız çiftle verdiğiniz lisanslar yeni çiftle çalışmaz. Programa gömülü açık anahtar da değişmek zorunda kalır. Gerekmedikçe üretmeyin.</p><button class="d" data-a="genPair">Yeni anahtar çifti üret</button><div id="pubo" style="display:none"><p><b>Açık anahtar</b> (geliştiriciye gönderilir, gizli değil):</p><textarea id="pub" rows="3" readonly></textarea></div></div>`; }
+function render(){ bar(); tabs(); $('#main').innerHTML= tab==='list'?vList():tab==='new'?vNew():tab==='cust'?vCust():vKeys(); }
+function dl(name,text,type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:type||'application/json'})); a.download=name; a.click(); }
+function readLic(){ const dev=$('#ld').value.replace(/[^0-9A-Fa-f]/g,'').toUpperCase(); return {dev,pkg:+$('#lp').value,issued:$('#l1').value,expiry:$('#l2').value,price:$('#lf').value.trim(),paid:$('#lq').checked,note:$('#ln').value.trim()}; }
+function msg(t){ const m=$('#msg'); if(m) m.textContent=t; }
+const A={
+ tab(v){ tab=v; cur=null; editLic=null; render(); },
+ open(v){ cur=v; tab='cust'; editLic=null; render(); },
+ export(){ db.saved=Date.now(); try{localStorage.setItem(LS,JSON.stringify(db));}catch(e){} dirty=false; dl('esle-musteriler-'+today()+'.json',JSON.stringify(db,null,1)); render(); },
+ importBtn(){ $('#imp').click(); },
+ csv(){ const rows=[['Müşteri','E-posta','Telefon','Cihaz kodu','Paket','Başlangıç','Bitiş','Durum','Ücret','Ödendi','Anahtar','Not']]; db.customers.forEach(c=>(c.licenses||[]).forEach(l=>rows.push([c.name,c.email,c.phone,L.fmtDev(l.dev||''),l.pkg,l.issued,l.expiry,status(l).t,l.price||'',l.paid?'Evet':'',l.key||'',l.note||'']))); dl('esle-lisanslar-'+today()+'.csv','﻿'+rows.map(r=>r.map(x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"').join(';')).join('\r\n'),'text/csv'); },
+ addCust(){ const d=readCust(); if(!d.name){alert('Ad soyad girin');return;} const c=Object.assign({id:uid(),created:Date.now(),licenses:[]},d); db.customers.push(c); save(); cur=c.id; tab='cust'; render(); },
+ saveCust(){ const d=readCust(); if(!d.name){alert('Ad soyad girin');return;} Object.assign(db.customers.find(x=>x.id===cur),d); save(); render(); },
+ delCust(){ const c=db.customers.find(x=>x.id===cur); if(!confirm(c.name+' ve tüm lisans kayıtları silinsin mi?'))return; db.customers=db.customers.filter(x=>x.id!==cur); save(); tab='list'; cur=null; render(); },
+ async gen(){ const c=db.customers.find(x=>x.id===cur); if(!priv){msg('Önce “Anahtar çifti” sekmesinden özel anahtarı yükleyin.');return;} const d=readLic();
+  try{ d.key=await L.sign(priv,d.dev,d.pkg,d.issued,d.expiry); }catch(e){msg('Hata: '+e.message);return;}
+  const dup=c.licenses.find(x=>x.dev===d.dev&&x.expiry===d.expiry&&x.key===d.key); if(dup){msg('Aynı lisans zaten kayıtlı.');return;}
+  c.licenses.push(Object.assign({id:uid(),created:Date.now()},d)); save(); render(); },
+ oldLic(){ const o=$('#oldk'); if(o.style.display==='none'){ o.style.display='block'; msg('İsterseniz eski anahtarı yapıştırın, sonra tekrar “Eski lisansı kaydet”e basın.'); return; }
+  const c=db.customers.find(x=>x.id===cur), d=readLic(); if(d.dev.length!==16){msg('Cihaz kodu 16 karakter olmalı (boş bırakılamaz).');return;} if(!(d.expiry>=d.issued)){msg('Tarihler geçersiz.');return;}
+  d.key=$('#lk').value.trim(); d.imported=true; c.licenses.push(Object.assign({id:uid(),created:Date.now()},d)); save(); render(); },
+ editLic(v){ editLic=v; render(); }, cancelEdit(){ editLic=null; render(); },
+ saveLic(){ const c=db.customers.find(x=>x.id===cur), l=c.licenses.find(x=>x.id===editLic), d=readLic(); if(d.dev.length!==16){msg('Cihaz kodu 16 karakter olmalı.');return;} if(!(d.expiry>=d.issued)){msg('Tarihler geçersiz.');return;}
+  const sig=l.key&&(d.dev!==l.dev||d.pkg!==l.pkg||d.issued!==l.issued||d.expiry!==l.expiry); if(sig&&!confirm('Cihaz/paket/tarih değişti; kayıtlı anahtar bu değerlere ait değil. Anahtar kaydı silinsin mi? (Yeni anahtar için “Yenile”yi kullanın.)'))return;
+  Object.assign(l,d); if(sig) l.key=''; editLic=null; save(); render(); },
+ delLic(v){ if(!confirm('Bu lisans kaydı silinsin mi?'))return; const c=db.customers.find(x=>x.id===cur); c.licenses=c.licenses.filter(x=>x.id!==v); save(); render(); },
+ renew(v){ const c=db.customers.find(x=>x.id===cur), l=c.licenses.find(x=>x.id===v); const start=l.expiry>today()?l.expiry:today(); const e=new Date(start+'T12:00:00'); e.setFullYear(e.getFullYear()+1);
+  editLic=null; render(); const pre={dev:l.dev,pkg:l.pkg,issued:start,expiry:L.isoOf(e)}; $('#ld').value=L.fmtDev(l.dev); $('#lp').value=l.pkg; $('#l1').value=pre.issued; $('#l2').value=pre.expiry; $('#ln').value='Yenileme'; msg('Yenileme bilgileri dolduruldu: kontrol edip “Lisans anahtarı üret ve kaydet” deyin. (Cihaz kodu değiştiyse yeni kodu girin.)'); $('#ld').scrollIntoView(); },
+ async copyKey(v){ const l=db.customers.find(x=>x.id===cur).licenses.find(x=>x.id===v); try{await navigator.clipboard.writeText(l.key);}catch(e){} },
+ async loadPriv(){ try{ const j=JSON.parse($('#pk').value); await crypto.subtle.importKey('jwk',j,{name:'ECDSA',namedCurve:'P-256'},false,['sign']); priv=j; $('#pst').textContent='Yüklü ✓'; $('#pk').value=''; }catch(e){ $('#pst').textContent='Geçersiz özel anahtar'; } },
+ async genPair(){ if(!confirm('Mevcut çiftle verilmiş lisanslar yeni çiftle çalışmaz. Emin misiniz?'))return; const k=await L.genKeyPair(); $('#pub').value=JSON.stringify(k.pub); $('#pubo').style.display='block'; dl('ozel-anahtar-YENI.json',JSON.stringify(k.priv)); priv=k.priv; $('#pst').textContent='Yeni anahtar yüklü ✓'; }
+};
+document.addEventListener('click',e=>{ const t=e.target.closest('[data-a]'); if(!t) return; const f=A[t.dataset.a]; if(f){ if(t.tagName==='A') return; f(t.dataset.v); } });
+document.addEventListener('input',e=>{ if(e.target.id==='q'){ q=e.target.value; const p=e.target.selectionStart; render(); const n=$('#q'); n.focus(); n.setSelectionRange(p,p); } });
+document.addEventListener('change',e=>{
+ if(e.target.id==='flt'){ flt=e.target.value; render(); }
+ if(e.target.id==='pf'){ const f=e.target.files[0]; if(f) f.text().then(t=>{ $('#pk').value=t; }); }
+ if(e.target.id==='imp'){ const f=e.target.files[0]; if(!f) return; f.text().then(t=>{ try{ const j=JSON.parse(t); if(!Array.isArray(j.customers)) throw new Error('Geçersiz yedek'); if(db.customers.length&&!confirm('Mevcut kayıtların yerine yedekteki '+j.customers.length+' müşteri yüklensin mi?'))return; db=j; save(); tab='list'; render(); }catch(x){alert('Yedek okunamadı: '+x.message);} }); }
+});
+window.addEventListener('beforeunload',e=>{ if(dirty){ e.preventDefault(); e.returnValue=''; } });
+render();
+})();
+</script></body></html>
