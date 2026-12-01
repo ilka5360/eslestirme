@@ -57,10 +57,10 @@
     ${S('9. Güncelleme', `
       <p>Anasayfada sürüm numarası görünür. “Güncellemeyi denetle” yeni sürüm olup olmadığına bakar; yeni sürüm varsa üstte bildirim çıkar ve tek dokunuşla güncellenir. Turnuva verileriniz korunur. Android ve Windows’ta güncelleme için yeni <code>Esle.apk</code> / <code>Esle-Windows.zip</code> dosyasını indirip aynı şekilde kurun (Windows’ta eski klasörün üzerine ayıklayın; veriler silinmez).</p>`)}
     ${S('10. Lisans', `
-      <ul><li>Program kurulduktan sonra <b>3 tur</b> ücretsiz denenebilir; sonrasında lisans anahtarı gerekir.</li>
+      <ul><li>Program kurulunca istediğiniz kadar turnuva başlatabilirsiniz. Lisanssız kullanımda her kategoride <b>ilk 3 tur</b> eşlendirilip sonuçları girilebilir; <b>4. tur ve sonrası için lisans anahtarı</b> gerekir. Bu kural web, Android ve Windows sürümlerinde aynıdır.</li>
       <li>Lisans <b>yıllıktır ve cihaz başınadır</b> (1, 2 veya 3 cihaz paketi). Her cihaz için ayrı anahtar gerekir.</li>
       <li><b>Anasayfa › Lisans ve cihaz kodu</b> sayfasındaki cihaz kodunu <b>esle5360@gmail.com</b> adresine gönderin; lisans anahtarı e-postayı gönderdiğiniz adrese iletilir. Anahtarı aynı sayfaya yapıştırıp “Etkinleştir” deyin.</li>
-      <li>Süre dolunca 30 gün ek süre tanınır; ardından program salt okunur olur (görüntüleme, yazdırma, yedek alma açık kalır).</li></ul>
+      <li>Süre dolunca 30 gün ek süre tanınır; ardından program lisanssız kullanıma döner: her kategoride ilk 3 tur dışında yeni tur eşlendirilemez ve sonuç girilemez. Mevcut turnuvaları görüntüleme, yazdırma ve yedek alma açık kalır.</li></ul>
       <p><b>Cihaz kodu nasıl oluşur? (sürüme göre fark var)</b></p>
       <ul><li><b>Android uygulaması ve Windows uygulaması:</b> Cihaz kodu cihazın donanım kimliğinden üretilir. Programı silip yeniden kursanız kod <b>değişmez</b> ve aynı lisans anahtarı çalışmaya devam eder. Telefon ya da bilgisayar değişirse, fabrika ayarına dönülürse ya da Windows yeniden kurulursa kod değişir; yeni kodu gönderip yeni anahtar isteyin.</li>
       <li><b>Web (tarayıcı) sürümü:</b> Donanım kimliği okunamadığı için cihaz kodu tarayıcıda saklanır. Tarayıcı verisini silmek, başka tarayıcıya ya da cihaza geçmek yeni kod oluşturur; yeni anahtar gerekir.</li>

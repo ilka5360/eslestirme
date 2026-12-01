@@ -31,18 +31,11 @@ const clock = (iso) => { let d = new Date(iso + 'T12:00:00'); return { now: () =
   });
   await ok('açık anahtar yoksa lisanslama kapalı ve her şey serbest', async () => {
     const c = clock('2026-12-01'), s = mk(mem(), c, null); await s.init(); assert.equal(s.status().state, 'off');
-    for (let i = 1; i <= 10; i++) { assert.ok(s.allow('c', i).ok); s.use('c', i); }
+    for (let i = 1; i <= 10; i++) assert.ok(s.allow('c', i).ok);
   });
-  await ok('deneme: 3 tur oynanır, 4. tur kilitlenir; başlanmış turun sonuçları girilebilir', async () => {
+  await ok('lisanssız: her kategoride ilk 3 tur serbest, 4. tur ve sonrası kilitli; tur sayısı kategori/turnuva başına, sınırsız turnuva', async () => {
     const c = clock('2026-12-01'), s = mk(mem(), c); await s.init(); assert.equal(s.status().state, 'trial');
-    for (let i = 1; i <= 3; i++) { assert.ok(s.allow('c1', i).ok); s.use('c1', i); }
-    assert.equal(s.status().left, 0); assert.ok(s.allow('c1', 2).ok, 'başlanmış tur serbest');
-    const r = s.allow('c1', 4); assert.equal(r.ok, false); assert.ok(r.reason.includes('3 tur'));
-    assert.equal(s.allow('baska', 1).ok, false, 'başka turnuva/kategori de sayılır');
-  });
-  await ok('deneme sayacı yeniden başlatmada ve turnuva silinince sıfırlanmaz', async () => {
-    const c = clock('2026-12-01'), st = mem(), s = mk(st, c); await s.init(); s.use('a', 1); s.use('a', 2); s.use('b', 1);
-    const s2 = mk(st, c); await s2.init(); assert.equal(s2.status().used, 3); assert.equal(s2.allow('z', 9).ok, false);
+    for (const cat of ['a', 'b', 'c', 'd']) { for (let r = 1; r <= 3; r++) assert.ok(s.allow(cat, r).ok, cat + r); const x = s.allow(cat, 4); assert.equal(x.ok, false); assert.ok(x.reason.includes('4. tur')); assert.equal(s.allow(cat, 9).ok, false); }
   });
   await ok('geçerli lisans: sınırsız; kalan gün doğru; cihaz kodu kalıcı', async () => {
     const c = clock('2026-12-01'), st = mem(), s = mk(st, c); await s.init(); const dev = s.device();
@@ -50,7 +43,7 @@ const clock = (iso) => { let d = new Date(iso + 'T12:00:00'); return { now: () =
     const key = await L.sign(kp.priv, dev, 3, '2026-12-01', '2027-12-01');
     const r = await s.activate(key); assert.ok(r.ok, r.msg);
     assert.equal(s.status().state, 'valid'); assert.equal(s.status().left, 365); assert.equal(s.status().lic.pkg, 3);
-    for (let i = 1; i <= 8; i++) assert.ok(s.allow('c', i).ok);
+    for (let i = 1; i <= 12; i++) assert.ok(s.allow('c', i).ok);
     const s2 = mk(st, c); await s2.init(); assert.equal(s2.status().state, 'valid');
   });
   await ok('başka cihaz için üretilmiş anahtar etkinleşmez', async () => {
@@ -65,8 +58,7 @@ const clock = (iso) => { let d = new Date(iso + 'T12:00:00'); return { now: () =
     c.set('2027-01-11'); await s.init(); assert.equal(s.status().state, 'grace'); assert.ok(s.allow('c', 1).ok);
     c.set('2027-02-09'); await s.init(); assert.equal(s.status().state, 'grace');
     c.set('2027-02-10'); await s.init(); assert.equal(s.status().state, 'expired');
-    for (let i = 1; i <= 3; i++) s.use('x', i);
-    assert.equal(s.allow('c', 99).ok, false); assert.ok(s.allow('c', 99).reason.includes('süresi doldu'));
+    assert.ok(s.allow('c', 3).ok); assert.equal(s.allow('c', 4).ok, false); assert.ok(s.allow('c', 4).reason.includes('süresi doldu'));
   });
   await ok('sistem saati geri alınırsa lisans geçersiz sayılır', async () => {
     const c = clock('2027-06-01'), st = mem(), s = mk(st, c); await s.init();

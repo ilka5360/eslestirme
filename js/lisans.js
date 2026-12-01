@@ -31,7 +31,6 @@
   /** Üst şerit metni (null: gösterme). */
   A.licBanner = () => {
     const s = lic.status();
-    if (s.state === 'trial' && s.left === 0) return { lvl: 'err', msg: 'Deneme sürümünün 3 turluk hakkı doldu. Devam etmek için lisans anahtarı girin.' };
     if (s.state === 'grace') return { lvl: 'info', msg: `Lisans süreniz doldu; ${s.graceLeft} gün ek süre var. Yenilemek için lisans sayfasına bakın.` };
     if (s.state === 'expired') return { lvl: 'err', msg: s.why || 'Lisans süresi doldu; program salt okunur çalışıyor.' };
     if (s.state === 'valid' && s.left <= 30) return { lvl: 'info', msg: `Lisansınızın bitmesine ${s.left} gün kaldı (${trDate(s.lic.expiry)}).` };
@@ -40,7 +39,7 @@
   function statusHtml() {
     const s = lic.status();
     if (s.state === 'off') return '<p><b>Lisanslama bu sürümde etkin değil.</b> Program sınırsız çalışır.</p>';
-    if (s.state === 'trial') return `<p><b>Deneme sürümü.</b> ${s.left > 0 ? `Kalan hak: <b>${s.left}</b> tur (toplam 3 tur).` : 'Deneme hakkı doldu.'}${s.why ? ` <span class="muted">${esc(s.why)}</span>` : ''}</p>`;
+    if (s.state === 'trial') return `<p><b>Lisanssız (deneme) kullanım.</b> Turnuva sayısında sınır yoktur; her kategoride ilk <b>3 tur</b> eşlendirilebilir. <b>4. tur ve sonrası</b> için lisans anahtarı gerekir.${s.why ? ` <span class="muted">${esc(s.why)}</span>` : ''}</p>`;
     const l = s.lic, base = `Paket: <b>${PK[l.pkg]}</b> · Bitiş: <b>${trDate(l.expiry)}</b>`;
     if (s.state === 'valid') return `<p><b>Lisanslı.</b> ${base} · Kalan: ${s.left} gün</p>`;
     if (s.state === 'grace') return `<p><b>Süre doldu – ek süre.</b> ${base} · Ek sürenin bitmesine ${s.graceLeft} gün</p>`;

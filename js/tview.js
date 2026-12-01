@@ -566,7 +566,7 @@
     const later = c.system === 'berger' ? c.rounds.slice(+r).some(rd => rd.pairings.some(x => x.result)) : +r < c.rounds.length;
     if (pr.result && later && !(await A.ask(`${r}. turdaki bu sonuç değiştirilecek, ancak sonraki tur(lar) bu sonuca göre ${c.system === 'berger' ? 'oynanmış' : 'eşlendirilmiş'}.\nSıralama ve sonraki tur eşlendirmeleri geçersiz kalabilir. Devam edilsin mi?`, { title: 'Eski sonuç değiştiriliyor', ok: 'Evet, değiştir', danger: true }))) return;
     const rdd = c.rounds[r - 1], was = rdd.pairings.every(x => x.result);
-    M.setResult(c, +r, +i, val); if (A.lic) A.lic.use(c.id, +r); A.save(); A.render();
+    M.setResult(c, +r, +i, val); A.save(); A.render();
     if (!was && rdd.pairings.every(x => x.result)) {
       /* Tur tamamlandı: otomatik yedek (uygulama içi anlık yedek; Yedek ekranından geri yüklenir) */
       const ok = await A.snap(`otomatik: ${c.name} ${r}. tur sonuçları tamam`);

@@ -71,16 +71,15 @@
     const o = opts || {}, store = o.store, pub = o.pub || null, now = o.now || (() => new Date());
     const rnd = o.random || ((n) => { const u = new Uint8Array(n); root.crypto.getRandomValues(u); return u; });
     const get = (k) => { try { return store.get(k); } catch (e) { return null; } }, set = (k, v) => { try { store.set(k, v); } catch (e) { /* depo yok */ } };
-    let st = { state: pub ? 'trial' : 'off' }, usedSet = new Set(), devHex = null;
+    let st = { state: pub ? 'trial' : 'off' }, devHex = null;
     function device() { if (devHex) return devHex; let d = get('esle_dev'); if (!unhex(d)) { d = hex(rnd(8)); set('esle_dev', d); } return d; }
-    function loadUsed() { try { usedSet = new Set(JSON.parse(get('esle_trial') || '[]')); } catch (e) { usedSet = new Set(); } }
     async function init() {
       devHex = o.hw ? await derive(o.hw) : null;   // Android/Windows: cihaz kodu donanım kimliğinden türetilir (silip kurmakla değişmez)
-      device(); loadUsed();
+      device();
       const today = isoOf(now()), seen = get('esle_seen');
       const rolled = !!seen && dayNo(today) < dayNo(seen) - 1;
       if (!seen || today > seen) set('esle_seen', today);
-      if (!pub) { st = { state: 'off', used: usedSet.size, left: TRIAL_ROUNDS }; return st; }
+      if (!pub) { st = { state: 'off' }; return st; }
       const key = get('esle_lic'); let lic = null, why = '';
       if (key) {
         lic = await verify(key, pub);
@@ -92,7 +91,7 @@
         else if (left >= 0) st = { state: 'valid', lic, left };
         else if (-left <= GRACE_DAYS) st = { state: 'grace', lic, left, graceLeft: GRACE_DAYS + left };
         else st = { state: 'expired', lic, left };
-      } else st = { state: 'trial', why, used: usedSet.size, left: Math.max(0, TRIAL_ROUNDS - usedSet.size) };
+      } else st = { state: 'trial', why };
       return st;
     }
     async function activate(keyStr) {
@@ -103,19 +102,13 @@
       if (dayNo(lic.expiry) < dayNo(isoOf(now())) - GRACE_DAYS) return { ok: false, msg: 'Bu anahtarın süresi dolmuş (' + lic.expiry + ').' };
       set('esle_lic', keyStr.trim()); await init(); return { ok: true, msg: 'Lisans etkinleştirildi. Bitiş: ' + lic.expiry };
     }
-    const keyOf = (catId, round) => catId + '|' + round;
+    /* Lisanssız (deneme / süresi bitmiş) kullanımda her kategoride ilk TRIAL_ROUNDS tur serbest; sonrası lisans ister. */
     function allow(catId, round) {
       if (st.state === 'off' || st.state === 'valid' || st.state === 'grace') return { ok: true };
-      if (usedSet.has(keyOf(catId, round))) return { ok: true };
-      if (usedSet.size < TRIAL_ROUNDS) return { ok: true };
-      return { ok: false, reason: st.state === 'expired' ? 'Lisans süresi doldu.' : 'Deneme sürümünde ' + TRIAL_ROUNDS + ' tur oynatılabilir; bu sınıra ulaşıldı.' };
+      if (+round <= TRIAL_ROUNDS) return { ok: true };
+      return { ok: false, reason: st.state === 'expired' ? 'Lisans süresi doldu; ' + TRIAL_ROUNDS + '. turdan sonrası için yenileme gerekir.' : 'Lisanssız sürümde her kategoride ilk ' + TRIAL_ROUNDS + ' tur oynatılabilir; ' + (TRIAL_ROUNDS + 1) + '. tur ve sonrası için lisans gerekir.' };
     }
-    function use(catId, round) {
-      if (st.state === 'valid' || st.state === 'grace') return;
-      usedSet.add(keyOf(catId, round)); set('esle_trial', JSON.stringify([...usedSet]));
-      if (st.state === 'trial' || st.state === 'off') { st.used = usedSet.size; st.left = Math.max(0, TRIAL_ROUNDS - usedSet.size); }
-    }
-    return { init, activate, allow, use, device, status: () => st, enforced: !!pub };
+    return { init, activate, allow, device, status: () => st, enforced: !!pub };
   }
   const API = { make, sign, verify, derive, genKeyPair, b32enc, b32dec, fmtDev, unhex, hex, dayNo, dayIso, isoOf, TRIAL_ROUNDS, GRACE_DAYS };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Lic = API;
