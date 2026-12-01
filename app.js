@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 113, date: '01.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 114, date: '01.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -68,6 +68,17 @@
     if (quotaFail) parts.push(`<div class="note err bn"><span><b>Kayıt başarısız:</b> tarayıcı depolaması dolu. Verileriniz kaybolabilir.</span><button class="b sm" data-act="backup">Şimdi yedek indir</button></div>`);
     bb.innerHTML = parts.join(''); A.bind(bb);
   }
+  /* Windows: çıkış = anlık yedek + kapat */
+  A.exitApp = async (confirm) => {
+    if (!window.esleApp) return;
+    if (A.exiting) return; A.exiting = true;
+    try {
+      if (confirm && !(await A.ask('Programdan çıkılsın mı? Çıkmadan önce tüm turnuvaların anlık yedeği alınır; verileriniz silinmez.', { title: 'Çıkış', ok: 'Yedekle ve çık' }))) { A.exiting = false; return; }
+      if (Object.keys(DB.tournaments).length) { try { A.save(); await A.snap('kapanış'); } catch (e) { console.error(e); } }
+    } finally { window.esleApp.exit(); }
+  };
+  if (window.esleApp) window.esleApp.onCloseRequest(() => A.exitApp(false));
+  ACT.exitApp = () => A.exitApp(true);
   ACT.hideBanner = () => { banner = null; chrome(); };
 
   /* ---- Güncelleme denetimi: sitedeki version.json ile karşılaştırır ---- */
@@ -177,7 +188,7 @@
     const pl = act.reduce((s, t) => s + M.countPlayers(t), 0), kc = act.reduce((s, t) => s + t.cats.length, 0);
     const need = all.length && (!DB.lastBackup || Date.now() - DB.lastBackup > 864e5) && DB.dirty;
     const piece = (id) => `<svg class="pc"><use href="#${id}"/></svg>`;
-    let h = `<section class="hero"><div class="heroin"><div class="pieces" aria-hidden="true">${['p-king', 'p-queen', 'p-rook', 'p-bishop', 'p-knight', 'p-pawn'].map(piece).join('')}</div>
+    let h = `<section class="hero"><div class="heroin" style="position:relative">${window.esleApp ? '<button class="b sm sec" data-act="exitApp" style="position:absolute;top:10px;right:10px" title="Anlık yedek alıp programı kapatır">⏻ Çıkış</button>' : ''}<div class="pieces" aria-hidden="true">${['p-king', 'p-queen', 'p-rook', 'p-bishop', 'p-knight', 'p-pawn'].map(piece).join('')}</div>
       <h1>Eşle</h1><p>Satranç turnuvaları için İsviçre ve Berger eşlendirme, kayıt kontrol, yaka ve masa kartları.</p>
       <div class="row tight"><a class="b big" href="#/yeni">♟ Yeni turnuva</a><button class="b sec big" data-act="impBackup">Yedekten yükle</button><button class="b sec big" data-act="impSM" title="Swiss-Manager .TUNx dosyasını al">SM dosyası al (.TUNx)</button></div></div></section>
       <p class="muted ver" style="text-align:right;margin:4px 2px 0;font-size:12px">Sürüm v${A.VERSION.no} • ${A.VERSION.date} <button class="b sm sec" data-act="chkUpd" style="margin-left:6px">Güncellemeyi denetle</button></p>
@@ -713,7 +724,7 @@
   });
 
   /* ------------------------------------------------------------- başlat */
-  window.addEventListener('beforeunload', (e) => { if (DB.dirty && Object.keys(DB.tournaments).length && (!DB.lastBackup || Date.now() - DB.lastBackup > 30 * 60000)) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if (window.esleApp) return; if (DB.dirty && Object.keys(DB.tournaments).length && (!DB.lastBackup || Date.now() - DB.lastBackup > 30 * 60000)) { e.preventDefault(); e.returnValue = ''; } });
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   S.fsInit(fsCb).then(() => A.render());
   A.render();

@@ -7,7 +7,7 @@ const { pathToFileURL } = require('url');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 if (!app.requestSingleInstanceLock()) { app.quit(); }
-let win = null;
+let win = null, forceQuit = false, ackTimer = null;
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 const ROOT = path.join(__dirname, 'app');
@@ -31,8 +31,16 @@ function create() {
   win.loadURL('app://esle/index.html');
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (/^https?:/i.test(url)) { e.preventDefault(); shell.openExternal(url); } });
+  /* Pencere kapatılırken önce uygulamaya sorulur (anlık yedek alınır, sonra çıkılır). Uygulama 2 sn içinde yanıt vermezse doğrudan kapatılır. */
+  win.on('close', (e) => {
+    if (forceQuit) return;
+    e.preventDefault(); win.webContents.send('esle:close-request');
+    clearTimeout(ackTimer); ackTimer = setTimeout(() => { forceQuit = true; app.quit(); }, 2000);
+  });
   win.on('closed', () => { win = null; });
 }
+ipcMain.handle('esle:close-ack', () => { clearTimeout(ackTimer); });
+ipcMain.handle('esle:exit', () => { forceQuit = true; clearTimeout(ackTimer); app.quit(); });
 /* Lisans için makine kimliği (Windows MachineGuid; Windows'u yeniden kurmadıkça değişmez) */
 ipcMain.handle('esle:hwid', () => new Promise((res) => {
   execFile('reg', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'], { windowsHide: true, timeout: 5000 }, (e, out) => {
