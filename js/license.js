@@ -81,7 +81,6 @@
       const rolled = !!seen && dayNo(today) < dayNo(seen) - 1;
       if (!seen || today > seen) set('esle_seen', today);
       if (!pub) { st = { state: 'off', used: usedSet.size, left: TRIAL_ROUNDS }; return st; }
-      if (o.web) { st = { state: 'trial', web: true, used: usedSet.size, left: Math.max(0, TRIAL_ROUNDS - usedSet.size) }; return st; }   // web sürümü: yalnız tanıtım/deneme
       const key = get('esle_lic'); let lic = null, why = '';
       if (key) {
         lic = await verify(key, pub);
@@ -98,7 +97,6 @@
     }
     async function activate(keyStr) {
       if (!pub) return { ok: false, msg: 'Lisanslama bu sürümde etkin değil.' };
-      if (o.web) return { ok: false, msg: 'Web sürümü tanıtım ve deneme içindir. Lisanslı kullanım için Android veya Windows uygulamasını kurun.' };
       const lic = await verify(keyStr, pub);
       if (!lic) return { ok: false, msg: 'Lisans anahtarı geçersiz. Anahtarı eksiksiz yapıştırdığınızdan emin olun.' };
       if (lic.dev !== device()) return { ok: false, msg: 'Bu anahtar başka bir cihaz için üretilmiş. Bu cihazın kodunu gönderip yeni anahtar isteyin.' };
