@@ -172,3 +172,20 @@ console.log('takım testi tamam: 18 takım, 91 sporcu');
   tn.teams[0].name = '<b>x</b>'; assert(!O.standingsTable(tn, T).includes('<b>x</b>'));
   console.log('Faz 4 çıktı testi tamam');
 }
+// Kurulum: elle takım/sporcu ekleme-silme, Excel birleştirme, bilgi temizleme
+{
+  const T = require('../js/team.js'), assert = require('assert'), fx = require('./fix_takim_kucukler.json');
+  const tn = T.newTournament({ name: 'Kurulum', date: '2025-02-18', schedule: [{ d: '2025-02-18', t: '9:30', label: '1. Tur', round: 1 }, { d: 'kötü', t: 'x' }], hack: '<img>' });
+  assert.strictEqual(tn.info.hack, undefined); assert.strictEqual(tn.info.schedule[0].t, '09:30'); assert.strictEqual(tn.info.schedule[1].d, '');
+  const a = T.addTeam(tn, { name: 'Atatürk Ortaokulu', coach: 'X' }), b = T.addTeam(tn, { name: 'Bahçe Ortaokulu' });
+  assert.throws(() => T.addTeam(tn, { name: 'atatürk ortaokulu' })); assert.throws(() => T.addTeam(tn, { name: '' }));
+  const p = T.addPlayer(tn, a.id, { name: 'Ali Veli', tc: '10000000146', birth: '15.03.2013', ukd: 1200 }); T.addPlayer(tn, b.id, { name: 'Ayşe Y', birth: '2014-01-01' });
+  assert.strictEqual(a.players.length, 1); T.removePlayer(tn, a.id, p.id); assert.strictEqual(a.players.length, 0);
+  T.addPlayer(tn, a.id, { name: 'Ali Veli' }); const r = T.build(fx.takim, fx.sporcu, { name: 'x', refYear: 2025 }); const m = T.mergeTeams(tn, r.tn);
+  assert.strictEqual(m.n, 18); assert.strictEqual(tn.teams.length, 20); assert.strictEqual(new Set(tn.teams.map(t => t.mno)).size, 20); assert.strictEqual(new Set(tn.teams.map(t => t.tpn)).size, 20);
+  T.removeTeam(tn, a.id); assert.strictEqual(tn.teams.length, 19); assert.deepStrictEqual(tn.teams.map(t => t.tpn).sort((x, y) => x - y), Array.from({ length: 19 }, (_, i) => i + 1));
+  assert(!tn.teams.some(t => t.name === 'Atatürk Ortaokulu'));
+  tn.started = true; assert.throws(() => T.removeTeam(tn, b.id)); assert.throws(() => T.addTeam(tn, { name: 'Yeni' }));
+  const t2 = T.fix(JSON.parse(JSON.stringify(tn))); assert.strictEqual(t2.info.schedule[0].t, '09:30'); assert.strictEqual(t2.teams.length, 19);
+  console.log('Kurulum testi tamam');
+}
