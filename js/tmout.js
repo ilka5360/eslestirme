@@ -1,0 +1,54 @@
+/* Takım turnuvası yazdırılabilir çıktıları (saf mantık, UMD): eşleşme listesi, masa eşleşmeleri, maç kartları, çapraz tablo, sıralama/eşitlik bozma. HTML dizgesi döner. */
+(function (root) {
+  'use strict';
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const f1 = (n) => (Math.round(n * 10) / 10).toString().replace('.', ',');
+  const tm = (t, id) => t.teams.find(x => x.id === id);
+  const head = (t, title) => `<div style="text-align:center;font:bold 15px Arial,sans-serif;margin:0 0 8px">${esc(t.info.name)}<br>${esc(title)}</div>`;
+  const PAGE = (inner) => `<div class="tmout" style="page-break-after:always;break-after:page;padding:10mm;font:12px/1.35 Arial,sans-serif;color:#000;background:#fff">${inner}</div>`;
+  const TBL = 'width:100%;border-collapse:collapse" border="1" cellpadding="4';
+  const gp = (v) => (v == null ? '' : f1(v));
+
+  /** Takım eşleşme listesi (bir tur). */
+  function pairingList(t, round) {
+    const R = t.rounds[round - 1]; if (!R) return '';
+    const rows = R.pairings.map((p, i) => { const a = tm(t, p.w), b = tm(t, p.b);
+      return `<tr><td>${i + 1}</td><td>${a.tpn}</td><td>${esc(a.name)}</td><td style="text-align:center">${p.gw != null ? gp(p.gw) + ' - ' + gp(p.gb) : '-'}</td><td>${esc(b.name)}</td><td>${b.tpn}</td></tr>`; }).join('');
+    const extra = (R.byes || []).map(id => `<tr><td colspan="6">${tm(t, id).tpn}. ${esc(tm(t, id).name)} — BYE</td></tr>`).join('') + (R.absent || []).map(id => `<tr><td colspan="6">${tm(t, id).tpn}. ${esc(tm(t, id).name)} — oynamıyor (gelmedi)</td></tr>`).join('');
+    return PAGE(head(t, round + '. Tur Takım Eşleşmeleri') + `<table style="${TBL}"><tr><th>Masa</th><th>No</th><th>Beyaz Takım</th><th>Sonuç</th><th>Siyah Takım</th><th>No</th></tr>${rows}${extra}</table>`);
+  }
+  /** Masa eşleşmeleri: her takım karşılaşması için 4 masa, oyuncular kadrodan. */
+  function boardPairings(t, round, Tm) {
+    const R = t.rounds[round - 1]; if (!R) return '';
+    const body = R.pairings.map((p, i) => { const a = tm(t, p.w), b = tm(t, p.b), plan = Tm.boardPlan(t, round, i);
+      return `<tr style="background:#eee"><td colspan="5"><b>Masa ${i + 1}: ${esc(a.name)} – ${esc(b.name)}</b></td></tr>` + plan.map(x => `<tr><td>${x.k + 1}</td><td>${x.white ? esc(x.white.name) : '<i>eksik</i>'}</td><td style="text-align:center">${p.bd && p.bd[x.k] ? (p.bd[x.k][0] === 1 ? '1 - 0' : p.bd[x.k][1] === 1 ? '0 - 1' : '½ - ½') : ''}</td><td>${x.black ? esc(x.black.name) : '<i>eksik</i>'}</td><td></td></tr>`).join(''); }).join('');
+    return PAGE(head(t, round + '. Tur Masa Eşleşmeleri') + `<table style="${TBL}"><tr><th>M</th><th>Beyaz</th><th>Sonuç</th><th>Siyah</th><th></th></tr>${body}</table>`);
+  }
+  /** Maç kartı: her karşılaşma için ayrı sayfa; sonuçlar elle yazılır. */
+  function matchCards(t, round, Tm) {
+    const R = t.rounds[round - 1]; if (!R) return '';
+    return R.pairings.map((p, i) => { const a = tm(t, p.w), b = tm(t, p.b), plan = Tm.boardPlan(t, round, i);
+      return PAGE(head(t, round + '. Tur Maç Kartı') + `<p><b>Masa ${i + 1}</b></p><table style="${TBL}"><tr><th></th><th>${esc(a.name)} (Beyaz)</th><th>Sonuç</th><th>${esc(b.name)} (Siyah)</th></tr>` +
+        plan.map(x => `<tr style="height:12mm"><td>${x.k + 1}</td><td>${x.white ? esc(x.white.name) : '<i>eksik</i>'}</td><td style="width:26mm"></td><td>${x.black ? esc(x.black.name) : '<i>eksik</i>'}</td></tr>`).join('') +
+        `<tr style="height:12mm"><td></td><td><b>Toplam</b></td><td></td><td></td></tr></table><div style="display:flex;justify-content:space-between;margin-top:14mm"><div>Beyaz takım kaptanı imza:</div><div>Hakem imza:</div><div>Siyah takım kaptanı imza:</div></div>`); }).join('');
+  }
+  /** Çapraz tablo: satır takımın sütun takıma karşı maç puanı/oyun puanı (oynanmadıysa boş). */
+  function crossTable(t, E) {
+    const teams = t.teams.slice().sort((a, b) => a.tpn - b.tpn), n = teams.length, cell = {};
+    t.rounds.forEach((R) => R.pairings.forEach(p => { if (p.gw == null) return; const mw = p.gw > p.gb ? 2 : p.gw === p.gb ? 1 : 0;
+      (cell[p.w + '|' + p.b] = cell[p.w + '|' + p.b] || []).push(mw + ' (' + gp(p.gw) + ')'); (cell[p.b + '|' + p.w] = cell[p.b + '|' + p.w] || []).push((2 - mw) + ' (' + gp(p.gb) + ')'); }));
+    const st = E.rank(teams.map(x => x.id), t.rounds.filter(r => r.pairings.every(p => p.gw != null)), Object.fromEntries(teams.map(x => [x.id, x.tpn])), { byeMP: t.settings.bye.mp, byeGP: t.settings.bye.gp });
+    const by = new Map(st.map(x => [x.id, x]));
+    return PAGE(head(t, 'Çapraz Tablo') + `<table style="${TBL};font-size:10px"><tr><th>No</th><th>Takım</th>${teams.map(x => `<th>${x.tpn}</th>`).join('')}<th>MP</th><th>Sıra</th></tr>` +
+      teams.map(a => `<tr><td>${a.tpn}</td><td style="white-space:nowrap">${esc(a.name)}</td>${teams.map(b => a === b ? '<td style="background:#ccc"></td>' : `<td style="text-align:center">${(cell[a.id + '|' + b.id] || []).join('<br>')}</td>`).join('')}<td><b>${by.get(a.id).mp}</b></td><td>${by.get(a.id).rank}</td></tr>`).join('') + `</table>`);
+  }
+  /** Sıralama + eşitlik bozma tablosu (MP, Res., MPSum, BT, OP); ödül dışı takımlar işaretli. */
+  function standingsTable(t, Tm, upto) {
+    const st = Tm.standings(t), ai = Tm.awardInfo(t);
+    return PAGE(head(t, 'Sıralama ve Eşitlik Bozma Tablosu' + (upto ? ' – ' + upto + '. tur sonu' : '')) + `<table style="${TBL}"><tr><th>Sıra</th><th>No</th><th>Takım</th><th>MP</th><th>Res.</th><th>MPSum</th><th>BT</th><th>OP</th><th>Not</th></tr>` +
+      st.map(x => `<tr><td>${x.rank}</td><td>${x.team.tpn}</td><td>${esc(x.team.name)}</td><td>${x.mp}</td><td>${x.res}</td><td>${x.mpsum}</td><td>${Math.round(x.bt)}</td><td>${gp(x.gp)}</td><td>${ai[x.id] ? 'ödül dışı: ' + esc(ai[x.id]) : ''}</td></tr>`).join('') +
+      `</table><p style="font-size:10px">Eşitlik bozma sırası: Maç Puanı → Res. (kendi aralarında) → MPSum → BT (masa ağırlıklı, 100/94/90/88). Yönerge 5.2: çıkarılan veya son turda hükmen yenik takım ödül iddia edemez (başhakem aksi karar vermedikçe).</p>`);
+  }
+  const API = { pairingList, boardPairings, matchCards, crossTable, standingsTable };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.TeamOut = API;
+})(typeof window !== 'undefined' ? window : globalThis);

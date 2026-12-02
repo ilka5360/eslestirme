@@ -1,0 +1,174 @@
+'use strict';
+const assert = require('assert');
+const T = require('../js/team.js'), M = require('../js/model.js');
+const fx = require('./fix_takim_kucukler.json');
+const r = T.build(fx.takim, fx.sporcu, { name: 'Küçükler Genel', refYear: 2025 });
+const tn = r.tn;
+assert.strictEqual(tn.teams.length, 18, '18 takım');
+assert.strictEqual(tn.teams.reduce((n, t) => n + t.players.length, 0), 91, '91 sporcu');
+tn.teams.forEach(t => assert(t.players.length >= 4 && t.players.length <= 6, t.name));
+// TPN: 1..18 benzersiz
+assert.deepStrictEqual(tn.teams.map(t => t.tpn).sort((a, b) => a - b), Array.from({ length: 18 }, (_, i) => i + 1));
+// güç azalan sırada, eşitte alfabetik
+const o = tn.teams.slice().sort((a, b) => a.tpn - b.tpn);
+for (let i = 1; i < o.length; i++) {
+  const a = T.strength(o[i - 1]), b = T.strength(o[i]);
+  assert(a >= b, 'güç sırası'); if (a === b) assert(new Intl.Collator('tr').compare(o[i - 1].name, o[i].name) <= 0, 'alfabetik');
+}
+// masa sırası korunur
+assert.deepStrictEqual(tn.teams[0].players.map(p => p.order), tn.teams[0].players.map((_, i) => i + 1));
+// elle TPN
+const x = o[10]; assert(T.moveTpn(tn, x.id, 1)); assert.strictEqual(x.tpn, 1); assert(x.tpnManual);
+assert.deepStrictEqual(tn.teams.map(t => t.tpn).sort((a, b) => a - b), Array.from({ length: 18 }, (_, i) => i + 1));
+T.resetTpn(tn); assert.strictEqual(tn.teams.find(t => t.id === x.id).tpn, 11);
+// doğrulama
+const t2 = JSON.parse(JSON.stringify(tn)); t2.teams[0].players.length = 3; t2.info.femaleOnly = true;
+assert(T.validate(t2).some(w => /en az 4/.test(w)) && T.validate(t2).some(w => /erkek/.test(w)));
+// kalıcılık: migrate / exportBundle / mergeDB
+const db = M.emptyDB(); db.teams[tn.id] = tn;
+const db2 = M.migrate(JSON.parse(JSON.stringify(db)));
+assert.strictEqual(Object.keys(db2.teams).length, 1); assert.strictEqual(db2.teams[tn.id].teams.length, 18);
+assert.strictEqual(db2.teams[tn.id].teams[3].tpn, tn.teams[3].tpn);
+const ex = M.exportBundle(db, {}); assert(ex.teams[tn.id].teams.every(t => t.players.every(p => p.tc === '')), 'TC yedekte silinir');
+assert(db.teams[tn.id].teams.some(t => t.players.some(p => p.tc)), 'orijinal bozulmadı');
+const d3 = M.emptyDB(); assert.strictEqual(M.mergeDB(d3, db2), 1); assert(d3.teams[tn.id]);
+console.log('takım testi tamam: 18 takım, 91 sporcu');
+// onaysız takım: takım ve sporcuları alınmaz
+{
+  const tk = JSON.parse(JSON.stringify(fx.takim)), ai = tk[0].indexOf('Onay Takım');
+  tk[3][ai] = 'HAYIR';
+  const mno = tk[3][0], nPl = fx.sporcu.slice(1).filter(r => r[fx.sporcu[0].indexOf('Mno')] === mno).length;
+  const r2 = T.build(tk, fx.sporcu, {});
+  assert.strictEqual(r2.tn.teams.length, 17);
+  assert(!r2.tn.teams.some(t => t.mno === mno));
+  assert.strictEqual(r2.tn.teams.reduce((n, t) => n + t.players.length, 0), 91 - nPl);
+  assert(r2.warn.some(w => /onaysız/.test(w)) && !r2.warn.some(w => /listede olmayan/.test(w)));
+  console.log('onaysız takım testi tamam');
+}
+// yaş aralığı + esame güncelleme + maça çıkış taslağı
+{
+  const r3 = T.build(fx.takim, fx.sporcu, Object.assign({ refYear: 2025 }, T.preset('kucukler', 2024))), t3 = r3.tn;
+  assert.strictEqual(T.preset('kucukler', 2024).birthMin, '2013-01-01'); assert.strictEqual(T.preset('yildizlar', 2024).birthMin, '2010-09-01');
+  const iss = T.ageIssues(t3); assert.strictEqual(iss.length, 1); assert.strictEqual(iss[0].kind, 'young'); assert(r3.warn.some(w => /terfi onayı/.test(w)));
+  const { team, player } = iss[0], n0 = team.players.length;
+  T.ageDecision(t3, team.id, player.id, true);                       // onay -> uyarı kalkar, sporcu kalır
+  assert(!T.validate(t3).some(w => /terfi onayı/.test(w))); assert.strictEqual(team.players.length, n0);
+  assert.strictEqual(T.ageIssues(t3)[0].ok, true);
+  // esame
+  const m = t3.teams[1], p = m.players[0];
+  const ordBefore = t3.teams.map(x => x.tpn).join(); assert(T.editPlayer(t3, m.id, p.id, 'ukd', 99999)); assert.strictEqual(t3.teams.map(x => x.tpn).join(), ordBefore, 'esame sırayı değiştirmez');
+  assert(T.editPlayer(t3, m.id, p.id, 'ukd', 1500)); assert.strictEqual(p.ukd, 1500);
+  assert(T.movePlayer(t3, m.id, m.players[1].id, -1)); assert.strictEqual(m.players[0].order, 1);
+  const before = m.players.length; T.removePlayer(t3, m.id, m.players[0].id, 'test'); assert.strictEqual(m.players.length, before - 1);
+  assert(m.players.every((x, i) => x.order === i + 1));
+  const full = t3.teams.find(x => x.players.length === 6); if (full) assert.throws(() => T.addPlayer(t3, full.id, { name: 'X Y' }), /en fazla/);
+  const small = t3.teams.find(x => x.players.length < 6); T.addPlayer(t3, small.id, { name: 'YENİ SPORCU', birth: '01.01.2013', ukd: 900 });
+  assert(t3.esame.length >= 5);
+  // büyük sporcu: terfi onayı verilemez
+  const old = t3.teams[2].players[0]; old.birth = '2009-05-05'; old.birthYear = 2009; assert.strictEqual(T.ageIssues(t3).find(x => x.player === old).kind, 'old'); assert.throws(() => T.ageDecision(t3, t3.teams[2].id, old.id, true), /küçük/);
+  T.ageDecision(t3, team.id, player.id, false);                      // (onaylıyken de çıkarılabilir)
+  t3.started = true; assert.throws(() => T.resetTpn(t3), /başladıktan/); assert.throws(() => T.editPlayer(t3, m.id, m.players[0].id, 'ukd', 1), /başladıktan/);
+  const L = T.lineup(t3.teams[0]); assert.strictEqual(L.boards.length, 4); assert.deepStrictEqual(L.boards.map(x => x.id), t3.teams[0].players.slice(0, 4).map(x => x.id));
+  // yedek kayıt: esame kaydı kalıcı
+  const d = M.emptyDB(); d.teams[t3.id] = t3; const d2 = M.migrate(JSON.parse(JSON.stringify(d))); assert.strictEqual(d2.teams[t3.id].esame.length, t3.esame.length);
+  console.log('yaş/esame/çıkış testi tamam');
+}
+// Faz 2: başlatma, 6 tur eşleme/sonuç/sıralama, kalıcılık
+{
+  const r = T.build(fx.takim, fx.sporcu, Object.assign({ refYear: 2025 }, T.preset('kucukler', 2024))), tn = r.tn;
+  assert.throws(() => T.start(tn), /terfi|yaş/);                    // bekleyen terfi kararı başlatmayı engeller
+  const iss = T.ageIssues(tn)[0]; T.ageDecision(tn, iss.team.id, iss.player.id, true);
+  assert.throws(() => T.pairNext(tn), /başlat/);
+  T.start(tn, {}); assert.strictEqual(tn.settings.rounds, 6); assert.strictEqual(tn.settings.system, 'isvicre');
+  assert.throws(() => T.editPlayer(tn, tn.teams[0].id, tn.teams[0].players[0].id, 'ukd', 5), /başladıktan/);
+  for (let i = 1; i <= 6; i++) {
+    const R = T.pairNext(tn); assert.strictEqual(R.pairings.length, 9);
+    if (i < 6) assert.throws(() => T.pairNext(tn), /tamamlanmadı/);
+    R.pairings.forEach((p, k) => T.setResult(tn, i, k, [3, 2, 2.5, 1, 4, 0.5, 2, 3.5, 1.5][k]));
+  }
+  assert.throws(() => T.pairNext(tn), /Tüm turlar/); assert.throws(() => T.setResult(tn, 1, 0, 5), /0 ile 4/);
+  const st = T.standings(tn); assert.strictEqual(st.length, 18); assert(st[0].mp >= st[17].mp);
+  const meet = new Set(); tn.rounds.forEach(R => R.pairings.forEach(p => { const k = [p.w, p.b].sort().join(); assert(!meet.has(k)); meet.add(k); }));
+  const d = M.emptyDB(); d.teams[tn.id] = tn; const d2 = M.migrate(JSON.parse(JSON.stringify(d)));
+  assert.strictEqual(d2.teams[tn.id].rounds.length, 6); assert.strictEqual(d2.teams[tn.id].rounds[2].pairings[0].gw, tn.rounds[2].pairings[0].gw);
+  T.removeLastRound(tn); assert.strictEqual(tn.rounds.length, 5);
+  console.log('tur eşleme akışı tamam');
+}
+// Faz 3: kadro, masa sonuçları, eksik sporcu, hükmen, BT, devamsız takım
+{
+  const r = T.build(fx.takim, fx.sporcu, Object.assign({ refYear: 2025 }, T.preset('kucukler', 2024))), tn = r.tn;
+  const iss = T.ageIssues(tn)[0]; T.ageDecision(tn, iss.team.id, iss.player.id, true); T.start(tn, {});
+  const R1 = T.pairNext(tn);
+  // varsayılan kadro: ana listedeki ilk dört
+  R1.pairings.forEach(p => [p.w, p.b].forEach(id => assert.deepStrictEqual(R1.lineups[id], tn.teams.find(t => t.id === id).players.slice(0, 4).map(x => x.id))));
+  const plan = T.boardPlan(tn, 1, 0); assert.strictEqual(plan.filter(b => b.white && b.black).length, 4);
+  // sonuç eksikken tamamlanmaz; 4 masa girilince oyun puanı ve masa puanları hesaplanır
+  [['1', 0], ['0.5', 1], ['0', 2]].forEach(([v, k]) => T.setBoard(tn, 1, 0, k, v)); assert.strictEqual(R1.pairings[0].gw, null);
+  T.setBoard(tn, 1, 0, 3, '1'); const p0 = R1.pairings[0]; assert.strictEqual(p0.gw, 2.5); assert.strictEqual(p0.gb, 1.5); assert.deepStrictEqual(p0.bd[1], [0.5, 0.5]);
+  assert.throws(() => T.setBoard(tn, 1, 0, 0, '2'), /1, ½ veya 0/);
+  // kadro kuralları
+  const w = tn.teams.find(t => t.id === p0.w); const ids = w.players.map(x => x.id);
+  assert.throws(() => T.setLineup(tn, 1, p0.w, [ids[1], ids[0], ids[2], ids[3]]), /sırasını bozmadan/);
+  assert.throws(() => T.setLineup(tn, 1, p0.w, [ids[0], ids[0], ids[2], ids[3]]), /iki masada|sırasını/);
+  if (ids.length >= 5) { T.setLineup(tn, 1, p0.w, [ids[0], ids[1], ids[2], ids[4]]); assert.strictEqual(p0.gw, null, 'kadro değişince masa sonuçları sıfırlanır'); T.setLineup(tn, 1, p0.w, ids.slice(0, 4)); }
+  // eksik sporcu: tek eksik -> o masa +/- ; sonuç yine hesaplanır
+  const p1 = R1.pairings[1], cur = R1.lineups[p1.b].slice(); T.setLineup(tn, 1, p1.b, [cur[0], cur[1], null, cur[3]]);
+  [['1', 0], ['1', 1], ['1', 3]].forEach(([v, k]) => T.setBoard(tn, 1, 1, k, v));
+  assert.strictEqual(p1.ff, false); assert.deepStrictEqual(p1.bd[2], [1, 0]); assert.strictEqual(p1.gw, 4);
+  // iki eksik: hükmen, rakip 4-0, 2 MP; BT masa ağırlıklarıyla 372
+  const p2 = R1.pairings[2]; T.setLineup(tn, 1, p2.w, [null, null, R1.lineups[p2.w][2], R1.lineups[p2.w][3]]);
+  assert.strictEqual(p2.ff, true); assert.strictEqual(p2.gw, 0); assert.strictEqual(p2.gb, 4);
+  assert.strictEqual(T.forfeitInfo(tn)[p2.w], 1);
+  // iki takım da 2+ eksik: 0-0
+  const p3 = R1.pairings[3]; T.setLineup(tn, 1, p3.w, [null, null, R1.lineups[p3.w][2], R1.lineups[p3.w][3]]); T.setLineup(tn, 1, p3.b, [null, null, R1.lineups[p3.b][2], R1.lineups[p3.b][3]]);
+  assert.strictEqual(p3.gw, 0); assert.strictEqual(p3.gb, 0); assert.strictEqual(p3.ff, true);
+  // kalan eşleşmeleri tamamla
+  R1.pairings.forEach((p, i) => { if (p.gw == null) [0, 1, 2, 3].forEach(k => T.setBoard(tn, 1, i, k, '0.5')); });
+  const st = T.standings(tn), win = st.find(x => x.id === p2.b); assert.strictEqual(win.mp >= 2, true); assert.strictEqual(win.bt >= 372, true);
+  const lose = st.find(x => x.id === p3.w); assert.strictEqual(lose.mp, 0);   // çift hükmen: ikisi de 0 MP
+  // 2. tur: devamsız takım eşlenmez; kadro bir önceki turdan gelir
+  const absentId = tn.teams[5].id; T.setAbsentNext(tn, [absentId]); const R2 = T.pairNext(tn);
+  assert(!R2.pairings.some(p => p.w === absentId || p.b === absentId) && !R2.byes.includes(absentId) && R2.absent.includes(absentId));
+  const pw = R2.pairings[0].w; assert.deepStrictEqual(R2.lineups[pw], R1.lineups[pw] || R2.lineups[pw]);
+  // kalıcılık
+  const d = M.emptyDB(); d.teams[tn.id] = tn; const d2 = M.migrate(JSON.parse(JSON.stringify(d))), t2 = d2.teams[tn.id];
+  assert.deepStrictEqual(t2.rounds[0].pairings[1].bd, p1.bd); assert.deepStrictEqual(t2.rounds[0].lineups[p1.b], R1.lineups[p1.b]); assert.deepStrictEqual(t2.rounds[1].absent, [absentId]);
+  // masaya çıkmayan sporcu: sonraki turda kadroya girmez, yedek girer; yedek kalmazsa takım çıkar
+  { const tw = tn.teams.find(x => x.id === R2.pairings[0].w), pl = tw.players, L2 = R2.lineups[tw.id], gone = L2[0];
+    tn.settings.noShowLimit = 1; T.setNoShow(tn, 2, tw.id, gone, true); assert.strictEqual(R2.lineups[tw.id][0], null);
+    R2.pairings.forEach((p, i) => [0, 1, 2, 3].forEach(k => { if (p.gw == null) T.setBoard(tn, 2, i, k, '0.5'); }));
+    const D3 = T.defaultSlots(tn, 3, tw.id); assert(!D3.includes(gone)); assert.strictEqual(D3.filter(Boolean).length, Math.min(4, pl.length - 1));
+    assert(T.checkSlots(tw, [gone, null, null, null], new Set([gone])));
+    assert.strictEqual(T.eligible(tn, tw.id, 3).length, pl.length - 1);
+    const need = pl.length - 1 < 4; const R3 = T.pairNext(tn); assert.strictEqual(tw.withdrawn, need); if (!need) assert(!R3.lineups[tw.id].includes(gone)); }
+  assert.strictEqual(T.newTournament({}).settings.noShowLimit, 2);
+  // 2 tur çıkmayan sporcu elenir (varsayılan limit 2); yönerge 5.2 ödül dışı
+  { const tm = T.newTournament({}); tm.settings.noShowLimit = 2; const mk = (n) => ({ id: T.uid(), name: n, players: [], withdrawn: false });
+    const A = mk('A'); for (let i = 0; i < 6; i++) A.players.push({ id: T.uid(), name: 'a' + i }); tm.teams = [A, mk('B')]; tm.teams.forEach((x, i) => { x.tpn = i + 1; }); tm.started = true; tm.settings.rounds = 3; tm.settings.system = 'cift-berger';
+    const gone = A.players[0].id; const mkR = () => ({ pairings: [{ w: A.id, b: tm.teams[1].id, gw: 2, gb: 2, ff: false, bd: null, bres: ['', '', '', ''] }], byes: [], absent: [], lineups: {} });
+    tm.rounds.push(mkR()); T.ensureLineups(tm, 1); T.setNoShow(tm, 1, A.id, gone, true);
+    assert(T.defaultSlots(tm, 2, A.id).includes(gone));            // 1 çıkmama: hâlâ kadroda
+    tm.rounds.push(mkR()); T.ensureLineups(tm, 2); T.setNoShow(tm, 2, A.id, gone, true);
+    const D = T.defaultSlots(tm, 3, A.id); assert(!D.includes(gone) && D.filter(Boolean).length === 4);   // 2 çıkmama: elenir, yedek girer
+    assert.strictEqual(T.eligible(tm, A.id, 3).length, 5);
+    A.players.slice(1, 3).forEach(x => T.setNoShow(tm, 2, A.id, x.id, true)); assert.strictEqual(T.eligible(tm, A.id, 3).length, 5);
+    T.setNoShow(tm, 1, A.id, A.players[1].id, true); T.setNoShow(tm, 1, A.id, A.players[2].id, true); assert.strictEqual(T.eligible(tm, A.id, 3).length, 3);
+    // ödül: çıkarılan ve son turda hükmen yenik
+    tm.rounds.push(mkR()); const R3 = tm.rounds[2]; T.setLineup(tm, 3, A.id, [A.players[3].id, null, null, null]);
+    assert.strictEqual(R3.pairings[0].ff, true); assert(T.awardInfo(tm)[A.id]); T.setAwardOk(tm, A.id, true); assert.strictEqual(T.awardInfo(tm)[A.id], '');
+    T.setAwardOk(tm, A.id, false); A.withdrawn = true; assert(T.awardInfo(tm)[A.id]); }
+  console.log('Faz 3 testi tamam');
+}
+// Faz 4 çıktıları
+{
+  const fs = require('fs'), T = require('../js/team.js'), O = require('../js/tmout.js'), E = require('../js/teamengine.js'), assert = require('assert');
+  const r4 = T.build(require('./fix_takim_kucukler.json').takim, require('./fix_takim_kucukler.json').sporcu, { name: 'Çıktı Testi', refYear: 2025 }), tn = r4.tn; T.seed(tn);
+  T.ageIssues(tn).forEach(x => { if (x.kind === 'young') T.ageDecision(tn, x.team, x.player, true); else if (x.ok == null) T.ageDecision(tn, x.team, x.player, false); });
+  T.start(tn, {}); const R = T.pairNext(tn);
+  R.pairings.forEach((p, i) => [0, 1, 2, 3].forEach(k => T.setBoard(tn, 1, i, k, k % 2 ? '1' : '0.5')));
+  const bad = (h) => assert(typeof h === 'string' && h.length > 200 && !/undefined|NaN|\[object/.test(h));
+  [O.pairingList(tn, 1), O.boardPairings(tn, 1, T), O.matchCards(tn, 1, T), O.crossTable(tn, E), O.standingsTable(tn, T)].forEach(bad);
+  assert.strictEqual((O.matchCards(tn, 1, T).match(/Maç Kartı/g) || []).length, R.pairings.length);
+  tn.teams[0].name = '<b>x</b>'; assert(!O.standingsTable(tn, T).includes('<b>x</b>'));
+  console.log('Faz 4 çıktı testi tamam');
+}

@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 114, date: '01.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 115, date: '02.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -36,6 +36,7 @@
     if (['t', 'sorgu', 'kayit', 'kart'].includes(n)) {
       r.tid = ID.test(p[1] || '') ? p[1] : null;
       if (n === 't') { r.cid = p[2] === 'ayarlar' ? 'ayarlar' : (ID.test(p[2] || '') ? p[2] : null); r.tab = p[3] || 'spor'; }
+    } else if (n === 'takim') { r.team = ID.test(p[1] || '') ? p[1] : null; r.tab = p[2] || '';
     } else if (!['home', 'yeni', 'arsiv', 'kurallar', 'yardim', 'lisans'].includes(n)) r.name = 'home';
     return r;
   }
@@ -53,11 +54,11 @@
 
   A.after = [];
 
-  const NAV = [['home', 'Anasayfa', 'p-knight'], ['t', 'Turnuva', 'p-rook'], ['arsiv', 'Arşiv', 'p-bishop'], ['sorgu', 'UKD/ELO', 'p-queen'], ['kayit', 'Kayıt', 'p-pawn'], ['kart', 'Kartlar', 'p-king'], ['kurallar', 'Kurallar', 'p-bishop'], ['yardim', 'Yardım', 'p-queen']];
+  const NAV = [['home', 'Anasayfa', 'p-knight'], ['t', 'Turnuva', 'p-rook'], ['takim', 'Takım', 'p-rook'], ['arsiv', 'Arşiv', 'p-bishop'], ['sorgu', 'UKD/ELO', 'p-queen'], ['kayit', 'Kayıt', 'p-pawn'], ['kart', 'Kartlar', 'p-king'], ['kurallar', 'Kurallar', 'p-bishop'], ['yardim', 'Yardım', 'p-queen']];
   function chrome() {
     const { tn } = A.ctx();
     const cur = DB.tournaments[DB.cur] ? DB.cur : null;
-    const hrefs = { lisans: '#/lisans', kurallar: '#/kurallar', yardim: '#/yardim', home: '#/', t: cur ? '#/t/' + cur : '#/', arsiv: '#/arsiv', sorgu: '#/sorgu' + (cur ? '/' + cur : ''), kayit: '#/kayit' + (cur ? '/' + cur : ''), kart: '#/kart' + (cur ? '/' + cur : '') };
+    const hrefs = { lisans: '#/lisans', kurallar: '#/kurallar', yardim: '#/yardim', home: '#/', t: cur ? '#/t/' + cur : '#/', arsiv: '#/arsiv', takim: '#/takim', sorgu: '#/sorgu' + (cur ? '/' + cur : ''), kayit: '#/kayit' + (cur ? '/' + cur : ''), kart: '#/kart' + (cur ? '/' + cur : '') };
     $('#nav').innerHTML = NAV.map(([k, l, ic]) => `<a href="${hrefs[k]}" class="${(R_.name === k || (k === 'home' && R_.name === 'yeni')) ? 'on' : ''}" ${R_.name === k ? 'aria-current="page"' : ''}><svg class="ic"><use href="#${ic}"/></svg><span>${l}</span></a>`).join('');
     document.title = (tn ? tn.info.name + ' – ' : '') + 'Eşle';
     const bb = $('#banner');
@@ -148,7 +149,7 @@
     A.after = [];
     let out;
     try {
-      const v = { home: vHome, yeni: vWizard, arsiv: vArsiv, kurallar: toolView('kurallar'), yardim: toolView('yardim'), lisans: toolView('lisans'), t: vTournament, sorgu: toolView('sorgu'), kayit: toolView('kayit'), kart: toolView('kart') }[R_.name];
+      const v = { home: vHome, yeni: vWizard, arsiv: vArsiv, kurallar: toolView('kurallar'), yardim: toolView('yardim'), lisans: toolView('lisans'), t: vTournament, takim: toolView('takim'), sorgu: toolView('sorgu'), kayit: toolView('kayit'), kart: toolView('kart') }[R_.name];
       out = v(ctx);
     } catch (e) { console.error(e); out = `<div class="note err">Sayfa çizilemedi: ${esc(e.message)}</div>`; }
     const app = $('#app'); app.innerHTML = out; A.bind(app);

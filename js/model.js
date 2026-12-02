@@ -4,6 +4,7 @@
   'use strict';
   const E = root.Engine || (typeof require !== 'undefined' ? require('../engine.js') : null);
   const R = root.Rules || (typeof require !== 'undefined' ? require('./rules.js') : null);
+  const Tm = root.Team || (typeof require !== 'undefined' ? require('./team.js') : null);
   const SCHEMA = 2;
   const ID_RE = /^[A-Za-z0-9_-]{3,40}$/;
   const BAD_KEYS = ['__proto__', 'constructor', 'prototype'];
@@ -19,7 +20,7 @@
   /* ------------------------------------------------------------ yapılar */
   function emptyDB() {
     return { schema: SCHEMA, saved: 0, cur: null, curCat: null, lastBackup: 0, dirty: false,
-      prefs: { tsfUrlTpl: '', fideUrlTpl: 'https://ratings.fide.com/profile/{fideNo}' }, tournaments: {} };
+      prefs: { tsfUrlTpl: '', fideUrlTpl: 'https://ratings.fide.com/profile/{fideNo}' }, tournaments: {}, teams: {} };
   }
   function newSettings() {
     return { rounds: null, roundsManual: false, byePoints: 1, initialWhite: true, double: null,
@@ -470,6 +471,7 @@
   function stripPII(db) {
     const d = clone(db);
     for (const t of Object.values(d.tournaments)) for (const c of t.cats) for (const p of c.players) { p.tc = ''; p.tel = ''; p.email = ''; }
+    for (const t of Object.values(d.teams || {})) for (const m of t.teams) { m.tel = ''; for (const p of m.players) p.tc = ''; }
     return d;
   }
   const maskTC = (s) => { s = String(s || ''); return s.length >= 6 ? s.slice(0, 3) + '*'.repeat(s.length - 5) + s.slice(-2) : (s ? '***' : ''); };
@@ -528,6 +530,7 @@
           tn.cats = t.cats.map(fixCat); tn.assets = t.assets && typeof t.assets === 'object' ? t.assets : {};
           db.tournaments[k] = tn;
         }
+        if (raw.teams && typeof raw.teams === 'object') for (const [k, t] of Object.entries(raw.teams)) { if (!ID_RE.test(k) || !t || !Array.isArray(t.teams)) continue; const f = Tm.fix(t); f.id = k; db.teams[k] = f; }
         db.cur = raw.cur && db.tournaments[raw.cur] ? raw.cur : null; db.curCat = raw.curCat || null;
         db.lastBackup = +raw.lastBackup || 0; db.saved = +raw.saved || 0;
         if (raw.prefs && typeof raw.prefs === 'object') db.prefs = Object.assign(db.prefs, raw.prefs);
@@ -566,13 +569,15 @@
       if (db.tournaments[t.id]) t.id = uid();
       db.tournaments[t.id] = t; n++;
     }
+    if (!db.teams) db.teams = {};
+    for (const t of Object.values(inc.teams || {})) { if (db.teams[t.id]) t.id = uid(); db.teams[t.id] = t; n++; }
     return n;
   }
   function exportBundle(db, o) {
     o = o || {};
     let d = o.includePII ? clone(db) : stripPII(db);
     const ids = o.tids || (o.tid ? [o.tid] : null);
-    if (ids) { const all = d.tournaments; d.tournaments = {}; ids.forEach(id => { if (all[id]) d.tournaments[id] = all[id]; }); d.cur = ids[0]; }
+    if (ids) { const all0 = { teams: d.teams || {} }, all = d.tournaments; d.tournaments = {}; ids.forEach(id => { if (all[id]) d.tournaments[id] = all[id]; }); d.cur = ids[0]; d.teams = {}; ids.forEach(id => { if (all0.teams && all0.teams[id]) d.teams[id] = all0.teams[id]; }); }
     d.exported = new Date().toISOString(); delete d.dirty;
     return d;
   }

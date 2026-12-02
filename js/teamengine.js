@@ -1,0 +1,220 @@
+/* Takım turnuvası eşleme motoru (bireysel engine.js'ten bağımsız). FIDE C.04.6 (Takım İsviçre) + Berger.
+ * Giriş: takımlar [{id,tpn}], önceki turlar [{pairings:[{w,b,gw,gb,ff}], byes:[takımId]}], seçenekler.
+ * Maç puanı (MP): oyun puanı >2 = 2, =2 = 1, <2 = 0; hükmen: kazanan 2 MP. Bye: byeMP/byeGP (varsayılan 1 MP + 2 GP).
+ * mode 'fide' = C.04.6 saf (Tip A renk tercihi); 'sm' = Swiss-Manager benzeri (Tip B tercih + seçilecek yüzenlerde renk). */
+(function (root) {
+  'use strict';
+
+  /** Takım sayısına göre turnuva tipi ve tur sayısı (yönerge 8.2). */
+  function plan(n) {
+    if (n < 2) return { type: 'none', rounds: 0 };
+    if (n <= 4) return { type: 'cift-berger', rounds: Math.max(2, 2 * (n - 1)) > 6 ? 6 : 2 * (n - 1), min: 2, max: 6 };
+    if (n <= 8) return { type: 'berger', rounds: n % 2 ? n : n - 1, min: 5, max: 7 };
+    if (n <= 16) return { type: 'isvicre', rounds: 5 };
+    if (n <= 64) return { type: 'isvicre', rounds: 6 };
+    return { type: 'isvicre', rounds: 7 };
+  }
+
+  const mpOf = (gw, gb, ff) => (ff ? (gw > gb ? 2 : 0) : gw > 2 ? 2 : gw === 2 ? 1 : 0);
+
+  /** Önceki turlardan durum. */
+  function stateOf(ids, rounds, o) {
+    const S = {};
+    ids.forEach(t => { S[t] = { mp: 0, gp: 0, played: new Set(), cols: [], colRound: {}, pab: false, ffWin: false, n: 0, floatPrev: false }; });
+    rounds.forEach((r, ri) => {
+      const before = {}; ids.forEach(t => { before[t] = S[t].mp; });
+      const last = ri === rounds.length - 1;
+      for (const p of r.pairings || []) {
+        if (!S[p.w] || !S[p.b]) continue;
+        const gw = +p.gw || 0, gb = +p.gb || 0;
+        S[p.w].mp += mpOf(gw, gb, p.ff); S[p.b].mp += mpOf(gb, gw, p.ff); S[p.w].gp += gw; S[p.b].gp += gb;
+        S[p.w].played.add(p.b); S[p.b].played.add(p.w); S[p.w].n++; S[p.b].n++;
+        if (p.ff) { if (gw > gb) S[p.w].ffWin = true; else S[p.b].ffWin = true; }
+        else { S[p.w].cols.push('w'); S[p.b].cols.push('b'); S[p.w].colRound[ri + 1] = 'w'; S[p.b].colRound[ri + 1] = 'b'; }
+        if (last) { const f = before[p.w] !== before[p.b]; S[p.w].floatPrev = f; S[p.b].floatPrev = f; }
+      }
+      for (const t of r.byes || []) { if (!S[t]) continue; S[t].mp += o.byeMP; S[t].gp += o.byeGP; S[t].pab = true; }
+    });
+    return S;
+  }
+
+  const cd = (c) => c.filter(x => x === 'w').length - c.filter(x => x === 'b').length;
+  /** Renk tercihi: [renk|null, güçlü mü]. Tip A: yalnız güçlü; Tip B: hafif tercih de sayılır. */
+  function prefs(cols, typeB, lastRound) {
+    const d = cd(cols), n = cols.length;
+    if (typeB) return n && cols[n - 1] === 'w' ? ['b', true] : [null, false];   // SM benzeri: beyaz oynayan takım siyah bekler
+    if (d < -1 || (d <= 0 && d >= -1 && n >= 2 && cols[n - 1] === 'b' && cols[n - 2] === 'b')) return ['w', true];
+    if (d > 1 || (d >= 0 && d <= 1 && n >= 2 && cols[n - 1] === 'w' && cols[n - 2] === 'w')) return ['b', true];
+    return [null, false];
+  }
+
+  /** İki takımın renk dağılımı (C.04.6 Madde 4). {w,b} döner. */
+  function colours(a, b, S, ctx) {
+    const sa = S[a], sb = S[b];
+    const aFirst = sa.mp !== sb.mp ? sa.mp > sb.mp : (sa.gp !== sb.gp ? sa.gp > sb.gp : ctx.tpn[a] < ctx.tpn[b]);
+    const first = aFirst ? a : b, other = aFirst ? b : a, F = S[first], O = S[other];
+    const res = (c) => (c === 'w' ? { w: first, b: other } : { w: other, b: first });
+    const opp = (c) => (c === 'w' ? 'b' : 'w');
+    if (!F.cols.length && !O.cols.length) return res(ctx.tpn[first] % 2 === 1 ? ctx.init : opp(ctx.init));
+    const [pa] = prefs(F.cols, ctx.typeB, ctx.last), [pb] = prefs(O.cols, ctx.typeB, ctx.last);
+    if (pa && !pb) return res(pa); if (pb && !pa) return res(opp(pb)); if (pa && pb && pa !== pb) return res(pa);
+    const d1 = cd(F.cols), d2 = cd(O.cols);
+    if (d1 < d2) return res('w'); if (d2 < d1) return res('b');
+    for (let r = ctx.round - 1; r >= 1; r--) {   // en son farklı renkle oynadıkları turun tersi
+      const x = F.colRound[r], y = O.colRound[r];
+      if (x && y && x !== y) return res(opp(x));
+    }
+    if (pa) return res(pa);
+    const lf = F.cols[F.cols.length - 1]; return res(lf ? opp(lf) : ctx.init);
+  }
+
+  /** Verilen takımlardan hiç tekrar eşleşme olmadan tam eşleşme kurulabilir mi (C1)? */
+  function completable(ts, S) {
+    if (!ts.length) return true; if (ts.length % 2) return false;
+    const [a, ...rest] = ts;
+    for (let i = 0; i < rest.length; i++) { const b = rest[i]; if (!S[a].played.has(b) && completable(rest.filter((_, j) => j !== i), S)) return true; }
+    return false;
+  }
+  function* matchings(items) {
+    if (!items.length) { yield []; return; }
+    const a = items[0];
+    for (let i = 1; i < items.length; i++) for (const rest of matchings(items.slice(1, i).concat(items.slice(i + 1)))) yield [[a, items[i]]].concat(rest);
+  }
+  function* combos(arr, k, start) {
+    start = start || 0; if (k === 0) { yield []; return; }
+    for (let i = start; i <= arr.length - k; i++) for (const c of combos(arr, k - 1, i + 1)) yield [arr[i]].concat(c);
+  }
+
+  /** Bir sonraki turu İsviçre kurallarıyla eşler. teams: [{id,tpn}] (yalnız oynayacak takımlar). */
+  function pairSwiss(teams, rounds, opt) {
+    const o = Object.assign({ mode: 'sm', byeMP: 1, byeGP: 2, initialWhite: true, totalRounds: null }, opt || {});
+    const round = rounds.length + 1, ids = teams.map(t => t.id), tpn = {}; teams.forEach(t => { tpn[t.id] = t.tpn; });
+    const all = new Set(ids); rounds.forEach(r => { (r.pairings || []).forEach(p => { all.add(p.w); all.add(p.b); }); });
+    const S = stateOf(Array.from(all), rounds, o), sm = o.mode === 'sm';
+    const ctx = { tpn, init: o.initialWhite === false ? 'b' : 'w', typeB: sm, last: !!o.totalRounds && round === o.totalRounds, round };
+    const last2 = !!o.totalRounds && round >= o.totalRounds - 1, byTpn = (a, b) => tpn[a] - tpn[b];
+    let active = ids.slice().sort(byTpn), bye = null;
+    if (active.length % 2) {   // PAB: C2 uygun, en düşük MP, en çok maç, en büyük TPN
+      let c = active.filter(t => !S[t].pab && !S[t].ffWin && completable(active.filter(x => x !== t), S));
+      if (!c.length) throw new Error('Eşleşmesi kalmamış takımlar var: bye verilecek uygun takım bulunamadı.');
+      const mn = Math.min(...c.map(t => S[t].mp)); c = c.filter(t => S[t].mp === mn);
+      const mx = Math.max(...c.map(t => S[t].n)); c = c.filter(t => S[t].n === mx);
+      bye = c.sort(byTpn)[c.length - 1]; active = active.filter(t => t !== bye);
+    }
+    if (!completable(active, S)) throw new Error('Tekrar eşleşme olmadan tüm takımlar eşlenemiyor.');
+    // Dutch usulü yukarıdan aşağı: her puan grubu = üstten inen (MDP) + o puandaki takımlar; en çok çift kurulur, kalanlar alta iner.
+    const pairs = [], scores = Array.from(new Set(active.map(t => S[t].mp))).sort((a, b) => b - a);
+    let carried = [];
+    scores.forEach((sc, gi) => {
+      const res = active.filter(t => S[t].mp === sc).sort(byTpn), car = carried.slice().sort((a, b) => S[b].mp - S[a].mp || byTpn(a, b));
+      const G = car.concat(res), lower = active.filter(t => S[t].mp < sc), carSet = new Set(car), rk = new Map(G.map((t, i) => [t, i]));
+      const pairG = (Gp, Lset) => {   // Gp içinde tekrar eşleşmesiz en iyi eşleşme: {key,p}
+        const cost = (prs) => { let c8 = 0, c9 = 0; for (const [a, b] of prs) { const x = colours(a, b, S, ctx);
+            [[x.w, 'w'], [x.b, 'b']].forEach(([t, cc]) => { const [pt, st] = prefs(S[t].cols, ctx.typeB, ctx.last); if (pt && pt !== cc) { c8++; if (st) c9++; } }); } return [c8, c9]; };
+        // Dutch tanımlayıcı: önce üstten gelenler (MDP) sırayla kalan takımlarla; kalanlar S1/S2 yarılarına göre (yarı içi çiftler daha kötü)
+        const ident = (prs) => {
+          const pm = new Map(); prs.forEach(([a, b]) => { pm.set(a, b); pm.set(b, a); });
+          const A = car.filter(t => pm.has(t)).map(t => rk.get(pm.get(t)));
+          const mdpPartner = new Set(car.filter(t => pm.has(t)).map(t => pm.get(t)));
+          const rem = Gp.filter(t => !carSet.has(t) && !mdpPartner.has(t)), half = rem.length / 2, S1 = rem.slice(0, half), S1s = new Set(S1);
+          const nonCross = S1.filter(t => !pm.has(t) || S1s.has(pm.get(t)) || !rem.includes(pm.get(t))).length;
+          return [nonCross].concat(A, S1.map(t => (pm.has(t) ? rk.get(pm.get(t)) : -1)));
+        };
+        if (Gp.length > 10) { const half = Gp.length / 2, tops = Gp.slice(0, half), bots = Gp.slice(half);
+          const dfs = (i, used) => { if (i === half) return []; for (const b of bots) { if (used.has(b) || S[tops[i]].played.has(b)) continue; const r = dfs(i + 1, new Set(used).add(b)); if (r) return [[tops[i], b]].concat(r); } return null; };
+          const p = dfs(0, new Set()) || firstMatching(Gp, S); return p ? { key: [0], p } : null; }
+        let best = null;
+        for (const m of matchings(Gp)) { if (m.some(([a, b]) => S[a].played.has(b))) continue;
+          const prs = m.map(([a, b]) => (rk.get(a) < rk.get(b) ? [a, b] : [b, a])), [c8, c9] = cost(prs);
+          const key = [c8, c9].concat(ident(prs)); if (!best || cmp(key, best.key) < 0) best = { key, p: prs }; }
+        return best;
+      };
+      let pick = null;
+      for (let m = G.length % 2; m <= G.length && !pick; m += 2) {
+        if (!gi && false) break;
+        const isLastGroup = gi === scores.length - 1; if (isLastGroup && m > 0) break;
+        let best = null;
+        const tryL = (L) => {
+          const Lset = new Set(L), Gp = G.filter(t => !Lset.has(t)), rest = lower.concat(L);
+          if (!completable(rest, S)) return;
+          const e = pairG(Gp, Lset); if (!e) return;
+          const key = [L.filter(t => carSet.has(t)).length, L.filter(t => S[t].floatPrev).length].concat(e.key);
+          if (!best || cmp(key, best.key) < 0) best = { key, p: e.p, L };
+        };
+        if (G.length > 10 && m > 0) { // büyük torba: en alt sıradakiler alta iner (ilk uygun)
+          for (const L of combos(G.slice().reverse(), m)) { tryL(L.slice().reverse()); if (best) break; }
+        } else for (const L of combos(G, m)) tryL(L);
+        pick = best;
+      }
+      if (!pick) throw new Error('Bu tur için geçerli eşleşme bulunamadı.');
+      pairs.push(...pick.p); carried = pick.L;
+    });
+    const out = pairs.map(([a, b]) => colours(a, b, S, ctx));
+    // masa sırası: yüksek MP, sonra düşük TPN'li takım
+    out.sort((p, q) => Math.max(S[q.w].mp, S[q.b].mp) - Math.max(S[p.w].mp, S[p.b].mp) || (S[q.w].mp + S[q.b].mp) - (S[p.w].mp + S[p.b].mp) || Math.min(tpn[p.w], tpn[p.b]) - Math.min(tpn[q.w], tpn[q.b]));
+    return { pairings: out.map(x => ({ w: x.w, b: x.b })), bye };
+  }
+  const cmp = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
+  function firstMatching(ts, S) {
+    if (!ts.length) return []; const [a, ...rest] = ts;
+    for (let i = 0; i < rest.length; i++) { const b = rest[i]; if (S[a].played.has(b)) continue; const r = firstMatching(rest.filter((_, j) => j !== i), S); if (r) return [[a, b]].concat(r); }
+    return null;
+  }
+
+  /** Berger (FIDE tabloları): n takım, r. tur (1..), double: ikinci devrede renkler ters. TPN = başlangıç/çekiliş numarası. */
+  function pairBerger(teams, round, double) {
+    const list = teams.slice().sort((a, b) => a.tpn - b.tpn).map(t => t.id), real = list.length, n = real % 2 ? real + 1 : real;
+    const per = n - 1, cycle = Math.floor((round - 1) / per), r = ((round - 1) % per) + 1;
+    if (!double && cycle > 0) throw new Error('Berger turları tamamlandı.');
+    const idx = (i) => (i <= real ? list[i - 1] : null), x = r % 2 ? (r + 1) / 2 : n / 2 + r / 2, pr = [];
+    const wrap = (v) => ((v - 1) % per + per) % per + 1;
+    pr.push(r % 2 ? [x, n] : [n, x]);
+    for (let k = 1; k < n / 2; k++) pr.push([wrap(x + k), wrap(x - k)]);
+    let pairings = [], bye = null;
+    for (let [a, b] of pr) { if (cycle % 2) [a, b] = [b, a]; const A = idx(a), B = idx(b); if (A && B) pairings.push({ w: A, b: B }); else bye = A || B; }
+    return { pairings, bye };
+  }
+
+  /** Eşitlik bozma (SM'nin 6 turluk gerçek turnuvasıyla 18/18 doğrulandı):
+   *  MP; Res. = MP'si eşit takımlar kendi aralarında HEPSİ birbiriyle oynadıysa aralarındaki maçlardan alınan MP, yoksa 0;
+   *  MPSum = rakiplerin son MP toplamı − en düşüğü (oynanmayan tur 0; bye girdisi = kendi toplam MP + 1);
+   *  BT = masa sonucu × ağırlık (100/94/90/88). Pairing'de bd: [[beyazın, siyahın masa puanı], ...] varsa BT hesaplanır. */
+  function tieBreaks(ids, rounds, opt) {
+    const o = Object.assign({ byeMP: 1, byeGP: 2, weights: [100, 94, 90, 88] }, opt || {}), S = stateOf(ids, rounds, o), nR = rounds.length;
+    const bt = {}, mm = {}, byeN = {}; ids.forEach(t => { bt[t] = 0; byeN[t] = 0; });
+    rounds.forEach(r => {
+      (r.pairings || []).forEach(p => {
+        if (!S[p.w] || !S[p.b]) return; const gw = +p.gw || 0, gb = +p.gb || 0;
+        mm[p.w + '|' + p.b] = mpOf(gw, gb, p.ff); mm[p.b + '|' + p.w] = mpOf(gb, gw, p.ff);
+        (p.bd || []).forEach((x, i) => { bt[p.w] += (o.weights[i] || 0) * x[0]; bt[p.b] += (o.weights[i] || 0) * x[1]; });
+      });
+      (r.byes || []).forEach(t => { if (S[t]) byeN[t]++; });
+    });
+    const out = {};
+    ids.forEach(t => {
+      const v = Array.from(S[t].played).map(u => S[u].mp);
+      for (let i = 0; i < byeN[t]; i++) v.push(S[t].mp + 1);
+      const unplayed = nR - S[t].n - byeN[t]; for (let i = 0; i < unplayed; i++) v.push(0);
+      // aynı rakibe iki kez karşı oynama (çift Berger) için played kümesi yetmez: maç sayısı kadar girdi
+      while (v.length < nR) v.push(0);
+      v.sort((a, b) => a - b); out[t] = { mp: S[t].mp, gp: S[t].gp, n: S[t].n, mpsum: v.slice(1).reduce((a, b) => a + b, 0), bt: bt[t], res: 0 };
+    });
+    const byMp = {}; ids.forEach(t => { (byMp[S[t].mp] = byMp[S[t].mp] || []).push(t); });
+    Object.values(byMp).forEach(g => {
+      if (g.length < 2) return;
+      for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) if (mm[g[i] + '|' + g[j]] == null) return;
+      g.forEach(t => { out[t].res = g.reduce((a, u) => a + (u === t ? 0 : mm[t + '|' + u]), 0); });
+    });
+    return out;
+  }
+  /** Sıralama: MP, Res., MPSum, BT; tümü eşitse ortak sıra (rank) verilir. tpn: {id: sıra no}. */
+  function rank(ids, rounds, tpn, opt) {
+    const tb = tieBreaks(ids, rounds, opt), k = (t) => [tb[t].mp, tb[t].res, tb[t].mpsum, tb[t].bt];
+    const list = ids.slice().sort((a, b) => { const x = k(a), y = k(b); for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return y[i] - x[i]; return tpn[a] - tpn[b]; });
+    let r = 0; list.forEach((t, i) => { if (!i || k(t).some((v, j) => v !== k(list[i - 1])[j])) r = i + 1; tb[t].rank = r; });
+    return list.map(t => Object.assign({ id: t }, tb[t]));
+  }
+
+  const API = { tieBreaks, rank, plan, pairSwiss, pairBerger, stateOf, mpOf };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.TeamEngine = API;
+})(typeof window !== 'undefined' ? window : globalThis);
