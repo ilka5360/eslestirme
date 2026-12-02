@@ -206,6 +206,14 @@
   }
   /** Takım numaralarını (TPN) sırayı bozmadan 1..N yapar (takım eklenip silindikten sonra). */
   function compactTpn(tn) { tn.teams.filter(t => !t.withdrawn).sort((a, b) => (a.tpn || 9999) - (b.tpn || 9999)).forEach((t, i) => { t.tpn = i + 1; }); tn.teams.filter(t => t.withdrawn && !t.tpn).forEach(t => { t.tpn = 0; }); }
+  /** Takım bilgisi düzenleme (okul adı hariç ad değişimi çakışma denetler). */
+  const TFIELDS = { name: 'okul / takım adı', coach: 'sorumlu öğretmen', captain: 'kaptan', district: 'ilçe', tel: 'telefon' };
+  function editTeam(tn, tid, f, v) {
+    const { t } = find(tn, tid); if (!TFIELDS[f]) throw new Error('Geçersiz alan.'); v = clean(v); if (f === 'name' && !v) throw new Error('Okul / takım adı boş olamaz.');
+    if (f === 'name' && tn.teams.some(x => x !== t && sameName(x.name, v))) throw new Error('Bu adla bir takım zaten var.');
+    const old = t[f] || ''; if (old === v) return false; t[f] = v; if (f === 'name') t.players.forEach(p => { p.club = v; });
+    tn.esame.push({ at: Date.now(), team: t.name, text: `${TFIELDS[f]}: ${old || '-'} → ${v || '-'}` }); return true;
+  }
   const sameName = (a, b) => String(a).toLocaleLowerCase('tr') === String(b).toLocaleLowerCase('tr');
   const nextMno = (tn) => tn.teams.reduce((m, t) => Math.max(m, t.mno || 0), 0) + 1;
   /** Elle takım ekleme (yalnız ilk turdan önce). */
@@ -442,6 +450,6 @@
     return o;
   }
 
-  const API = { fixInfo, addTeam, removeTeam, mergeTeams, compactTpn, awardInfo, setAwardOk, podium, noShowCount, eligible, setNoShow, autoWithdraw, defaultSlots, ensureLineups, checkSlots, setLineup, boardPlan, recompute, setBoard, setAbsentNext, forfeitInfo, setWithdrawn, start, pairNext, setResult, removeLastRound, standings, activeTeams, resultsComplete, toISO, trDate, preset, ageIssue, ageIssues, editPlayer, addPlayer, removePlayer, movePlayer, ageDecision, lineup, fold, parseTeams, parsePlayers, build, strength, rating, seed, moveTpn, resetTpn, validate, newTournament, fix, uid };
+  const API = { editTeam, fixInfo, addTeam, removeTeam, mergeTeams, compactTpn, awardInfo, setAwardOk, podium, noShowCount, eligible, setNoShow, autoWithdraw, defaultSlots, ensureLineups, checkSlots, setLineup, boardPlan, recompute, setBoard, setAbsentNext, forfeitInfo, setWithdrawn, start, pairNext, setResult, removeLastRound, standings, activeTeams, resultsComplete, toISO, trDate, preset, ageIssue, ageIssues, editPlayer, addPlayer, removePlayer, movePlayer, ageDecision, lineup, fold, parseTeams, parsePlayers, build, strength, rating, seed, moveTpn, resetTpn, validate, newTournament, fix, uid };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Team = API;
 })(typeof window !== 'undefined' ? window : globalThis);
