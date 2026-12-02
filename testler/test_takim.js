@@ -189,3 +189,12 @@ console.log('takım testi tamam: 18 takım, 91 sporcu');
   const t2 = T.fix(JSON.parse(JSON.stringify(tn))); assert.strictEqual(t2.info.schedule[0].t, '09:30'); assert.strictEqual(t2.teams.length, 19);
   console.log('Kurulum testi tamam');
 }
+// --- Takım bilgisi düzenleme (esame ekranı): ad değişince sporcuların kulübü de güncellenir, çakışma engellenir
+{
+  const Tm = require('../js/team.js'), tn = Tm.newTournament({ name: 'x' });
+  const a = Tm.addTeam(tn, { name: 'A Okulu' }), b = Tm.addTeam(tn, { name: 'B Okulu' }); Tm.addPlayer(tn, a.id, { name: 'Ali', tc: '1', birth: '01.01.2013' });
+  assert.strictEqual(Tm.editTeam(tn, a.id, 'coach', 'Hoca X'), true); assert.strictEqual(a.coach, 'Hoca X');
+  assert.throws(() => Tm.editTeam(tn, a.id, 'name', 'b okulu'), /zaten var/); assert.throws(() => Tm.editTeam(tn, a.id, 'name', ' '), /boş/);
+  Tm.editTeam(tn, a.id, 'name', 'C Okulu'); assert.strictEqual(a.players[0].club, 'C Okulu'); assert.strictEqual(Tm.editTeam(tn, a.id, 'coach', 'Hoca X'), false);
+}
+console.log('takım bilgisi düzenleme tamam');
