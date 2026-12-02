@@ -82,6 +82,7 @@
     const tn = curDraft(), pl = tn.teams.reduce((a, m) => a + m.players.length, 0), warn = Tm.validate(tn);
     const exc = `<div class="card"><h3>Excel’den ekle <small class="muted">(${esc(W.cats.find(x => x.key === W.cur).name)})</small></h3>
       <div class="row tight"><button class="b sec" data-act="tmwFile" data-a="teams">${W.files.teams ? '✓ ' + esc(W.files.teams.name) : 'Takım listesi (Excel) seç'}</button><button class="b sec" data-act="tmwFile" data-a="players">${W.files.players ? '✓ ' + esc(W.files.players.name) : 'Sporcu listesi (Excel) seç'}</button><button class="b" data-act="tmwLoad" ${W.files.teams && W.files.players ? '' : 'disabled'}>Listeye ekle</button></div>
+      <div class="row tight"><button class="b sec" data-act="tmwTumx">Swiss-Manager paketi (.TUMX) yükle</button></div>
       <p class="muted">Takımlar sporcu listesiyle <b>Mno</b> sütunundan eşleşir. Onaysız ("Onay Takım" ≠ EVET) ve iptal takımlar ile sporcuları alınmaz. Aynı adlı takım zaten listedeyse atlanır; birden çok kez Excel eklenebilir.</p></div>`;
     const man = `<div class="card"><h3>Elle takım ekle</h3><div class="row frm"><div style="flex:2 1 220px"><label>Okul / takım adı *</label><input id="tw_name"></div><div><label>Antrenör</label><input id="tw_coach"></div><div><label>Kaptan</label><input id="tw_cap"></div><div><label>İlçe</label><input id="tw_dist"></div><div><label>Telefon</label><input id="tw_tel"></div></div>
       <button class="b" data-act="tmwTeamAdd" style="margin-top:8px">Takımı ekle</button></div>`;
@@ -97,6 +98,12 @@
     try { const r = Tm.build(await rowsOf(W.files.teams), await rowsOf(W.files.players), curDraft().info), m = Tm.mergeTeams(curDraft(), r.tn);
       W.files = { teams: null, players: null }; A.toast(`${m.n} takım eklendi.` + (m.warn.length ? ' ' + m.warn.length + ' uyarı.' : ''), 5000); A.render(); if (r.warn.length || m.warn.length) A.toast((m.warn.concat(r.warn))[0], 6000);
     } catch (e) { A.toast(e.message || 'Excel okunamadı', 6000); } };
+  ACT.tmwTumx = () => A.pickFile('.tumx,.TUMX,.tunx', async (f) => {
+    try { const r = window.TeamTumx.parse(new Uint8Array(await f.arrayBuffer())), tn = curDraft(); let nt = 0, np = 0; const warn = [];
+      r.teams.forEach(t => { try { const nt0 = Tm.addTeam(tn, { name: t.name, group: t.group }); nt++;
+        t.players.forEach(p => { try { Tm.addPlayer(tn, nt0.id, p); np++; } catch (e) { warn.push(p.name + ': ' + e.message); } }); } catch (e) { warn.push(e.message); } });
+      A.toast(`${nt} takım, ${np} sporcu eklendi.` + (warn.length ? ' ' + warn.length + ' uyarı: ' + warn[0] : ''), 7000); A.render();
+    } catch (e) { A.toast(e.message || 'Dosya okunamadı', 6000); } });
   const wact = (fn) => (el) => { try { fn(el); } catch (e) { A.toast(e.message, 5000); } A.render(); };
   ACT.tmwTeamAdd = wact(() => { const v = (k) => $id('tw_' + k).value; Tm.addTeam(curDraft(), { name: v('name'), coach: v('coach'), captain: v('cap'), district: v('dist'), tel: v('tel') }); });
   ACT.tmwTeamDel = async (el) => { const tn = curDraft(), t = tn.teams.find(x => x.id === el.dataset.a); if (!t || !(await A.ask(`"${t.name}" ve ${t.players.length} sporcusu turnuvadan çıkarılsın mı?`, { ok: 'Sil', danger: true }))) return; Tm.removeTeam(tn, t.id); A.render(); };
