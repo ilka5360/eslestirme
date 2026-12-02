@@ -1,0 +1,68 @@
+'use strict';
+const assert = require('assert');
+const E = require('../js/teamengine.js');
+const fx = require('./fix_takim_sm6tur.json');
+
+// --- tur planı (yönerge 8.2)
+assert.deepStrictEqual([2, 3, 4].map(n => E.plan(n).rounds), [2, 4, 6]);
+assert.strictEqual(E.plan(4).type, 'cift-berger'); assert.strictEqual(E.plan(6).type, 'berger');
+assert.deepStrictEqual([5, 6, 7, 8].map(n => E.plan(n).rounds), [5, 5, 7, 7]);
+assert.deepStrictEqual([9, 16, 17, 64, 65].map(n => E.plan(n).rounds), [5, 5, 6, 6, 7]);
+
+// --- Berger: FIDE tablosu (14 takım) ve tam devre
+{
+  const T = Array.from({ length: 14 }, (_, i) => ({ id: i + 1, tpn: i + 1 }));
+  const fmt = (r) => E.pairBerger(T, r).pairings.map(p => p.w + '-' + p.b).join(' ');
+  assert.strictEqual(fmt(1), '1-14 2-13 3-12 4-11 5-10 6-9 7-8');
+  assert.strictEqual(fmt(2), '14-8 9-7 10-6 11-5 12-4 13-3 1-2');
+  assert.strictEqual(fmt(3), '2-14 3-1 4-13 5-12 6-11 7-10 8-9');
+  for (const n of [5, 6, 7, 8]) {
+    const TT = Array.from({ length: n }, (_, i) => ({ id: i + 1, tpn: i + 1 })), seen = new Set(); let byes = new Set();
+    for (let r = 1; r <= (n % 2 ? n : n - 1); r++) { const o = E.pairBerger(TT, r); if (o.bye) byes.add(o.bye);
+      const inRound = new Set(); o.pairings.forEach(p => { const k = Math.min(p.w, p.b) + '-' + Math.max(p.w, p.b); assert(!seen.has(k), 'tekrar'); seen.add(k); inRound.add(p.w); inRound.add(p.b); });
+      assert.strictEqual(inRound.size + (o.bye ? 1 : 0), n); }
+    assert.strictEqual(seen.size, n * (n - 1) / 2); if (n % 2) assert.strictEqual(byes.size, n);
+  }
+  const T4 = T.slice(0, 4), r4 = E.pairBerger(T4, 4, true).pairings, r1 = E.pairBerger(T4, 1, true).pairings;   // çift devre: renkler ters
+  assert.deepStrictEqual(E.pairBerger(T4, 4, true).pairings, E.pairBerger(T4, 1, true).pairings.map(p => ({ w: p.b, b: p.w })));
+}
+
+// --- SM'nin oynanmış 6 turu: 1. tur ve bye birebir; sonraki turlarda uyum oranı geriye düşmesin
+for (const [mode, min] of [['fide', 29], ['sm', 33]]) {
+  const teams = Array.from({ length: fx.n }, (_, i) => ({ id: i + 1, tpn: i + 1 })); let same = 0;
+  fx.rounds.forEach((R, ri) => {
+    const act = new Set(); R.pairings.forEach(p => { act.add(p.w); act.add(p.b); }); R.byes.forEach(t => act.add(t));
+    const out = E.pairSwiss(teams.filter(t => act.has(t.id)), fx.rounds.slice(0, ri), { mode, totalRounds: 6 });
+    const k = (p) => Math.min(p.w, p.b) + '-' + Math.max(p.w, p.b), sm = new Map(R.pairings.map(p => [k(p), p]));
+    let ok = 0; out.pairings.forEach(p => { const q = sm.get(k(p)); if (q) { ok++; assert.strictEqual(q.w, p.w, 'renk ' + k(p)); } });   // aynı eşleşmede renk de aynı
+    if (ri === 0 || (ri === 1 && mode === 'sm')) assert.strictEqual(ok, R.pairings.length, (ri + 1) + '. tur birebir');
+    assert.strictEqual(out.bye || null, R.byes[0] || null, 'bye tur ' + (ri + 1)); same += ok;
+  });
+  assert(same >= min, mode + ' uyum ' + same + ' < ' + min);
+}
+
+// --- Benzetim: rastgele sonuçlarla tüm turlar; tekrar yok, tek bye, herkes eşleşir
+function sim(n, rounds, mode, seed) {
+  let x = seed; const rnd = () => (x = (x * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const teams = Array.from({ length: n }, (_, i) => ({ id: i + 1, tpn: i + 1 })), hist = [], meet = new Set(), byes = new Set();
+  for (let r = 0; r < rounds; r++) {
+    const o = E.pairSwiss(teams, hist, { mode, totalRounds: rounds }), seen = new Set();
+    o.pairings.forEach(p => { const k = Math.min(p.w, p.b) + '-' + Math.max(p.w, p.b); assert(!meet.has(k), `tekrar ${k} tur ${r + 1}`); meet.add(k); seen.add(p.w); seen.add(p.b); });
+    if (o.bye) { assert(!byes.has(o.bye), 'ikinci bye'); byes.add(o.bye); seen.add(o.bye); }
+    assert.strictEqual(seen.size, n, 'herkes eşleşmeli');
+    hist.push({ pairings: o.pairings.map(p => { const g = Math.floor(rnd() * 5); return { w: p.w, b: p.b, gw: g, gb: 4 - g }; }), byes: o.bye ? [o.bye] : [] });
+  }
+}
+for (const mode of ['fide', 'sm']) { for (let s = 1; s <= 4; s++) { sim(18, 6, mode, s); sim(13, 5, mode, s + 10); sim(9, 5, mode, s + 20); sim(40, 6, mode, s + 30); } }
+console.log('takım motoru testi tamam');
+// --- SM final sıralaması (6 tur, masa sonuçlarıyla): MP, Res., MPSum, BT ve sıra 18/18 birebir
+{
+  const ids = Array.from({ length: fx.n }, (_, i) => i + 1), tpn = {}; ids.forEach(t => { tpn[t] = t; });
+  const rk = E.rank(ids, fx.rounds, tpn);
+  assert.deepStrictEqual(rk.map(x => x.id), fx.final.map(x => x.id), 'sıralama');
+  fx.final.forEach((f, i) => { const x = rk[i];
+    assert.deepStrictEqual([x.mp, x.res, x.mpsum, Math.round(x.bt), x.n], [f.mp, f.res, f.mpsum, f.bt, f.n], 'takım ' + f.id); });
+  // 2 tur sonrası ara sıralama da tutmalı (MPSum'da oynanmamış tur yok)
+  const r2 = E.rank(ids, fx.rounds.slice(0, 2), tpn); assert.deepStrictEqual(r2.slice(0, 3).map(x => x.id), [8, 2, 1]); assert.strictEqual(Math.round(r2[0].bt), 647);
+}
+console.log('SM final sıralaması tamam');

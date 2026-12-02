@@ -14,16 +14,23 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Sürüm hedefini oku (web-only ise paketleme atlanır)
+        shell: bash
+        run: |
+          if node -e "process.exit(require('./version.json').platform==='web'?0:1)"; then echo WEB_ONLY=true >> "$GITHUB_ENV"; echo 'Bu sürüm yalnızca web için; paketleme atlandı.'; fi
       - uses: actions/setup-node@v4
+        if: env.WEB_ONLY != 'true'
         with:
           node-version: 20
       - name: Web dosyalarını hazırla
+        if: env.WEB_ONLY != 'true'
         shell: bash
         run: |
           mkdir -p windows/app
           for f in index.html style.css app.js engine.js manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png logo-tsf.jpg logo-bakanlik.png version.json; do cp "$f" windows/app/; done
           cp -r js vendor windows/app/
       - name: Paketle
+        if: env.WEB_ONLY != 'true'
         shell: bash
         working-directory: windows
         run: |
@@ -31,6 +38,7 @@ jobs:
           npx electron-builder --win zip --x64 --publish never
           ls -la out
       - name: Sürüm etiketini güncelle
+        if: env.WEB_ONLY != 'true'
         shell: bash
         run: |
           git config user.name "github-actions"
@@ -38,6 +46,7 @@ jobs:
           git tag -f windows-latest
           git push -f origin windows-latest
       - name: Yayınla (Releases)
+        if: env.WEB_ONLY != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: windows-latest
