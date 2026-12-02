@@ -222,6 +222,6 @@
     }
     return pages;
   }
-  const API = { parse, readFile, joinRow, rowsOf };
+  const API = { parse, readFile, joinRow, rowsOf, splitRows };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Yonerge = API;
 })(typeof window !== 'undefined' ? window : globalThis);

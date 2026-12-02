@@ -89,8 +89,20 @@
     const r = team.players.map(rating).sort((a, b) => b - a).slice(0, 4);
     return r.length ? r.reduce((a, b) => a + b, 0) / 4 : 0;
   }
+  const iso10 = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+  const tm5 = (v) => (/^\d{1,2}:\d{2}$/.test(String(v || '').trim()) ? String(v).trim().replace(/^(\d):/, '0$1:') : '');
+  /** Turnuva bilgisi: bilinen alanlar temizlenerek alınır (yedekten/yönergeden gelen veri için). */
+  function fixInfo(raw) {
+    const r = raw && typeof raw === 'object' ? raw : {}, o = { name: clean(r.name) || 'Takım turnuvası', date: iso10(r.date), dateEnd: iso10(r.dateEnd), place: clean(r.place), city: clean(r.city), district: clean(r.district),
+      organizer: clean(r.organizer), director: clean(r.director), directorTel: clean(r.directorTel), arbiter: clean(r.arbiter), deadline: clean(r.deadline), tempo: clean(r.tempo), kategori: clean(r.kategori),
+      season: +r.season || 0, refYear: +r.refYear || new Date().getFullYear(), forfeitMin: Math.max(0, +r.forfeitMin || 15), lineupMin: Math.max(0, +r.lineupMin || 30),
+      birthMin: iso10(r.birthMin), birthMax: iso10(r.birthMax), femaleOnly: !!r.femaleOnly };
+    o.schedule = (Array.isArray(r.schedule) ? r.schedule : []).slice(0, 60).map(e => ({ d: iso10(e && e.d), t: tm5(e && e.t), t2: tm5(e && e.t2), label: clean(e && e.label), note: clean(e && e.note), round: +(e && e.round) > 0 ? Math.min(+e.round, 20) : 0 }));
+    o.sysTable = (Array.isArray(r.sysTable) ? r.sysTable : []).slice(0, 12).map(x => ({ min: +x.min || 0, max: x.max == null ? null : (+x.max || 0), type: ['berger', 'cift-berger', 'isvicre'].includes(x.type) ? x.type : 'isvicre', rMin: +x.rMin || 0, rMax: +x.rMax || 0 }));
+    return o;
+  }
   const newTournament = (info) => ({ id: uid(), kind: 'team', created: Date.now(), status: 'aktif',
-    info: Object.assign({ name: 'Takım turnuvası', date: '', place: '', refYear: new Date().getFullYear(), birthMin: '', birthMax: '', femaleOnly: false }, info || {}),
+    info: fixInfo(info),
     settings: { engine: 'sm', system: null, rounds: null, minPlayers: 4, noShowLimit: 2, maxPlayers: 6, bye: { mp: 1, gp: 2 }, forfeitMP: 2, forfeitGP: 4 },
     teams: [], rounds: [], started: false, esame: [], nextAbsent: [] });
 
@@ -191,6 +203,29 @@
   function removePlayer(tn, tid, pid, why) {
     guard(tn); const { t, p } = find(tn, tid, pid); t.players.splice(t.players.indexOf(p), 1); renum(t);
     log(tn, t, `${p.name}: listeden çıkarıldı${why ? ' (' + why + ')' : ''}`); return true;
+  }
+  /** Takım numaralarını (TPN) sırayı bozmadan 1..N yapar (takım eklenip silindikten sonra). */
+  function compactTpn(tn) { tn.teams.filter(t => !t.withdrawn).sort((a, b) => (a.tpn || 9999) - (b.tpn || 9999)).forEach((t, i) => { t.tpn = i + 1; }); tn.teams.filter(t => t.withdrawn && !t.tpn).forEach(t => { t.tpn = 0; }); }
+  const sameName = (a, b) => String(a).toLocaleLowerCase('tr') === String(b).toLocaleLowerCase('tr');
+  const nextMno = (tn) => tn.teams.reduce((m, t) => Math.max(m, t.mno || 0), 0) + 1;
+  /** Elle takım ekleme (yalnız ilk turdan önce). */
+  function addTeam(tn, o) {
+    guard(tn); const name = clean(o && o.name); if (!name) throw new Error('Okul / takım adı gerekli.');
+    if (tn.teams.some(t => sameName(t.name, name))) throw new Error('Bu adla bir takım zaten var: ' + name);
+    const t = { id: uid(), mno: nextMno(tn), name, captain: clean(o.captain), coach: clean(o.coach), district: clean(o.district), tel: clean(o.tel), group: clean(o.group), players: [], tpn: tn.teams.length + 1, tpnManual: false, withdrawn: false, awardOk: false };
+    tn.teams.push(t); tn.esame.push({ at: Date.now(), team: name, text: 'Takım eklendi' }); return t;
+  }
+  /** Takımı ve ona bağlı tüm sporcuları turnuvadan çıkarır (yalnız ilk turdan önce). */
+  function removeTeam(tn, tid) {
+    guard(tn); const { t } = find(tn, tid); tn.teams.splice(tn.teams.indexOf(t), 1); compactTpn(tn);
+    tn.esame.push({ at: Date.now(), team: t.name, text: `Takım ve ${t.players.length} sporcusu turnuvadan çıkarıldı` }); return t;
+  }
+  /** Excel'den gelen takımları (build sonucu) mevcut taslağa ekler; aynı adlı takım atlanır, Mno çakışırsa yeniden numaralanır. Eklenen takım sayısı döner. */
+  function mergeTeams(tn, other) {
+    guard(tn); let n = 0; const warn = [];
+    other.teams.forEach(t => { if (tn.teams.some(x => sameName(x.name, t.name))) { warn.push(`${t.name}: aynı adlı takım zaten var, atlandı.`); return; }
+      if (tn.teams.some(x => x.mno === t.mno)) t.mno = nextMno(tn); t.tpn = tn.teams.length + 1; t.tpnManual = false; tn.teams.push(t); n++; });
+    return { n, warn };
   }
   function movePlayer(tn, tid, pid, dir) {
     guard(tn); const { t, p } = find(tn, tid, pid); const i = t.players.indexOf(p), j = i + (dir < 0 ? -1 : 1); if (j < 0 || j >= t.players.length) return false;
@@ -407,6 +442,6 @@
     return o;
   }
 
-  const API = { awardInfo, setAwardOk, podium, noShowCount, eligible, setNoShow, autoWithdraw, defaultSlots, ensureLineups, checkSlots, setLineup, boardPlan, recompute, setBoard, setAbsentNext, forfeitInfo, setWithdrawn, start, pairNext, setResult, removeLastRound, standings, activeTeams, resultsComplete, toISO, trDate, preset, ageIssue, ageIssues, editPlayer, addPlayer, removePlayer, movePlayer, ageDecision, lineup, fold, parseTeams, parsePlayers, build, strength, rating, seed, moveTpn, resetTpn, validate, newTournament, fix, uid };
+  const API = { fixInfo, addTeam, removeTeam, mergeTeams, compactTpn, awardInfo, setAwardOk, podium, noShowCount, eligible, setNoShow, autoWithdraw, defaultSlots, ensureLineups, checkSlots, setLineup, boardPlan, recompute, setBoard, setAbsentNext, forfeitInfo, setWithdrawn, start, pairNext, setResult, removeLastRound, standings, activeTeams, resultsComplete, toISO, trDate, preset, ageIssue, ageIssues, editPlayer, addPlayer, removePlayer, movePlayer, ageDecision, lineup, fold, parseTeams, parsePlayers, build, strength, rating, seed, moveTpn, resetTpn, validate, newTournament, fix, uid };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Team = API;
 })(typeof window !== 'undefined' ? window : globalThis);
