@@ -177,6 +177,17 @@
     W.step = to; A.render(); window.scrollTo(0, 0); };
 
   /** Ana turnuva sayfası: genel bilgi formu, kategori özeti, 8.2 tablosu ve zaman çizelgesi (tüm kategoriler için ortak). */
+  /** Ana turnuva sayfası: turnuva başladıktan sonra bile yeni kategori eklenebilir (yönerge doğum aralığıyla). */
+  const addCatOpts = (ms) => { const have = new Set(ms.map(m => catSig(m.info.kategori))), S = ms[0].info.season || 0;
+    return defCats(S).filter(c => !have.has(catSig(c.name))); };
+  A.tmAddCatCard = (ms) => { const opts = addCatOpts(ms);
+    return `<div class="card noprint"><h3>Kategori ekle</h3><p class="muted" style="margin-top:0">Turnuva başlamış olsa bile yeni kategori eklenebilir; genel bilgiler, program ve eşitlik bozma ayarı bu turnuvadan kopyalanır. Takım ve sporcuları kategoriyi açınca ekleyebilirsiniz.</p>
+      ${opts.length ? `<div class="row tight"><select id="ac_key">${opts.map(c => `<option value="${c.key}">${esc(c.name)} (${esc(trd(c.birthMin))} – ${esc(trd(c.birthMax))})</option>`).join('')}</select><button class="b" data-act="tmAddCat" data-a="${ms[0].groupId}">Kategoriyi ekle</button></div>` : '<p class="muted">Tüm standart kategoriler zaten ekli.</p>'}</div>`; };
+  ACT.tmAddCat = (el) => { const gid = el.dataset.a, ms = Object.values((A.db().teams) || {}).filter(x => x.groupId === gid); if (!ms.length) return; const f = ms[0],
+      c = addCatOpts(ms).find(x => x.key === (A.$('#ac_key') || {}).value); if (!c) return A.toast('Kategori seçin.');
+    const info = Tm.fixInfo(Object.assign({}, JSON.parse(JSON.stringify(f.info)), { kategori: c.name, birthMin: c.birthMin, birthMax: c.birthMax, femaleOnly: c.female, mainName: f.info.mainName || f.info.name, name: ((f.info.mainName || f.info.name) + ' – ' + c.name).slice(0, 120) }));
+    const tn = Tm.newTournament(info); tn.groupId = gid; tn.info.mainName = f.info.mainName || f.info.name; tn.settings = Object.assign(tn.settings, JSON.parse(JSON.stringify({ tieOrder: f.settings.tieOrder })));
+    tn.created = Date.now(); A.db().teams[tn.id] = tn; A.save(); A.toast(c.name + ' kategorisi eklendi.', 4000); A.go('takim/' + tn.id); };
   A.tmMainInfo = (ms) => { const f = ms[0];
     return `<div class="card"><h3>Turnuva bilgileri</h3>${infoForm()}</div>
     ${(f.info.sysTable || []).length ? `<div class="card"><h3>Turnuva tipi ve tur sayısı <small class="muted">(yönerge 8.2)</small></h3><div class="tblw"><table><tr><th>Takım sayısı</th><th>Turnuva tipi</th><th>Tur sayısı</th></tr>${f.info.sysTable.map(x => `<tr><td>${x.min}${x.max ? ' – ' + x.max : ' ve üzeri'}</td><td>${({ 'cift-berger': 'Çift tur Berger', berger: 'Berger', isvicre: 'İsviçre sistemi' })[x.type]}</td><td>${x.rMin}${x.rMax !== x.rMin ? ' – ' + x.rMax : ''}</td></tr>`).join('')}</table></div></div>` : ''}

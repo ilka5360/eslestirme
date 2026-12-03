@@ -187,7 +187,7 @@ console.log('takım testi tamam: 18 takım, 91 sporcu');
   assert.strictEqual(m.n, 18); assert.strictEqual(tn.teams.length, 20); assert.strictEqual(new Set(tn.teams.map(t => t.mno)).size, 20); assert.strictEqual(new Set(tn.teams.map(t => t.tpn)).size, 20);
   T.removeTeam(tn, a.id); assert.strictEqual(tn.teams.length, 19); assert.deepStrictEqual(tn.teams.map(t => t.tpn).sort((x, y) => x - y), Array.from({ length: 19 }, (_, i) => i + 1));
   assert(!tn.teams.some(t => t.name === 'Atatürk Ortaokulu'));
-  tn.started = true; assert.throws(() => T.removeTeam(tn, b.id)); assert.throws(() => T.addTeam(tn, { name: 'Yeni' }));
+  tn.started = true; assert.throws(() => T.removeTeam(tn, b.id)); const late = T.addTeam(tn, { name: 'Yeni' }); assert(late.tpnManual && late.tpn > b.tpn); tn.teams.splice(tn.teams.indexOf(late), 1);
   const t2 = T.fix(JSON.parse(JSON.stringify(tn))); assert.strictEqual(t2.info.schedule[0].t, '09:30'); assert.strictEqual(t2.teams.length, 19);
   console.log('Kurulum testi tamam');
 }
@@ -309,3 +309,13 @@ console.log('v122b testleri tamam');
   Tm.resetLineup(tn, 1, t.id); assert.deepStrictEqual(Tm.roundOrder(tn, 1, t.id).map(p => p.name), ['a', 'b', 'c', 'd', 'e', 'f']);
 }
 console.log('v125 testleri tamam');
+{
+  const assert = require('assert'), T = require('../js/team.js');
+  const tn = T.newTournament({ name: 'g', kategori: 'K', birthMin: '2010-01-01', birthMax: '2015-12-31' });
+  for (let i = 0; i < 4; i++) { const t = T.addTeam(tn, { name: 'Okul ' + i }); for (let j = 0; j < 4; j++) T.addPlayer(tn, t.id, { name: `S${i}${j}`, ukd: 1500 - i * 50 - j * 10, birth: '01.01.2012' }); }
+  T.seed(tn); T.start(tn, {}); const R1 = T.pairNext(tn); R1.pairings.forEach((p, k) => T.setResult(tn, 1, k, 2));
+  const late = T.addTeam(tn, { name: 'Geç Okul' }); for (let j = 0; j < 4; j++) T.addPlayer(tn, late.id, { name: `G${j}`, ukd: 1200 - j, birth: '01.01.2012' });
+  assert.strictEqual(late.players.length, 4); assert.strictEqual(late.tpn, 5);
+  const R2 = T.pairNext(tn); assert([].concat(...R2.pairings.map(p => [p.w, p.b]), R2.byes || []).includes(late.id), 'geç eklenen takım 2. turda eşlendi');
+}
+console.log('geç ekleme testi tamam');

@@ -46,7 +46,7 @@
     <div class="card"><h3>Kategoriler</h3><div class="tblw"><table><tr><th>Kategori</th><th>Doğum aralığı</th><th>Takım</th><th>Sporcu</th><th>Durum</th><th></th></tr>${ms.map(m => `<tr><td><b>${esc(m.info.kategori)}</b></td><td>${esc(Tm.trDate(m.info.birthMin) || '…')} – ${esc(Tm.trDate(m.info.birthMax) || '…')}</td><td>${m.teams.length}</td><td>${m.teams.reduce((n, x) => n + x.players.length, 0)}</td>
       <td>${m.started ? m.rounds.length + '/' + m.settings.rounds + ' tur' : 'başlamadı'}${pend(m) ? ` <b style="color:#b00020">· ${pend(m)} yaş kararı</b>` : ''}</td><td><a class="b sm" href="#/takim/${m.id}">Aç →</a></td></tr>`).join('')}</table></div>
       <p class="muted">Genel bilgilerde yapılan değişiklikler (ad, tarih, yer, program, tur tablosu) tüm kategorilere uygulanır.</p></div>
-    ${A.tmMainInfo(ms)}`;
+    ${A.tmAddCatCard(ms)}${A.tmMainInfo(ms)}`;
   }
 
   const ageBox = (t, actName) => { actName = actName || 'tmAge';
@@ -174,8 +174,8 @@
     const lg = t.esame.slice().reverse().slice(0, 100);
     return `${tabs(t, 'esame')}
     <div class="note info">Ana liste değişiklikleri "esame listesi güncelleme" olarak kayıt altına alınır. Yönerge 8.1.1/8.1.4: ana liste sırası belirlendikten sonra değiştirilemez; bu ekranı turnuva başlamadan önce kullanın${t.started ? ' <b>(turnuva başladı: değişiklik kapalı)</b>' : ''}. Ana liste ratinge göre büyükten küçüğe sıralı olmalıdır (ratingsizler sonda). <b>Çıkar</b>, sporcuyu seçili turun maça çıkış listesinde yedeğe alır (ana listeden silmez; altındakiler bir yukarı kayar). Kaptanı <b>K</b> sütunundan işaretleyin.</div>
-    ${ageBox(t)}${t.started ? '' : `<div class="card"><h3>Takım ekle</h3><div class="row frm"><div style="flex:2 1 220px"><label>Okul / takım adı *</label><input id="te_name"></div><div><label>Antrenör</label><input id="te_coach"></div><div><label>Kaptan</label><input id="te_cap"></div><div><label>İlçe</label><input id="te_dist"></div><div><label>Telefon</label><input id="te_tel"></div></div>
-      <button class="b" data-act="tmTeamAdd" style="margin-top:8px">Takımı ekle</button> <span class="muted">Takım silinirse bağlı sporcuları da turnuvadan çıkar. Takım ekleyince/silince başlangıç sırasını yeniden hesaplamak için Takımlar sekmesindeki düğmeyi kullanın.</span></div>`}${teamPicker(t, ui)}${sel ? teamDetail(t, sel) : ''}${roundLineups(t, ui, shown)}${teams}
+    ${ageBox(t)}${`<div class="card"><h3>Takım ekle</h3><div class="row frm"><div style="flex:2 1 220px"><label>Okul / takım adı *</label><input id="te_name"></div><div><label>Antrenör</label><input id="te_coach"></div><div><label>Kaptan</label><input id="te_cap"></div><div><label>İlçe</label><input id="te_dist"></div><div><label>Telefon</label><input id="te_tel"></div></div>
+      <button class="b" data-act="tmTeamAdd" style="margin-top:8px">Takımı ekle</button> <span class="muted">${t.started ? 'Turnuva başladıktan sonra eklenen takım başlangıç sırasının sonuna yazılır ve sonraki turdan itibaren eşlenir.' : 'Takım silinirse bağlı sporcuları da turnuvadan çıkar. Takım ekleyince/silince başlangıç sırasını yeniden hesaplamak için Takımlar sekmesindeki düğmeyi kullanın.'}</span></div>`}${teamPicker(t, ui)}${sel ? teamDetail(t, sel) : ''}${roundLineups(t, ui, shown)}${teams}
     <div class="card"><h3>Değişiklik kaydı (${t.esame.length})</h3>${lg.length ? `<div class="tblw"><table>${lg.map(e => `<tr><td>${new Date(e.at).toLocaleString('tr')}</td><td>${esc(e.team)}</td><td>${esc(e.text)}</td></tr>`).join('')}</table></div>` : '<p class="muted">Henüz değişiklik yok.</p>'}</div>`;
   }
 

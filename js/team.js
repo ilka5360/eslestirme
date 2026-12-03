@@ -231,7 +231,7 @@
     if (f === 'ukd' || f === 'elo') { t.players = ratedSorted(t); renum(t); } return true;
   }
   function addPlayer(tn, tid, o) {
-    guard(tn); const { t } = find(tn, tid); if (t.players.length >= tn.settings.maxPlayers) throw new Error('Ana listede en fazla ' + tn.settings.maxPlayers + ' sporcu olabilir.');
+    const { t } = find(tn, tid); if (t.players.length >= tn.settings.maxPlayers) throw new Error('Ana listede en fazla ' + tn.settings.maxPlayers + ' sporcu olabilir.');
     const name = clean(o && o.name); if (!name) throw new Error('Ad soyad gerekli.');
     const p = { id: uid(), name, tc: clean(o.tc), ukd: Math.max(0, +o.ukd || 0), elo: Math.max(0, +o.elo || 0), birth: toISO(o.birth), birthYear: yearOf(o.birth), female: !!o.female, club: t.name, fideno: '', license: null, order: t.players.length + 1, ageOk: null };
     t.players.push(p); t.players = ratedSorted(t); renum(t); log(tn, t, `${name}: listeye eklendi (${t.players.indexOf(p) + 1}. sıra)`); return p;
@@ -256,10 +256,10 @@
   const nextMno = (tn) => tn.teams.reduce((m, t) => Math.max(m, t.mno || 0), 0) + 1;
   /** Elle takım ekleme (yalnız ilk turdan önce). */
   function addTeam(tn, o) {
-    guard(tn); let name = clean(o && o.name); if (!name) throw new Error('Okul / takım adı gerekli.');
+    let name = clean(o && o.name); if (!name) throw new Error('Okul / takım adı gerekli.');
     name = uniqueName(tn, name);   // bir okulun birden fazla takımı olabilir: aynı ad "(2)", "(3)" ile ayrılır
-    const t = { id: uid(), mno: nextMno(tn), name, captain: clean(o.captain), coach: clean(o.coach), district: clean(o.district), tel: clean(o.tel), group: clean(o.group), players: [], tpn: tn.teams.length + 1, tpnManual: false, withdrawn: false, awardOk: false };
-    tn.teams.push(t); tn.esame.push({ at: Date.now(), team: name, text: 'Takım eklendi' }); return t;
+    const t = { id: uid(), mno: nextMno(tn), name, captain: clean(o.captain), coach: clean(o.coach), district: clean(o.district), tel: clean(o.tel), group: clean(o.group), players: [], tpn: tn.started ? Math.max(0, ...tn.teams.map(x => x.tpn || 0)) + 1 : tn.teams.length + 1, tpnManual: !!tn.started, withdrawn: false, awardOk: false };
+    tn.teams.push(t); tn.esame.push({ at: Date.now(), team: name, text: tn.started ? 'Takım turnuva başladıktan sonra eklendi (başlangıç sırası en sona)' : 'Takım eklendi' }); return t;
   }
   /** Takımı ve ona bağlı tüm sporcuları turnuvadan çıkarır (yalnız ilk turdan önce). */
   function removeTeam(tn, tid) {
@@ -268,11 +268,11 @@
   }
   /** Excel'den gelen takımları (build sonucu) mevcut taslağa ekler; aynı adlı takım atlanır, Mno çakışırsa yeniden numaralanır. Eklenen takım sayısı döner. */
   function mergeTeams(tn, other) {
-    guard(tn); let n = 0; const warn = [];
+    let n = 0; const warn = [];
     other.teams.forEach(t => { const dup = tn.teams.find(x => sameName(x.name, t.name));
       if (dup && tcKey(dup) === tcKey(t)) { warn.push(`${t.name}: aynı takım zaten var (aynı sporcular), atlandı.`); return; }
       if (dup) { const nn = uniqueName(tn, t.name); warn.push(`${t.name}: aynı okulun başka bir takımı olarak "${nn}" adıyla eklendi.`); t.name = nn; t.players.forEach(p => { p.club = nn; }); }
-      if (tn.teams.some(x => x.mno === t.mno)) t.mno = nextMno(tn); t.tpn = tn.teams.length + 1; t.tpnManual = false; t.players = ratedSorted(t); renum(t); tn.teams.push(t); n++; });
+      if (tn.teams.some(x => x.mno === t.mno)) t.mno = nextMno(tn); t.tpn = tn.started ? Math.max(0, ...tn.teams.map(x => x.tpn || 0)) + 1 : tn.teams.length + 1; t.tpnManual = !!tn.started; t.players = ratedSorted(t); renum(t); tn.teams.push(t); n++; });
     return { n, warn };
   }
   function movePlayer(tn, tid, pid, dir) {
