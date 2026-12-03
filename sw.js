@@ -1,4 +1,4 @@
-const V = 'eslestirme-v119';
+const V = 'eslestirme-v120';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'engine.js', 'js/matching.js', 'js/rules.js', 'js/teamengine.js', 'js/tmout.js', 'js/team.js', 'js/model.js', 'js/template.js', 'js/importer.js', 'js/tunx.js', 'js/yardim.js', 'js/license.js', 'js/lisans-anahtar.js', 'js/lisans.js', 'js/tunxtpl.js', 'js/tunxout.js', 'js/trfout.js', 'js/yonerge.js', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'js/ratingmatch.js', 'js/xlsxout.js', 'js/cards.js', 'js/store.js', 'js/ui.js', 'js/native.js', 'js/theme.js', 'js/tview.js', 'js/tools.js', 'js/tmyon.js', 'js/tmtumx.js', 'js/tmview.js', 'js/tmwiz.js', 'logo-tsf.jpg', 'logo-bakanlik.png',
   'vendor/xlsx.min.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {

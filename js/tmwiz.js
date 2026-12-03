@@ -7,6 +7,22 @@
   const trd = (iso) => Tm.trDate(iso) || '';
     const KN = { minikb: 'Minikler (B)', minika: 'Minikler (A)', kucukler: 'Küçükler', yildizlar: 'Yıldızlar', gencler: 'Gençler' };
   const kindOf = (key) => key.replace(/-(kiz|genel)$/, '');
+  /** Kategori adı / Excel "Gr/Kategori" / TUMX grubu -> imza (tür + kız/genel). Örn. "KÜÇÜKLER KIZLAR" ve "Küçükler Kız" aynı imzayı verir; "AÇIK", "GENEL", "ERKEK" = genel. */
+  const catSig = (txt) => { const t = String(txt || '').toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ç/g, 'c').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o');
+    const kind = /minik/.test(t) ? (/\(?\s*b\s*\)?/.test(t.replace(/minikler|minik/, '')) ? 'minikb' : 'minika') : /kucuk/.test(t) ? 'kucukler' : /yildiz/.test(t) ? 'yildizlar' : /genc/.test(t) ? 'gencler' : '';
+    return kind ? kind + '|' + (/kiz/.test(t) ? 'k' : 'g') : ''; };
+  /** Takımları grup/kategori bilgisine göre ilgili kategori taslağına dağıtır; bulunamayan grup seçili kategoriye (ya da W.cur) gider. */
+  function distribute(teams) {
+    const res = {}, warn = []; let other = 0;
+    teams.forEach(t => {
+      const sig = catSig(t.group), c = sig && W.cats.find(x => catSig(x.name) === sig || (x.baseName && catSig(x.baseName + (x.female ? ' Kız' : ' Genel')) === sig));
+      let key = W.cur; if (c) { key = c.key; if (!W.sel.includes(key)) W.sel.push(key); } else if (t.group) other++;
+      const d = draft(key); try { const m = Tm.mergeTeams(d, { teams: [t] }); warn.push(...m.warn); if (m.n) { const r = (res[key] = res[key] || { teams: 0, players: 0 }); r.teams++; r.players += t.players.length; } } catch (e) { warn.push(e.message); }
+    });
+    if (other) warn.push(`${other} takımın kategorisi (grup) tanınmadı; açık kategoriye eklendi.`);
+    return { res, warn };
+  }
+  const distMsg = (d) => { const parts = Object.keys(d.res).map(k => `${(W.cats.find(x => x.key === k) || {}).name}: ${d.res[k].teams} takım, ${d.res[k].players} sporcu`); return parts.length ? parts.join(' · ') + ' eklendi.' : 'Eklenecek yeni takım yok.'; };
   const isGirl = (name) => /k[ıiİI]z/i.test(String(name));   // 'Kız' kategorisi = yalnız kız sporcular; ad değişince otomatik izlenir
   const defCats = (S) => ['kucukler', 'yildizlar', 'gencler', 'minika', 'minikb'].flatMap(k => [false, true].map(f => { const p = Tm.preset(k, S), n = KN[k]; return { key: k + (f ? '-kiz' : '-genel'), name: n + (f ? ' Kız' : ' Genel'), female: f, birthMin: p.birthMin, birthMax: p.birthMax }; }));
   let W = null;
@@ -101,14 +117,15 @@
   ACT.tmwCur = (el) => { W.cur = el.dataset.a; A.render(); };
   ACT.tmwFile = (el) => A.pickFile('.xlsx,.xls,.csv', (f) => { W.files[el.dataset.a] = f; A.render(); });
   ACT.tmwLoad = async () => {
-    try { const r = Tm.build(await rowsOf(W.files.teams), await rowsOf(W.files.players), curDraft().info), m = Tm.mergeTeams(curDraft(), r.tn);
-      W.files = { teams: null, players: null }; A.toast(`${m.n} takım eklendi.` + (m.warn.length ? ' ' + m.warn.length + ' uyarı.' : ''), 5000); A.render(); if (r.warn.length || m.warn.length) A.toast((m.warn.concat(r.warn))[0], 6000);
+    try { const r = Tm.build(await rowsOf(W.files.teams), await rowsOf(W.files.players), curDraft().info), d = distribute(r.tn.teams), w = d.warn.concat(r.warn.filter(x => !/en az|en çok|kız takımı/.test(x)));
+      W.files = { teams: null, players: null }; A.toast(distMsg(d) + (w.length ? ' ' + w.length + ' uyarı.' : ''), 7000); A.render(); if (w.length) A.toast(w[0], 6000);
     } catch (e) { A.toast(e.message || 'Excel okunamadı', 6000); } };
   ACT.tmwTumx = () => A.pickFile('.tumx,.TUMX,.tunx', async (f) => {
-    try { const r = window.TeamTumx.parse(new Uint8Array(await f.arrayBuffer())), tn = curDraft(); let nt = 0, np = 0; const warn = [];
-      r.teams.forEach(t => { try { const nt0 = Tm.addTeam(tn, { name: t.name, group: t.group }); nt++;
-        t.players.forEach(p => { try { Tm.addPlayer(tn, nt0.id, p); np++; } catch (e) { warn.push(p.name + ': ' + e.message); } }); } catch (e) { warn.push(e.message); } });
-      A.toast(`${nt} takım, ${np} sporcu eklendi.` + (warn.length ? ' ' + warn.length + ' uyarı: ' + warn[0] : ''), 7000); A.render();
+    try { const r = window.TeamTumx.parse(new Uint8Array(await f.arrayBuffer())), warn = [];
+      const teams = r.teams.map(t => ({ id: Tm.uid(), mno: 0, name: t.name, captain: '', coach: '', district: '', tel: '', group: t.group, tpn: 0, tpnManual: false, withdrawn: false, awardOk: false,
+        players: t.players.map((p, i) => ({ id: Tm.uid(), name: p.name, tc: p.tc, ukd: p.ukd, elo: p.elo, birth: p.birth, birthYear: p.birth ? +p.birth.slice(0, 4) : 0, female: !!p.female, club: t.name, fideno: '', license: null, order: i + 1, ageOk: null })) }));
+      teams.forEach((t, i) => { t.mno = 9000 + i; });
+      const d = distribute(teams); A.toast(distMsg(d) + (d.warn.length ? ' ' + d.warn.length + ' uyarı: ' + d.warn[0] : ''), 8000); A.render();
     } catch (e) { A.toast(e.message || 'Dosya okunamadı', 6000); } });
   const wact = (fn) => (el) => { try { fn(el); } catch (e) { A.toast(e.message, 5000); } A.render(); };
   ACT.tmwTeamAdd = wact(() => { const v = (k) => $id('tw_' + k).value; Tm.addTeam(curDraft(), { name: v('name'), coach: v('coach'), captain: v('cap'), district: v('dist'), tel: v('tel') }); });

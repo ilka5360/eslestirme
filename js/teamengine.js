@@ -181,11 +181,12 @@
    *  BT = masa sonucu × ağırlık (100/94/90/88). Pairing'de bd: [[beyazın, siyahın masa puanı], ...] varsa BT hesaplanır. */
   function tieBreaks(ids, rounds, opt) {
     const o = Object.assign({ byeMP: 1, byeGP: 2, weights: [100, 94, 90, 88] }, opt || {}), S = stateOf(ids, rounds, o), nR = rounds.length;
-    const bt = {}, mm = {}, byeN = {}; ids.forEach(t => { bt[t] = 0; byeN[t] = 0; });
+    const bt = {}, mm = {}, byeN = {}, sbl = {}; ids.forEach(t => { bt[t] = 0; byeN[t] = 0; sbl[t] = []; });
     rounds.forEach(r => {
       (r.pairings || []).forEach(p => {
         if (!S[p.w] || !S[p.b]) return; const gw = +p.gw || 0, gb = +p.gb || 0;
         mm[p.w + '|' + p.b] = mpOf(gw, gb, p.ff); mm[p.b + '|' + p.w] = mpOf(gb, gw, p.ff);
+        sbl[p.w].push([p.b, mpOf(gw, gb, p.ff)]); sbl[p.b].push([p.w, mpOf(gb, gw, p.ff)]);
         (p.bd || []).forEach((x, i) => { bt[p.w] += (o.weights[i] || 0) * x[0]; bt[p.b] += (o.weights[i] || 0) * x[1]; });
       });
       (r.byes || []).forEach(t => { if (S[t]) byeN[t]++; });
@@ -197,7 +198,7 @@
       const unplayed = nR - S[t].n - byeN[t]; for (let i = 0; i < unplayed; i++) v.push(0);
       // aynı rakibe iki kez karşı oynama (çift Berger) için played kümesi yetmez: maç sayısı kadar girdi
       while (v.length < nR) v.push(0);
-      v.sort((a, b) => a - b); out[t] = { mp: S[t].mp, gp: S[t].gp, n: S[t].n, mpsum: v.slice(1).reduce((a, b) => a + b, 0), bt: bt[t], res: 0 };
+      v.sort((a, b) => a - b); out[t] = { mp: S[t].mp, gp: S[t].gp, n: S[t].n, mpsum: v.slice(1).reduce((a, b) => a + b, 0), bt: bt[t], res: 0, sb: sbl[t].reduce((a, [u, m]) => a + (S[u] ? S[u].mp : 0) * m / 2, 0) };   // sb: Sonneborn-Berger (rakip MP × alınan MP/2)
     });
     const byMp = {}; ids.forEach(t => { (byMp[S[t].mp] = byMp[S[t].mp] || []).push(t); });
     Object.values(byMp).forEach(g => {
@@ -208,13 +209,16 @@
     return out;
   }
   /** Sıralama: MP, Res., MPSum, BT; tümü eşitse ortak sıra (rank) verilir. tpn: {id: sıra no}. */
+  const TB_KEYS = ['res', 'mpsum', 'bt', 'gp', 'sb'], TB_DEFAULT = ['res', 'mpsum', 'bt', 'gp'];
+  const cleanOrder = (o) => { const r = []; (Array.isArray(o) ? o : TB_DEFAULT).forEach(k => { if (TB_KEYS.includes(k) && !r.includes(k)) r.push(k); }); return r; };
+  /** opt.order: MP'den sonra uygulanacak eşitlik bozma ölçütleri (sıralı); en sonda kura = başlangıç sırası. */
   function rank(ids, rounds, tpn, opt) {
-    const tb = tieBreaks(ids, rounds, opt), k = (t) => [tb[t].mp, tb[t].res, tb[t].mpsum, tb[t].bt, tb[t].gp];   // son ölçüt: masa puanı (Esaslar 5; sonra kura = başlangıç sırası)
-    const list = ids.slice().sort((a, b) => { const x = k(a), y = k(b); for (let i = 0; i < 5; i++) if (x[i] !== y[i]) return y[i] - x[i]; return tpn[a] - tpn[b]; });
+    const order = cleanOrder(opt && opt.order), tb = tieBreaks(ids, rounds, opt), k = (t) => [tb[t].mp].concat(order.map(c => tb[t][c]));
+    const list = ids.slice().sort((a, b) => { const x = k(a), y = k(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return y[i] - x[i]; return tpn[a] - tpn[b]; });
     let r = 0; list.forEach((t, i) => { if (!i || k(t).some((v, j) => v !== k(list[i - 1])[j])) r = i + 1; tb[t].rank = r; });
     return list.map(t => Object.assign({ id: t }, tb[t]));
   }
 
-  const API = { tieBreaks, rank, plan, pairSwiss, pairBerger, stateOf, mpOf };
+  const API = { TB_KEYS, TB_DEFAULT, cleanOrder, tieBreaks, rank, plan, pairSwiss, pairBerger, stateOf, mpOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.TeamEngine = API;
 })(typeof window !== 'undefined' ? window : globalThis);
