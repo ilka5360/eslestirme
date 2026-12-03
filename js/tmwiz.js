@@ -13,14 +13,17 @@
     return kind ? kind + '|' + (/kiz/.test(t) ? 'k' : 'g') : ''; };
   /** Takımları grup/kategori bilgisine göre ilgili kategori taslağına dağıtır; bulunamayan grup seçili kategoriye (ya da W.cur) gider. */
   function distribute(teams) {
-    const res = {}, warn = []; let other = 0;
+    const res = {}, warn = []; let skipped = 0; const skippedCats = {};
     teams.forEach(t => {
       const sig = catSig(t.group), c = sig && W.cats.find(x => catSig(x.name) === sig || (x.baseName && catSig(x.baseName + (x.female ? ' Kız' : ' Genel')) === sig));
-      let key = W.cur; if (c) { key = c.key; if (!W.sel.includes(key)) W.sel.push(key); } else if (t.group) other++;
+      let key;
+      if (!t.group) key = W.cur;                                   // kategori bilgisi yoksa açık kategoriye
+      else if (c && W.sel.includes(c.key)) key = c.key;            // yalnız başlangıçta seçilen kategoriler alınır
+      else { skipped++; skippedCats[t.group] = (skippedCats[t.group] || 0) + 1; return; }
       const d = draft(key); try { const m = Tm.mergeTeams(d, { teams: [t] }); warn.push(...m.warn); if (m.n) { const r = (res[key] = res[key] || { teams: 0, players: 0 }); r.teams++; r.players += t.players.length; } } catch (e) { warn.push(e.message); }
     });
-    if (other) warn.push(`${other} takımın kategorisi (grup) tanınmadı; açık kategoriye eklendi.`);
-    return { res, warn };
+    if (skipped) warn.unshift(`Seçili olmayan kategorilerdeki ${skipped} takım alınmadı (${Object.keys(skippedCats).map(k => k + ': ' + skippedCats[k]).join(', ')}).`);
+    return { res, warn, skipped };
   }
   const distMsg = (d) => { const parts = Object.keys(d.res).map(k => `${(W.cats.find(x => x.key === k) || {}).name}: ${d.res[k].teams} takım, ${d.res[k].players} sporcu`); return parts.length ? parts.join(' · ') + ' eklendi.' : 'Eklenecek yeni takım yok.'; };
   const isGirl = (name) => /k[ıiİI]z/i.test(String(name));   // 'Kız' kategorisi = yalnız kız sporcular; ad değişince otomatik izlenir
@@ -28,11 +31,18 @@
   let W = null;
   const reset = () => { W = { step: 1, info: Tm.fixInfo({ season: 0 }), cats: defCats(0), sel: [], drafts: {}, cur: '', files: { teams: null, players: null }, yon: null, yonFile: '', sysTable: [] }; };
   const isWiz = () => A.route().team === 'yeni';
-  const target = () => (isWiz() ? W.info : (A.db().teams || {})[A.route().team].info);
-  const touch = () => { if (!isWiz()) A.save(); };
+  const isGrp = () => A.route().team === 'grup';
+  const grpMembers = () => Object.values(A.db().teams || {}).filter(x => x.groupId === A.route().tab).sort((a, b) => (a.created || 0) - (b.created || 0));
+  const target = () => (isWiz() ? W.info : isGrp() ? grpMembers()[0].info : (A.db().teams || {})[A.route().team].info);
+  const SHARED = ['date', 'dateEnd', 'place', 'city', 'district', 'organizer', 'director', 'directorTel', 'arbiter', 'deadline', 'tempo', 'season', 'refYear', 'forfeitMin', 'lineupMin', 'appealMin'];
+  /** Ana turnuva sayfasındaki genel bilgiler tüm kategorilere yansıtılır (kategoriye özgü alanlar hariç). */
+  function propagate() { if (!isGrp()) return; const ms = grpMembers(), f = ms[0].info;
+    ms.slice(1).forEach(m => { SHARED.forEach(k => { m.info[k] = f[k]; }); m.info.schedule = JSON.parse(JSON.stringify(f.schedule || [])); m.info.sysTable = JSON.parse(JSON.stringify(f.sysTable || [])); });
+    ms.forEach(m => { m.info.mainName = f.mainName; m.info.name = (f.mainName + ' – ' + m.info.kategori).slice(0, 120); }); }
+  const touch = () => { if (!isWiz()) { propagate(); A.save(); } };
 
   /* ---------- ortak: bilgi alanları ve program ---------- */
-  const fld = (k, l, ph, type, w) => `<div style="${w ? 'flex:' + w : ''}"><label>${l}</label><input data-act="tmwInfo" data-a="${k}" type="${type || 'text'}" value="${esc(((target() || {})[k]) == null ? '' : target()[k])}" ${ph ? `placeholder="${esc(ph)}"` : ''} maxlength="120"></div>`;
+  const fld = (k, l, ph, type, w) => `<div style="${w ? 'flex:' + w : ''}"><label>${l}</label><input data-act="tmwInfo" data-a="${k}" type="${type || 'text'}" value="${esc((k === 'name' && isGrp() ? target().mainName : (target() || {})[k]) == null ? '' : (k === 'name' && isGrp() ? target().mainName : target()[k]))}" ${ph ? `placeholder="${esc(ph)}"` : ''} maxlength="120"></div>`;
   function infoForm() {
     return `<div class="row frm">${fld('name', 'Turnuva adı *', 'Örn. 2024 – 2025 Okullar Arası Mahalli Küçükler-Yıldızlar Satranç Yarışması', '', '3 1 320px')}${fld('date', 'Başlama tarihi', '', 'date')}${fld('dateEnd', 'Bitiş tarihi', '', 'date')}</div>
       <div class="row frm" style="margin-top:10px">${fld('place', 'Yer', 'Yenişehir Spor Salonu')}${fld('city', 'İl', 'Rize')}${fld('district', 'İlçe', 'Merkez')}${fld('tempo', 'Zaman kontrolü', '45+30')}</div>
@@ -48,7 +58,7 @@
       <button class="b sm sec" data-act="tmwSchAdd" style="margin-top:6px">+ Satır ekle</button> <span class="muted">Tur numarası verilen satırlar, tur ekranında tur saati olarak görünür.</span>`;
   }
   ACT.tmwInfo = (el) => { const k = el.dataset.a, I0 = target(), v = el.value.trim();
-    if (['season', 'forfeitMin', 'lineupMin', 'appealMin'].includes(k)) I0[k] = Math.max(0, Math.round(+v) || 0); else I0[k] = v;
+    if (k === 'name' && isGrp()) I0.mainName = v || I0.mainName; else if (['season', 'forfeitMin', 'lineupMin', 'appealMin'].includes(k)) I0[k] = Math.max(0, Math.round(+v) || 0); else I0[k] = v;
     if (k === 'season' && isWiz()) { I0.refYear = I0.season + 1; if (I0.season > 1990) W.cats.forEach(c => { const p = Tm.preset(kindOf(c.key), I0.season); if (!c.custom && !W.yon) { c.birthMin = p.birthMin; c.birthMax = p.birthMax; } }); A.render(); }
     touch(); };
   ACT.tmwSch = (el) => { const [i, f] = el.dataset.a.split('|'), e = target().schedule[+i]; if (!e) return; e[f] = f === 'round' ? Math.max(0, Math.min(20, +el.value || 0)) : el.value.trim(); touch(); };
@@ -97,7 +107,7 @@
     if (!W.sel.length) return `<div class="note err">Önce 1. adımda en az bir kategori işaretleyin.</div>`;
     if (!W.sel.includes(W.cur)) W.cur = W.sel[0];
     const chips = `<div class="row noprint" style="gap:6px;margin-bottom:8px">${W.sel.map(k => { const c = W.cats.find(x => x.key === k), n = (W.drafts[k] || { teams: [] }).teams.length; return `<button class="b ${k === W.cur ? '' : 'sec'} sm" data-act="tmwCur" data-a="${k}">${esc(c.name)} (${n})</button>`; }).join('')}</div>`;
-    const tn = curDraft(), pl = tn.teams.reduce((a, m) => a + m.players.length, 0), warn = Tm.validate(tn);
+    const tn = curDraft(), pl = tn.teams.reduce((a, m) => a + m.players.length, 0), warn = Tm.validate(tn).filter(w => !/kategori(den| aralığından)/.test(w));
     const exc = `<div class="card"><h3>Excel’den ekle <small class="muted">(${esc(W.cats.find(x => x.key === W.cur).name)})</small></h3>
       <div class="row tight"><button class="b sec" data-act="tmwFile" data-a="teams">${W.files.teams ? '✓ ' + esc(W.files.teams.name) : 'Takım listesi (Excel) seç'}</button><button class="b sec" data-act="tmwFile" data-a="players">${W.files.players ? '✓ ' + esc(W.files.players.name) : 'Sporcu listesi (Excel) seç'}</button><button class="b" data-act="tmwLoad" ${W.files.teams && W.files.players ? '' : 'disabled'}>Listeye ekle</button></div>
       <div class="row tight"><button class="b sec" data-act="tmwTumx">Swiss-Manager paketi (.TUMX) yükle</button></div>
@@ -110,10 +120,13 @@
       ${m.players.length ? `<div class="tblw"><table><tr><th>#</th><th>Ad Soyad</th><th>T.C. No</th><th>Doğum</th><th>UKD</th><th>ELO</th><th></th></tr>${m.players.map((p, i) => `<tr><td>${i + 1}${i >= 4 ? ' <span class="muted">(yedek)</span>' : ''}</td><td>${esc(p.name)}${Tm.ageIssue(tn.info, p) ? ' <span title="Yaş aralığı dışında">⚠</span>' : ''}</td><td>${esc(p.tc)}</td><td>${esc(trd(p.birth) || p.birthYear || '')}</td><td>${p.ukd || ''}</td><td>${p.elo || ''}</td><td><button class="b sm sec" data-act="tmwPlDel" data-a="${m.id}|${p.id}">Sil</button></td></tr>`).join('')}</table></div>` : '<p class="muted">Sporcu yok.</p>'}
       ${m.players.length < tn.settings.maxPlayers ? `<div class="row frm" style="margin-top:6px"><input id="tp_n_${m.id}" placeholder="Ad Soyad" style="width:190px"><input id="tp_t_${m.id}" placeholder="T.C. No" style="width:120px"><input id="tp_b_${m.id}" placeholder="Doğum gg.aa.yyyy" style="width:140px"><input id="tp_u_${m.id}" placeholder="UKD" type="number" style="width:80px"><input id="tp_e_${m.id}" placeholder="ELO" type="number" style="width:80px"><button class="b sm" data-act="tmwPlAdd" data-a="${m.id}">Sporcu ekle</button></div>` : ''}` : ''}</div>`).join('');
     const tog = tn.teams.length ? `<div class="card noprint"><button class="b sm sec" data-act="tmwTogAll" data-a="1">Tüm sporcuları aç</button> <button class="b sm sec" data-act="tmwTogAll" data-a="0">Tümünü kapat</button> <span class="muted">Takım adına veya + işaretine tıklayınca sporcular açılır.</span></div>` : '';
-    return chips + exc + man + `<div class="card">${tn.teams.length} takım · ${pl} sporcu</div>${warn.length ? `<div class="note err"><b>Kayıt uyarıları (${warn.length})</b><ul>${warn.slice(0, 30).map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}${tog}${rows}`;
+    return chips + exc + man + `<div class="card">${tn.teams.length} takım · ${pl} sporcu</div>${A.tmAgeBox(tn, 'tmwAge')}${warn.length ? `<div class="note err"><b>Kayıt uyarıları (${warn.length})</b><ul>${warn.slice(0, 30).map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}${tog}${rows}`;
   }
   ACT.tmwTog = (el) => { const o = (W.open = W.open || {}); o[el.dataset.a] = !o[el.dataset.a]; A.render(); };
   ACT.tmwTogAll = (el) => { const o = (W.open = W.open || {}); curDraft().teams.forEach(m => { o[m.id] = el.dataset.a === '1'; }); A.render(); };
+  ACT.tmwAge = (el) => { const tn = curDraft(), [a, b, ok] = el.dataset.a.split('|');
+    if (ok === '1') return A.tmAgeDialog(tn, a, b, () => A.render());
+    try { Tm.ageDecision(tn, a, b, false); } catch (e) { A.toast(e.message, 5000); } A.render(); };
   ACT.tmwCur = (el) => { W.cur = el.dataset.a; A.render(); };
   ACT.tmwFile = (el) => A.pickFile('.xlsx,.xls,.csv', (f) => { W.files[el.dataset.a] = f; A.render(); });
   ACT.tmwLoad = async () => {
@@ -143,10 +156,10 @@
       <p class="muted">Oluşturunca her kategori ayrı bir takım turnuvası olur. Yaş aralığı dışı sporcular ve kadro uyarıları turnuva sayfasındaki kayıt kontrolünde onayınızı bekler; başlangıç sırası ve turnuva başlatma orada yapılır.</p></div>`;
   }
   ACT.tmwCreate = () => {
-    const made = [];
+    const made = [], gid = Tm.uid();
     W.sel.forEach(k => { const tn = draft(k); tn.esame = []; tn.info = Tm.fixInfo(Object.assign({}, tn.info, W.info, { kategori: W.cats.find(x => x.key === k).name, birthMin: W.cats.find(x => x.key === k).birthMin, birthMax: W.cats.find(x => x.key === k).birthMax, femaleOnly: W.cats.find(x => x.key === k).female, sysTable: W.sysTable }));
-      tn.info.name = (W.info.name + ' – ' + W.cats.find(x => x.key === k).name).slice(0, 120); if (tn.teams.length) Tm.seed(tn); (A.db().teams = A.db().teams || {})[tn.id] = tn; made.push(tn); });
-    A.save(); const first = made[0]; W = null; A.toast(made.length + ' takım turnuvası oluşturuldu.', 4000); A.go('takim/' + (made.length === 1 ? first.id : ''));
+      tn.info.mainName = W.info.name; tn.groupId = gid; tn.info.name = (W.info.name + ' – ' + W.cats.find(x => x.key === k).name).slice(0, 120); if (tn.teams.length) Tm.seed(tn); (A.db().teams = A.db().teams || {})[tn.id] = tn; made.push(tn); });
+    A.save(); const first = made[0]; W = null; A.toast(made.length + ' takım turnuvası oluşturuldu.', 4000); A.go('takim/grup/' + gid);
   };
 
   /* ---------- sihirbaz iskeleti ---------- */
@@ -162,6 +175,12 @@
   ACT.tmwGo = (el) => { const to = +el.dataset.a; if (!to) { W = null; return A.go('takim'); }
     if (W.step === 1 && to > 1) { if (!W.info.name.trim()) return A.toast('Turnuva adı girin.'); if (!W.sel.length) return A.toast('En az bir kategori işaretleyin.'); }
     W.step = to; A.render(); window.scrollTo(0, 0); };
+
+  /** Ana turnuva sayfası: genel bilgi formu, kategori özeti, 8.2 tablosu ve zaman çizelgesi (tüm kategoriler için ortak). */
+  A.tmMainInfo = (ms) => { const f = ms[0];
+    return `<div class="card"><h3>Turnuva bilgileri</h3>${infoForm()}</div>
+    ${(f.info.sysTable || []).length ? `<div class="card"><h3>Turnuva tipi ve tur sayısı <small class="muted">(yönerge 8.2)</small></h3><div class="tblw"><table><tr><th>Takım sayısı</th><th>Turnuva tipi</th><th>Tur sayısı</th></tr>${f.info.sysTable.map(x => `<tr><td>${x.min}${x.max ? ' – ' + x.max : ' ve üzeri'}</td><td>${({ 'cift-berger': 'Çift tur Berger', berger: 'Berger', isvicre: 'İsviçre sistemi' })[x.type]}</td><td>${x.rMin}${x.rMax !== x.rMin ? ' – ' + x.rMax : ''}</td></tr>`).join('')}</table></div></div>` : ''}
+    <div class="card"><h3>Zaman çizelgesi</h3>${schedForm()}</div>`; };
 
   /* ---------- kayıtlı turnuvanın Bilgi sekmesi ---------- */
   A.tmInfoTab = (t) => `<div class="card"><h3>Turnuva bilgileri</h3>${infoForm()}<p class="muted">Kategori: <b>${esc(t.info.kategori || '-')}</b> · doğum aralığı ${esc(trd(t.info.birthMin) || '…')} – ${esc(trd(t.info.birthMax) || '…')}${t.info.femaleOnly ? ' · yalnız kız' : ''}</p></div>

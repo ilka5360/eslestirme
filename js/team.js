@@ -98,7 +98,7 @@
   /** Turnuva bilgisi: bilinen alanlar temizlenerek alınır (yedekten/yönergeden gelen veri için). */
   function fixInfo(raw) {
     const r = raw && typeof raw === 'object' ? raw : {}, o = { name: clean(r.name) || 'Takım turnuvası', date: iso10(r.date), dateEnd: iso10(r.dateEnd), place: clean(r.place), city: clean(r.city), district: clean(r.district),
-      organizer: clean(r.organizer), director: clean(r.director), directorTel: clean(r.directorTel), arbiter: clean(r.arbiter), deadline: clean(r.deadline), tempo: clean(r.tempo), kategori: clean(r.kategori),
+      organizer: clean(r.organizer), director: clean(r.director), directorTel: clean(r.directorTel), arbiter: clean(r.arbiter), deadline: clean(r.deadline), tempo: clean(r.tempo), kategori: clean(r.kategori), mainName: clean(r.mainName),
       season: +r.season || 0, refYear: +r.refYear || new Date().getFullYear(), forfeitMin: Math.max(0, +r.forfeitMin || 15), lineupMin: Math.max(0, +r.lineupMin || 30), appealMin: Math.max(0, +r.appealMin || 15),
       birthMin: iso10(r.birthMin), birthMax: iso10(r.birthMax), femaleOnly: !!r.femaleOnly };
     o.schedule = (Array.isArray(r.schedule) ? r.schedule : []).slice(0, 60).map(e => ({ d: iso10(e && e.d), t: tm5(e && e.t), t2: tm5(e && e.t2), label: clean(e && e.label), note: clean(e && e.note), round: +(e && e.round) > 0 ? Math.min(+e.round, 20) : 0 }));
@@ -183,6 +183,7 @@
         if (!p.birth && !p.birthYear) w.push(`${t.name} / ${p.name}: doğum tarihi yok.`);
         const ai = ageIssue(inf, p), dd = trDate(p.birth || p.birthYear);
         if (ai === 'old') w.push(`${t.name} / ${p.name}: doğum tarihi (${dd}) kategori aralığından BÜYÜK – oynayamaz, listeden çıkarılmalı.`);
+        else if (ai === 'toofar') w.push(`${t.name} / ${p.name}: doğum tarihi (${dd}) kategoriden 1 yaştan fazla küçük (terfi yalnız 1 yaşla sınırlı) – oynayamaz, listeden çıkarılmalı.`);
         else if (ai === 'young' && p.ageOk !== true) w.push(`${t.name} / ${p.name}: doğum tarihi (${dd}) kategori aralığından küçük – terfi onayı ve terfi lisansı kontrolü bekliyor.`);
         if (p.license === false) w.push(`${t.name} / ${p.name}: lisansı yok.`);
         if (p.tc) { if (tcs.has(p.tc)) w.push(`${p.name}: aynı T.C. kimlik no ${tcs.get(p.tc)} takımında da kayıtlı.`); else tcs.set(p.tc, t.name); }
@@ -222,12 +223,14 @@
     const old = t[f] || ''; if (old === v) return false; t[f] = v; if (f === 'name') t.players.forEach(p => { p.club = v; });
     tn.esame.push({ at: Date.now(), team: t.name, text: `${TFIELDS[f]}: ${old || '-'} → ${v || '-'}` }); return true;
   }
+  const uniqueName = (tn, name) => { if (!tn.teams.some(t => sameName(t.name, name))) return name; for (let i = 2; i < 50; i++) { const c = `${name} (${i})`; if (!tn.teams.some(t => sameName(t.name, c))) return c; } return name + ' (' + Date.now() + ')'; };
+  const tcKey = (t) => t.players.map(p => p.tc || p.name).sort().join('|');
   const sameName = (a, b) => String(a).toLocaleLowerCase('tr') === String(b).toLocaleLowerCase('tr');
   const nextMno = (tn) => tn.teams.reduce((m, t) => Math.max(m, t.mno || 0), 0) + 1;
   /** Elle takım ekleme (yalnız ilk turdan önce). */
   function addTeam(tn, o) {
-    guard(tn); const name = clean(o && o.name); if (!name) throw new Error('Okul / takım adı gerekli.');
-    if (tn.teams.some(t => sameName(t.name, name))) throw new Error('Bu adla bir takım zaten var: ' + name);
+    guard(tn); let name = clean(o && o.name); if (!name) throw new Error('Okul / takım adı gerekli.');
+    name = uniqueName(tn, name);   // bir okulun birden fazla takımı olabilir: aynı ad "(2)", "(3)" ile ayrılır
     const t = { id: uid(), mno: nextMno(tn), name, captain: clean(o.captain), coach: clean(o.coach), district: clean(o.district), tel: clean(o.tel), group: clean(o.group), players: [], tpn: tn.teams.length + 1, tpnManual: false, withdrawn: false, awardOk: false };
     tn.teams.push(t); tn.esame.push({ at: Date.now(), team: name, text: 'Takım eklendi' }); return t;
   }
@@ -239,7 +242,9 @@
   /** Excel'den gelen takımları (build sonucu) mevcut taslağa ekler; aynı adlı takım atlanır, Mno çakışırsa yeniden numaralanır. Eklenen takım sayısı döner. */
   function mergeTeams(tn, other) {
     guard(tn); let n = 0; const warn = [];
-    other.teams.forEach(t => { if (tn.teams.some(x => sameName(x.name, t.name))) { warn.push(`${t.name}: aynı adlı takım zaten var, atlandı.`); return; }
+    other.teams.forEach(t => { const dup = tn.teams.find(x => sameName(x.name, t.name));
+      if (dup && tcKey(dup) === tcKey(t)) { warn.push(`${t.name}: aynı takım zaten var (aynı sporcular), atlandı.`); return; }
+      if (dup) { const nn = uniqueName(tn, t.name); warn.push(`${t.name}: aynı okulun başka bir takımı olarak "${nn}" adıyla eklendi.`); t.name = nn; t.players.forEach(p => { p.club = nn; }); }
       if (tn.teams.some(x => x.mno === t.mno)) t.mno = nextMno(tn); t.tpn = tn.teams.length + 1; t.tpnManual = false; tn.teams.push(t); n++; });
     return { n, warn };
   }
@@ -439,7 +444,7 @@
   /** Güvenli kopya: bilinmeyen alanlar atılır (yedekten gelen veri için). */
   function fix(raw) {
     const base = newTournament(raw && raw.info); const o = Object.assign(base, { id: ID_RE.test(String(raw && raw.id)) ? String(raw.id) : base.id });
-    o.created = +raw.created || base.created; o.status = ['aktif', 'tamamlandi', 'arsiv'].includes(raw.status) ? raw.status : 'aktif';
+    o.groupId = ID_RE.test(String(raw && raw.groupId)) ? String(raw.groupId) : ''; o.created = +raw.created || base.created; o.status = ['aktif', 'tamamlandi', 'arsiv'].includes(raw.status) ? raw.status : 'aktif';
     o.settings = Object.assign(base.settings, raw.settings || {}); o.settings.tieOrder = eng().cleanOrder(o.settings.tieOrder); o.started = !!raw.started; o.esame = (Array.isArray(raw.esame) ? raw.esame : []).slice(-500).map(e => ({ at: +e.at || 0, team: clean(e.team), text: clean(e.text) })); o.rounds = [];
     o.teams = (Array.isArray(raw.teams) ? raw.teams : []).map(t => ({ id: ID_RE.test(String(t.id)) ? String(t.id) : uid(), mno: +t.mno || 0, name: clean(t.name), captain: clean(t.captain), coach: clean(t.coach),
       district: clean(t.district), tel: clean(t.tel), group: clean(t.group), tpn: +t.tpn || 0, tpnManual: !!t.tpnManual, withdrawn: !!t.withdrawn, awardOk: t.awardOk === true,
