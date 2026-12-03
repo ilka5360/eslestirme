@@ -296,3 +296,16 @@ console.log('v122 testleri tamam');
   const src = require('fs').readFileSync(__dirname + '/../js/team.js', 'utf8'); assert(/'F\+', 'F-', 'FF'/.test(src));
 }
 console.log('v122b testleri tamam');
+{
+  const assert = require('assert'), Tm = require('../js/team.js');
+  const tn = Tm.newTournament({ name: 'y' }); Tm.addTeam(tn, { name: 'B Okulu' }); const t = tn.teams[0];
+  ['a', 'b', 'c', 'd', 'e', 'f'].forEach((n, i) => Tm.addPlayer(tn, t.id, { name: n, ukd: 1600 - i * 100, birth: '01.01.2012' }));
+  const nm = (x) => x.map(id => id && t.players.find(p => p.id === id).name), P = (n) => t.players.find(p => p.name === n).id;
+  Tm.setCaptain(tn, t.id, P('a')); Tm.setCaptain(tn, t.id, P('c'), 2);
+  assert.strictEqual(Tm.captainNameFor(tn, 1, t), 'a'); assert.strictEqual(Tm.captainNameFor(tn, 2, t), 'c'); assert.strictEqual(Tm.captainNameFor(tn, 3, t), 'c');
+  Tm.benchPlayer(tn, 1, t.id, P('a')); Tm.benchPlayer(tn, 1, t.id, P('b'));
+  assert.deepStrictEqual(nm(Tm.defaultSlots(tn, 1, t.id)), ['c', 'd', 'e', 'f']); assert.deepStrictEqual(Tm.roundOrder(tn, 1, t.id).map(p => p.name), ['c', 'd', 'e', 'f', 'a', 'b']);
+  Tm.promotePlayer(tn, 1, t.id, P('b')); assert.deepStrictEqual(Tm.roundOrder(tn, 1, t.id).map(p => p.name), ['b', 'c', 'd', 'e', 'a', 'f']);
+  Tm.resetLineup(tn, 1, t.id); assert.deepStrictEqual(Tm.roundOrder(tn, 1, t.id).map(p => p.name), ['a', 'b', 'c', 'd', 'e', 'f']);
+}
+console.log('v125 testleri tamam');
