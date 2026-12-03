@@ -362,6 +362,7 @@
     const ids = cur.filter(id => id && id !== p.id);
     for (const q of t.players) { if (ids.length >= 4) break; if (q.id !== p.id && !bar.has(q.id) && !ids.includes(q.id) && !cur.includes(q.id)) ids.push(q.id); }
     ids.sort((a, b) => idx(a) - idx(b)); while (ids.length < 4) ids.push(null);
+    const b = ((tn.bench = tn.bench || {})[round] = tn.bench[round] || {}); b[tid] = (b[tid] || []).filter(x => x !== p.id).concat(p.id);
     return applySlots(tn, round, tid, ids, `${p.name}: ${round}. tur maça çıkış listesinde yedeğe alındı`);
   }
   /** Yedekteki sporcuyu asile alır: listedeki en alt sıradaki asil sporcunun yerine geçer. */
@@ -371,6 +372,7 @@
     if (cur.includes(p.id)) throw new Error('Sporcu zaten asil listede.');
     const ids = cur.filter(Boolean); if (ids.length >= 4) ids.sort((a, b) => idx(a) - idx(b)), ids.pop();
     ids.push(p.id); ids.sort((a, b) => idx(a) - idx(b)); while (ids.length < 4) ids.push(null);
+    if (tn.bench && tn.bench[round] && tn.bench[round][tid]) tn.bench[round][tid] = tn.bench[round][tid].filter(x => x !== p.id);
     return applySlots(tn, round, tid, ids, `${p.name}: ${round}. tur maça çıkış listesinde asile alındı`);
   }
   function applySlots(tn, round, tid, ids, text) {
@@ -378,6 +380,13 @@
     if (R && R.pairings && R.pairings.some(x => x.w === tid || x.b === tid)) setLineup(tn, round, tid, ids);
     else { if (R) { R.lineups = R.lineups || {}; R.lineups[tid] = ids; } tn.plan = tn.plan || {}; (tn.plan[round] = tn.plan[round] || {})[tid] = ids; }
     log(tn, t, text); return ids;
+  }
+  /** Turun maça çıkış sırası: önce 4 asil (ana liste sırasıyla), sonra yedekler; yedeğe alınanlar listenin en altında (alınış sırasıyla). */
+  function roundOrder(tn, round, tid) {
+    const t = tn.teams.find(x => x.id === tid), R = tn.rounds[round - 1];
+    const sl = ((R && R.lineups && R.lineups[tid]) || defaultSlots(tn, round, tid)).filter(Boolean), by = (id) => t.players.find(p => p.id === id);
+    const bn = ((tn.bench && tn.bench[round] && tn.bench[round][tid]) || []).filter(id => by(id) && !sl.includes(id));
+    return sl.map(by).concat(t.players.filter(p => !sl.includes(p.id) && !bn.includes(p.id)), bn.map(by));
   }
   function ensureLineups(tn, round) {
     const r = tn.rounds[round - 1]; if (!r) return; r.lineups = r.lineups || {};
@@ -423,7 +432,7 @@
     p.ff = false; const bd = []; let ok = true;
     plan.forEach((b, k) => {
       if (!b.white && !b.black) bd.push([0, 0]); else if (!b.white) bd.push([0, 1]); else if (!b.black) bd.push([1, 0]);
-      else { const v = p.bres[k]; if (v === '' || v == null) { ok = false; bd.push(null); } else bd.push([+v, 1 - +v]); }
+      else { const v = p.bres[k]; if (v === '' || v == null) { ok = false; bd.push(null); } else if (v === 'F+') bd.push([1, 0]); else if (v === 'F-') bd.push([0, 1]); else if (v === 'FF') bd.push([0, 0]); else bd.push([+v, 1 - +v]); }
     });
     if (!ok) { p.bd = null; p.gw = p.gb = null; return p; }
     p.bd = bd; p.gw = bd.reduce((a, x) => a + x[0], 0); p.gb = bd.reduce((a, x) => a + x[1], 0); return p;
@@ -432,7 +441,7 @@
   function setBoard(tn, round, idx, k, v) {
     const r = tn.rounds[round - 1], p = r && r.pairings[idx]; if (!p) throw new Error('Eşleşme bulunamadı.');
     if (!(k >= 0 && k < 4)) throw new Error('Geçersiz masa.');
-    if (v !== '' && v != null && !['0', '0.5', '1'].includes(String(v))) throw new Error('Masa sonucu 1, ½ veya 0 olmalı.');
+    if (v !== '' && v != null && !['0', '0.5', '1', 'F+', 'F-', 'FF'].includes(String(v))) throw new Error('Masa sonucu 1, 1/2, 0, +/-, -/+ veya -/- olmalı.');
     p.bres = (p.bres && p.bres.length === 4) ? p.bres : ['', '', '', '']; p.bres[k] = v == null ? '' : String(v);
     return recompute(tn, round, idx);
   }
@@ -491,7 +500,7 @@
   function fix(raw) {
     const base = newTournament(raw && raw.info); const o = Object.assign(base, { id: ID_RE.test(String(raw && raw.id)) ? String(raw.id) : base.id });
     o.groupId = ID_RE.test(String(raw && raw.groupId)) ? String(raw.groupId) : ''; o.created = +raw.created || base.created; o.status = ['aktif', 'tamamlandi', 'arsiv'].includes(raw.status) ? raw.status : 'aktif';
-    o.settings = Object.assign(base.settings, raw.settings || {}); o.settings.tieOrder = eng().cleanOrder(o.settings.tieOrder); o.started = !!raw.started; o.plan = (raw.plan && typeof raw.plan === 'object') ? raw.plan : {}; o.esame = (Array.isArray(raw.esame) ? raw.esame : []).slice(-500).map(e => ({ at: +e.at || 0, team: clean(e.team), text: clean(e.text) })); o.rounds = [];
+    o.settings = Object.assign(base.settings, raw.settings || {}); o.settings.tieOrder = eng().cleanOrder(o.settings.tieOrder); o.started = !!raw.started; o.plan = (raw.plan && typeof raw.plan === 'object') ? raw.plan : {}; o.bench = (raw.bench && typeof raw.bench === 'object') ? raw.bench : {}; o.esame = (Array.isArray(raw.esame) ? raw.esame : []).slice(-500).map(e => ({ at: +e.at || 0, team: clean(e.team), text: clean(e.text) })); o.rounds = [];
     o.teams = (Array.isArray(raw.teams) ? raw.teams : []).map(t => ({ id: ID_RE.test(String(t.id)) ? String(t.id) : uid(), mno: +t.mno || 0, name: clean(t.name), captain: clean(t.captain), coach: clean(t.coach),
       district: clean(t.district), tel: clean(t.tel), group: clean(t.group), tpn: +t.tpn || 0, tpnManual: !!t.tpnManual, withdrawn: !!t.withdrawn, awardOk: t.awardOk === true, captainId: ID_RE.test(String(t.captainId || '')) ? String(t.captainId) : '',
       players: (Array.isArray(t.players) ? t.players : []).map((p, i) => ({ id: ID_RE.test(String(p.id)) ? String(p.id) : uid(), name: clean(p.name), tc: clean(p.tc), ukd: +p.ukd || 0, elo: +p.elo || 0,
@@ -514,6 +523,6 @@
     return o;
   }
 
-  const API = { ratedSorted, ratingSorted, startRank, sortByRating, setCaptain, captainOf, captainName, benchPlayer, promotePlayer, TB_LABEL, TB_SHORT, tbOrder, setTieOrder, editTeam, fixInfo, addTeam, removeTeam, mergeTeams, compactTpn, awardInfo, setAwardOk, podium, noShowCount, eligible, setNoShow, autoWithdraw, defaultSlots, ensureLineups, checkSlots, setLineup, boardPlan, recompute, setBoard, setAbsentNext, forfeitInfo, setWithdrawn, start, pairNext, setResult, removeLastRound, standings, activeTeams, resultsComplete, toISO, trDate, preset, ageIssue, ageIssues, editPlayer, addPlayer, removePlayer, movePlayer, ageDecision, lineup, fold, parseTeams, parsePlayers, build, strength, rating, seed, moveTpn, resetTpn, validate, newTournament, fix, uid };
+  const API = { roundOrder, ratedSorted, ratingSorted, startRank, sortByRating, setCaptain, captainOf, captainName, benchPlayer, promotePlayer, TB_LABEL, TB_SHORT, tbOrder, setTieOrder, editTeam, fixInfo, addTeam, removeTeam, mergeTeams, compactTpn, awardInfo, setAwardOk, podium, noShowCount, eligible, setNoShow, autoWithdraw, defaultSlots, ensureLineups, checkSlots, setLineup, boardPlan, recompute, setBoard, setAbsentNext, forfeitInfo, setWithdrawn, start, pairNext, setResult, removeLastRound, standings, activeTeams, resultsComplete, toISO, trDate, preset, ageIssue, ageIssues, editPlayer, addPlayer, removePlayer, movePlayer, ageDecision, lineup, fold, parseTeams, parsePlayers, build, strength, rating, seed, moveTpn, resetTpn, validate, newTournament, fix, uid };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Team = API;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -52,13 +52,13 @@
   /** Kaptan yaka kartları: A4'te 2x5 = 10 kart (95x55 mm), kesim çizgili, askı deliği işaretli. teams: takım listesi. */
   function captainCards(t, teams, Tm) {
     const cap = (m) => (Tm && Tm.captainName ? Tm.captainName(m) : m.captain) || '',
-      card = (m) => { const nm = String(m.name || ''), cn = cap(m), fs = nm.length > 38 ? 13 : nm.length > 28 ? 15 : nm.length > 20 ? 18 : 21;
-        return `<div style="box-sizing:border-box;width:95mm;height:55mm;border:1px dashed #666;position:relative;text-align:center;overflow:hidden;padding:9mm 4mm 3mm;background:#fff">
+      card = (m) => { const nm = String(m.name || ''), cn = cap(m), fs = nm.length > 38 ? 13 : nm.length > 28 ? 15 : nm.length > 20 ? 17 : 19, cf = cn.length > 28 ? 24 : cn.length > 20 ? 28 : 34;
+        return `<div style="box-sizing:border-box;width:95mm;height:55mm;border:1px dashed #666;position:relative;text-align:center;overflow:hidden;padding:8mm 4mm 3mm;background:#fff">
           <div style="position:absolute;top:2.5mm;left:50%;margin-left:-3mm;width:6mm;height:6mm;border:1px solid #888;border-radius:50%"></div>
           <div style="font:bold 11px Arial,sans-serif;letter-spacing:1px;color:#333">${esc(String(t.info.kategori || t.info.name).toLocaleUpperCase('tr'))}</div>
           <div style="font:bold ${fs}px/1.15 Arial,sans-serif;margin:3mm 0 2mm;max-height:17mm;overflow:hidden">${esc(nm.toLocaleUpperCase('tr'))}</div>
           <div style="font:bold 11px Arial,sans-serif;letter-spacing:2px;color:#444;border-top:1px solid #999;padding-top:2mm">TAKIM KAPTANI</div>
-          <div style="font:bold 19px/1.2 Arial,sans-serif;margin-top:1mm">${esc(cn.toLocaleUpperCase('tr'))}</div>
+          <div style="font:bold ${cf}px/1.1 Arial,sans-serif;margin-top:2mm">${esc(cn.toLocaleUpperCase('tr'))}</div>
           <div style="position:absolute;bottom:1.5mm;left:0;right:0;font:9px Arial,sans-serif;color:#666">${esc(t.info.mainName || t.info.name)}</div></div>`; };
     const list = teams.filter(Boolean), pages = [];
     for (let i = 0; i < list.length; i += 10) pages.push(list.slice(i, i + 10));

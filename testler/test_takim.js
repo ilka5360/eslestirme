@@ -105,7 +105,8 @@ console.log('takım testi tamam: 18 takım, 91 sporcu');
   // sonuç eksikken tamamlanmaz; 4 masa girilince oyun puanı ve masa puanları hesaplanır
   [['1', 0], ['0.5', 1], ['0', 2]].forEach(([v, k]) => T.setBoard(tn, 1, 0, k, v)); assert.strictEqual(R1.pairings[0].gw, null);
   T.setBoard(tn, 1, 0, 3, '1'); const p0 = R1.pairings[0]; assert.strictEqual(p0.gw, 2.5); assert.strictEqual(p0.gb, 1.5); assert.deepStrictEqual(p0.bd[1], [0.5, 0.5]);
-  assert.throws(() => T.setBoard(tn, 1, 0, 0, '2'), /1, ½ veya 0/);
+  assert.throws(() => T.setBoard(tn, 1, 0, 0, '2'), /Masa sonucu/);
+  T.setBoard(tn, 1, 0, 0, 'F+'); T.setBoard(tn, 1, 0, 1, 'F-'); T.setBoard(tn, 1, 0, 2, 'FF'); assert.deepStrictEqual(R1.pairings[0].bd.slice(0, 3), [[1, 0], [0, 1], [0, 0]]);
   // kadro kuralları
   const w = tn.teams.find(t => t.id === p0.w); const ids = w.players.map(x => x.id);
   assert.throws(() => T.setLineup(tn, 1, p0.w, [ids[1], ids[0], ids[2], ids[3]]), /sırasını bozmadan/);
@@ -274,6 +275,7 @@ console.log('çok takımlı okul ve ana turnuva grubu tamam');
   assert.deepStrictEqual(ids(Tm.defaultSlots(tn, r, t.id)), ['p1', 'p2', 'p3', 'p4']);
   Tm.benchPlayer(tn, r, t.id, t.players[1].id);
   assert.strictEqual(t.players.length, 6); assert.deepStrictEqual(ids(Tm.defaultSlots(tn, r, t.id)), ['p1', 'p3', 'p4', 'p5']);
+  assert.deepStrictEqual(Tm.roundOrder(tn, r, t.id).map(p => p.name), ['p1', 'p3', 'p4', 'p5', 'p6', 'p2']);
   Tm.promotePlayer(tn, r, t.id, t.players[1].id); assert.deepStrictEqual(ids(Tm.defaultSlots(tn, r, t.id)), ['p1', 'p2', 'p3', 'p4']);
   assert.deepStrictEqual(Tm.fix(JSON.parse(JSON.stringify(tn))).plan, tn.plan);
   // rating sırası
@@ -289,3 +291,8 @@ console.log('çok takımlı okul ve ana turnuva grubu tamam');
   const html = O.captainCards(tn, tms, Tm); assert.strictEqual((html.match(/TAKIM KAPTANI/g) || []).length, 11); assert.strictEqual((html.match(/page-break-after/g) || []).length, 2);
 }
 console.log('v122 testleri tamam');
+{
+  const assert = require('assert'), Tm = require('../js/team.js');
+  const src = require('fs').readFileSync(__dirname + '/../js/team.js', 'utf8'); assert(/'F\+', 'F-', 'FF'/.test(src));
+}
+console.log('v122b testleri tamam');
