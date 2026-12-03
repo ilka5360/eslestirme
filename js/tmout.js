@@ -50,8 +50,8 @@
       `</table><p style="font-size:10px">Eşitlik bozma sırası: Maç Puanı → ${ord.map(k => Tm.TB_SHORT[k]).join(' → ')} → kura. Res.: kendi aralarındaki maç; MPSum: Olympiad maç puanları; BT: masa ağırlıklı 100/94/90/88; OP: masa puanı; SB: Sonneborn-Berger. Yönerge 5.2: çıkarılan veya son turda hükmen yenik takım ödül iddia edemez (başhakem aksi karar vermedikçe).</p>`);
   }
   /** Kaptan yaka kartları: A4'te 2x5 = 10 kart (95x55 mm), kesim çizgili, askı deliği işaretli. teams: takım listesi. */
-  function captainCards(t, teams, Tm) {
-    const cap = (m) => (Tm && Tm.captainName ? Tm.captainName(m) : m.captain) || '',
+  function captainCards(t, teams, Tm, round) {
+    const cap = (m) => (Tm && Tm.captainNameFor ? Tm.captainNameFor(t, round || 0, m) : m.captain) || '',
       card = (m) => { const nm = String(m.name || ''), cn = cap(m), fs = nm.length > 38 ? 13 : nm.length > 28 ? 15 : nm.length > 20 ? 17 : 19, cf = cn.length > 28 ? 24 : cn.length > 20 ? 28 : 34;
         return `<div style="box-sizing:border-box;width:95mm;height:55mm;border:1px dashed #666;position:relative;text-align:center;overflow:hidden;padding:8mm 4mm 3mm;background:#fff">
           <div style="position:absolute;top:2.5mm;left:50%;margin-left:-3mm;width:6mm;height:6mm;border:1px solid #888;border-radius:50%"></div>
