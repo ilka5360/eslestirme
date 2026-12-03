@@ -419,6 +419,22 @@
     for (let i = 1; i < idx.length; i++) if (idx[i] < idx[i - 1]) return 'Kadro, ana liste sırasını bozmadan yazılmalıdır (küçük sıradaki sporcu daha üst masada).';
     return '';
   }
+  /** Maça çıkış listesi kontrolü (yönerge 8.4/8.5 + esame değişiklik kuralı). errors: yazdırmayı engeller; warnings: bilgi. */
+  function checkLineup(tn, round, tid) {
+    const t = tn.teams.find(x => x.id === tid), R = tn.rounds[round - 1], errors = [], warnings = [];
+    if (!t) return { errors: ['Takım bulunamadı.'], warnings };
+    const slots = ((R && R.lineups && R.lineups[tid]) || defaultSlots(tn, round, tid)).slice(), bar = barredSet(tn, round);
+    if (!ratingSorted(t)) errors.push('Ana liste ratinge göre büyükten küçüğe sıralı değil (B.No ≠ Sıra); önce "Ratinge göre sırala" yapın.');
+    const e = checkSlots(t, slots, bar); if (e) errors.push(e);
+    const ranks = slots.filter(Boolean).map(id => { const p = t.players.find(x => x.id === id); return p ? startRank(t, p) : 0; });
+    for (let i = 1; i < ranks.length; i++) if (ranks[i] < ranks[i - 1]) { errors.push(`Kadro başlangıç sıra no (B.No) küçükten büyüğe sıralı olmalı (şu an: ${ranks.join('-')}).`); break; }
+    const miss = slots.filter(x => !x).length;
+    if (miss === 1) warnings.push('1 masa eksik (yönerge: en çok 1 eksikle oynanabilir; eksik masa hükmen kaybedilir).');
+    if (miss >= 2) warnings.push(`${miss} masa eksik: yönergeye göre takım hükmen yenik sayılır.`);
+    const inList = new Set(slots.filter(Boolean)), res = t.players.filter(p => !inList.has(p.id) && !bar.has(p.id));
+    if (res.length > 2) warnings.push(`Yedek sayısı ${res.length} (en çok 2 yedek yazılır; fazlası forma basılmaz).`);
+    return { errors, warnings };
+  }
   function setLineup(tn, round, teamId, slots) {
     const r = tn.rounds[round - 1]; if (!r) throw new Error('Tur bulunamadı.');
     const team = tn.teams.find(t => t.id === teamId), p = r.pairings.find(x => x.w === teamId || x.b === teamId);
@@ -539,6 +555,6 @@
     return o;
   }
 
-  const API = { resetLineup, captainIdFor, captainNameFor, roundOrder, ratedSorted, ratingSorted, startRank, sortByRating, setCaptain, captainOf, captainName, benchPlayer, promotePlayer, TB_LABEL, TB_SHORT, tbOrder, setTieOrder, editTeam, fixInfo, addTeam, removeTeam, mergeTeams, compactTpn, awardInfo, setAwardOk, podium, noShowCount, eligible, setNoShow, autoWithdraw, defaultSlots, ensureLineups, checkSlots, setLineup, boardPlan, recompute, setBoard, setAbsentNext, forfeitInfo, setWithdrawn, start, pairNext, setResult, removeLastRound, standings, activeTeams, resultsComplete, toISO, trDate, preset, ageIssue, ageIssues, editPlayer, addPlayer, removePlayer, movePlayer, ageDecision, lineup, fold, parseTeams, parsePlayers, build, strength, rating, seed, moveTpn, resetTpn, validate, newTournament, fix, uid };
+  const API = { checkLineup, resetLineup, captainIdFor, captainNameFor, roundOrder, ratedSorted, ratingSorted, startRank, sortByRating, setCaptain, captainOf, captainName, benchPlayer, promotePlayer, TB_LABEL, TB_SHORT, tbOrder, setTieOrder, editTeam, fixInfo, addTeam, removeTeam, mergeTeams, compactTpn, awardInfo, setAwardOk, podium, noShowCount, eligible, setNoShow, autoWithdraw, defaultSlots, ensureLineups, checkSlots, setLineup, boardPlan, recompute, setBoard, setAbsentNext, forfeitInfo, setWithdrawn, start, pairNext, setResult, removeLastRound, standings, activeTeams, resultsComplete, toISO, trDate, preset, ageIssue, ageIssues, editPlayer, addPlayer, removePlayer, movePlayer, ageDecision, lineup, fold, parseTeams, parsePlayers, build, strength, rating, seed, moveTpn, resetTpn, validate, newTournament, fix, uid };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Team = API;
 })(typeof window !== 'undefined' ? window : globalThis);
