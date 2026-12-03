@@ -188,6 +188,30 @@
     const info = Tm.fixInfo(Object.assign({}, JSON.parse(JSON.stringify(f.info)), { kategori: c.name, birthMin: c.birthMin, birthMax: c.birthMax, femaleOnly: c.female, mainName: f.info.mainName || f.info.name, name: ((f.info.mainName || f.info.name) + ' – ' + c.name).slice(0, 120) }));
     const tn = Tm.newTournament(info); tn.groupId = gid; tn.info.mainName = f.info.mainName || f.info.name; tn.settings = Object.assign(tn.settings, JSON.parse(JSON.stringify({ tieOrder: f.settings.tieOrder })));
     tn.created = Date.now(); A.db().teams[tn.id] = tn; A.save(); A.toast(c.name + ' kategorisi eklendi.', 4000); A.go('takim/' + tn.id); };
+  /* ---- Mevcut kategoriye (turnuva başlamış olsa bile) Excel / TUMX ile takım ve sporcu yükleme ---- */
+  A.tmCatSig = catSig;
+  const IMP = { teams: null, players: null };
+  const impAdd = (t, teams) => {
+    const sig = catSig(t.info.kategori), mine = [], other = {}; let n0 = 0;
+    teams.forEach(x => { const s = x.group ? catSig(x.group) : sig; if (s === sig) mine.push(x); else { n0++; other[x.group] = (other[x.group] || 0) + 1; } });
+    const m = Tm.mergeTeams(t, { teams: mine }), pl = mine.reduce((a, x) => a + x.players.length, 0);
+    const msg = `${t.info.kategori}: ${m.n} takım eklendi${m.n ? ', ' + pl + ' sporcu' : ''}.` + (n0 ? ` Bu kategoriye ait olmayan ${n0} takım alınmadı (${Object.keys(other).map(k => k + ': ' + other[k]).join(', ')}).` : '');
+    return { m, msg, warn: m.warn };
+  };
+  A.tmImportCard = (t) => `<div class="card noprint"><h3>Excel / TUMX'ten takım ve sporcu yükle</h3>
+    <p class="muted" style="margin-top:0">Yalnızca <b>${esc(t.info.kategori)}</b> kategorisine ait takımlar alınır (Excel'deki Gr/Kategori sütununa göre; sütun boşsa hepsi bu kategoriye girer). Aynı takım tekrar yüklenirse atlanır; turnuva başlamışsa yeni takımlar başlangıç sırasının sonuna eklenir.</p>
+    <div class="row tight"><button class="b sec" data-act="tmImpFile" data-a="teams">${IMP.teams ? '✔ ' + esc(IMP.teams.name) : 'Takımlar Excel dosyası'}</button><button class="b sec" data-act="tmImpFile" data-a="players">${IMP.players ? '✔ ' + esc(IMP.players.name) : 'Sporcular Excel dosyası'}</button>
+    <button class="b" data-act="tmImpLoad" ${IMP.teams && IMP.players ? '' : 'disabled'}>Excel'den yükle</button><button class="b sec" data-act="tmImpTumx">TUMX dosyasından yükle</button></div></div>`;
+  const impDone = (r) => { A.save(); IMP.teams = IMP.players = null; A.toast(r.msg + (r.warn.length ? ' ' + r.warn.length + ' uyarı.' : ''), 8000); A.render(); if (r.warn.length) A.toast(r.warn[0], 7000); };
+  const curTn = () => A.db().teams[A.route().team];
+  ACT.tmImpFile = (el) => A.pickFile('.xlsx,.xls,.csv', (f) => { IMP[el.dataset.a] = f; A.render(); });
+  ACT.tmImpLoad = async () => { const t = curTn(); if (!t) return;
+    try { const r = Tm.build(await rowsOf(IMP.teams), await rowsOf(IMP.players), t.info); impDone(impAdd(t, r.tn.teams)); } catch (e) { A.toast(e.message || 'Excel okunamadı', 6000); } };
+  ACT.tmImpTumx = () => A.pickFile('.tumx,.TUMX,.tunx', async (f) => { const t = curTn(); if (!t) return;
+    try { const r = window.TeamTumx.parse(new Uint8Array(await f.arrayBuffer()));
+      const teams = r.teams.map((x, i) => ({ id: Tm.uid(), mno: 9000 + i, name: x.name, captain: '', coach: '', district: '', tel: '', group: x.group, tpn: 0, tpnManual: false, withdrawn: false, awardOk: false,
+        players: x.players.map((p, k) => ({ id: Tm.uid(), name: p.name, tc: p.tc, ukd: p.ukd, elo: p.elo, birth: p.birth, birthYear: p.birth ? +p.birth.slice(0, 4) : 0, female: !!p.female, club: x.name, fideno: '', license: null, order: k + 1, ageOk: null })) }));
+      impDone(impAdd(t, teams)); } catch (e) { A.toast(e.message || 'Dosya okunamadı', 6000); } });
   A.tmMainInfo = (ms) => { const f = ms[0];
     return `<div class="card"><h3>Turnuva bilgileri</h3>${infoForm()}</div>
     ${(f.info.sysTable || []).length ? `<div class="card"><h3>Turnuva tipi ve tur sayısı <small class="muted">(yönerge 8.2)</small></h3><div class="tblw"><table><tr><th>Takım sayısı</th><th>Turnuva tipi</th><th>Tur sayısı</th></tr>${f.info.sysTable.map(x => `<tr><td>${x.min}${x.max ? ' – ' + x.max : ' ve üzeri'}</td><td>${({ 'cift-berger': 'Çift tur Berger', berger: 'Berger', isvicre: 'İsviçre sistemi' })[x.type]}</td><td>${x.rMin}${x.rMax !== x.rMin ? ' – ' + x.rMax : ''}</td></tr>`).join('')}</table></div></div>` : ''}

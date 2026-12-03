@@ -1,1 +1,1 @@
-{"no": 114, "date": "03.12.2026", "notes": "Takım turnuvası: turnuva başladıktan sonra da kategori ekle (ana turnuva sayfası), takım ekle ve sporcu ekle yapılabilir; geç eklenen takım başlangıç sırasının sonuna yazılır ve sonraki turdan eşlenir. Yalnızca web.", "platform": "web", "web": 126}
+{"no": 114, "date": "03.12.2026", "notes": "Takım turnuvası: mevcut kategoriye (turnuva başlamış olsa bile) Excel ya da TUMX dosyasından takım ve sporcu yükleme; yalnızca o kategoriye ait takımlar alınır. Yalnızca web.", "platform": "web", "web": 127}
