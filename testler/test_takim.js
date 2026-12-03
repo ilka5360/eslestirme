@@ -198,3 +198,25 @@ console.log('takım testi tamam: 18 takım, 91 sporcu');
   Tm.editTeam(tn, a.id, 'name', 'C Okulu'); assert.strictEqual(a.players[0].club, 'C Okulu'); assert.strictEqual(Tm.editTeam(tn, a.id, 'coach', 'Hoca X'), false);
 }
 console.log('takım bilgisi düzenleme tamam');
+// --- Yaş: yalnız yönerge aralığı ile doğum tarihi; terfi 1 yaşla sınırlı; yeni kategori ön ayarları (Esaslar 2023-24 ile birebir)
+{
+  const Tm = require('../js/team.js'), E = require('../js/teamengine.js');
+  assert.deepStrictEqual(Tm.preset('gencler', 2023), { birthMin: '2005-09-01', birthMax: '2009-12-31' });
+  assert.deepStrictEqual(Tm.preset('yildizlar', 2023), { birthMin: '2009-09-01', birthMax: '2011-12-31' });
+  assert.deepStrictEqual(Tm.preset('kucukler', 2023), { birthMin: '2012-01-01', birthMax: '2013-12-31' });
+  assert.deepStrictEqual(Tm.preset('minika', 2023), { birthMin: '2013-09-01', birthMax: '2015-12-31' });
+  assert.deepStrictEqual(Tm.preset('minikb', 2023), { birthMin: '2016-01-01', birthMax: '2017-12-31' });
+  assert.deepStrictEqual(Tm.preset('kucukler', 0), { birthMin: '', birthMax: '' });
+  const inf = { birthMin: '2013-01-01', birthMax: '2014-12-31' };
+  const k = (b) => Tm.ageIssue(inf, { birth: b });
+  assert.strictEqual(k('2013-01-01'), ''); assert.strictEqual(k('2014-12-31'), ''); assert.strictEqual(k('2012-12-31'), 'old');
+  assert.strictEqual(k('2015-06-01'), 'young'); assert.strictEqual(k('2016-01-01'), 'toofar');
+  assert.strictEqual(Tm.ageIssue({}, { birth: '2001-01-01' }), '');   // aralık yoksa denetim yok
+  const tn = Tm.newTournament({ name: 'x', birthMin: '2013-01-01', birthMax: '2014-12-31' }), a = Tm.addTeam(tn, { name: 'A' });
+  const p1 = Tm.addPlayer(tn, a.id, { name: 'Terfi', tc: '1', birth: '01.01.2015' }), p2 = Tm.addPlayer(tn, a.id, { name: 'Çok küçük', tc: '2', birth: '01.01.2016' });
+  assert.strictEqual(Tm.ageDecision(tn, a.id, p1.id, true), true); assert.throws(() => Tm.ageDecision(tn, a.id, p2.id, true), /terfi/);
+  // son eşitlik bozma: masa puanı
+  const r = E.rank([1, 2], [{ pairings: [{ w: 1, b: 2, gw: 2, gb: 2 }] }], { 1: 1, 2: 2 }, {});
+  assert.strictEqual(r[0].mp, r[1].mp);
+}
+console.log('yaş/terfi ve kategori ön ayarları tamam');

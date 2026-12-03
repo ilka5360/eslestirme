@@ -33,6 +33,10 @@
   const trDate = (iso) => { const a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return a ? a[3] + '.' + a[2] + '.' + a[1] : (iso || ''); };
   /** Yönerge 2.2 kategori doğum aralıkları (sezon başlangıç yılı Y; 2024-25 için Y=2024). */
   function preset(kind, Y) {
+    if (!(Y > 1990)) return { birthMin: '', birthMax: '' };
+    if (kind === 'gencler') return { birthMin: (Y - 18) + '-09-01', birthMax: (Y - 14) + '-12-31' };      // Esaslar 2023-24: 01.09.2005 – 2009
+    if (kind === 'minika') return { birthMin: (Y - 10) + '-09-01', birthMax: (Y - 8) + '-12-31' };       // 01.09.2013 – 2015
+    if (kind === 'minikb') return { birthMin: (Y - 7) + '-01-01', birthMax: (Y - 6) + '-12-31' };        // 2016 – 2017
     if (kind === 'kucukler') return { birthMin: (Y - 11) + '-01-01', birthMax: (Y - 10) + '-12-31' };
     if (kind === 'yildizlar') return { birthMin: (Y - 14) + '-09-01', birthMax: (Y - 12) + '-12-31' };
     return { birthMin: '', birthMax: '' };
@@ -95,7 +99,7 @@
   function fixInfo(raw) {
     const r = raw && typeof raw === 'object' ? raw : {}, o = { name: clean(r.name) || 'Takım turnuvası', date: iso10(r.date), dateEnd: iso10(r.dateEnd), place: clean(r.place), city: clean(r.city), district: clean(r.district),
       organizer: clean(r.organizer), director: clean(r.director), directorTel: clean(r.directorTel), arbiter: clean(r.arbiter), deadline: clean(r.deadline), tempo: clean(r.tempo), kategori: clean(r.kategori),
-      season: +r.season || 0, refYear: +r.refYear || new Date().getFullYear(), forfeitMin: Math.max(0, +r.forfeitMin || 15), lineupMin: Math.max(0, +r.lineupMin || 30),
+      season: +r.season || 0, refYear: +r.refYear || new Date().getFullYear(), forfeitMin: Math.max(0, +r.forfeitMin || 15), lineupMin: Math.max(0, +r.lineupMin || 30), appealMin: Math.max(0, +r.appealMin || 15),
       birthMin: iso10(r.birthMin), birthMax: iso10(r.birthMax), femaleOnly: !!r.femaleOnly };
     o.schedule = (Array.isArray(r.schedule) ? r.schedule : []).slice(0, 60).map(e => ({ d: iso10(e && e.d), t: tm5(e && e.t), t2: tm5(e && e.t2), label: clean(e && e.label), note: clean(e && e.note), round: +(e && e.round) > 0 ? Math.min(+e.round, 20) : 0 }));
     o.sysTable = (Array.isArray(r.sysTable) ? r.sysTable : []).slice(0, 12).map(x => ({ min: +x.min || 0, max: x.max == null ? null : (+x.max || 0), type: ['berger', 'cift-berger', 'isvicre'].includes(x.type) ? x.type : 'isvicre', rMin: +x.rMin || 0, rMax: +x.rMax || 0 }));
@@ -153,8 +157,11 @@
   function ageIssue(inf, p) {
     const d = p.birth || (p.birthYear ? String(p.birthYear) : ''); if (!d || (!inf.birthMin && !inf.birthMax)) return '';
     const lo = inf.birthMin || '', hi = inf.birthMax || '';
-    if (d.length === 4) { if (lo && d < lo.slice(0, 4)) return 'old'; if (hi && d > hi.slice(0, 4)) return 'young'; return ''; }
-    if (lo && d < lo) return 'old'; if (hi && d > hi) return 'young'; return '';
+    // Yalnızca yönergedeki doğum aralığı ile sporcunun doğum tarihi karşılaştırılır (bugünün tarihi kullanılmaz).
+    // Esaslar md.2: terfi 1 yaşla sınırlı -> kategorinin son doğum yılından 1 yıl küçük 'young' (terfi), daha küçük 'toofar' (oynayamaz).
+    const over = (d) => (hi && +d.slice(0, 4) - +hi.slice(0, 4) > 1 ? 'toofar' : 'young');
+    if (d.length === 4) { if (lo && d < lo.slice(0, 4)) return 'old'; if (hi && d > hi.slice(0, 4)) return over(d); return ''; }
+    if (lo && d < lo) return 'old'; if (hi && d > hi) return over(d); return '';
   }
   /** Aralık dışı sporcular: [{team, player, ok}] (kind: young|old; ok: null bekliyor | true terfi onaylı). */
   function ageIssues(tn) {
