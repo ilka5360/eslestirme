@@ -107,7 +107,8 @@ console.log('takım testi tamam: 18 takım, 91 sporcu');
   T.setBoard(tn, 1, 0, 3, '1'); const p0 = R1.pairings[0]; assert.strictEqual(p0.gw, 2.5); assert.strictEqual(p0.gb, 1.5); assert.deepStrictEqual(p0.bd[1], [0.5, 0.5]);
   assert.throws(() => T.setBoard(tn, 1, 0, 0, '2'), /Masa sonucu/);
   T.setBoard(tn, 1, 0, 0, 'F+'); T.setBoard(tn, 1, 0, 1, 'F-'); T.setBoard(tn, 1, 0, 2, 'FF'); assert.deepStrictEqual(R1.pairings[0].bd.slice(0, 3), [[1, 0], [0, 1], [0, 0]]);
-  // kadro kuralları
+  // kadro kuralları (sonuç girilmiş maçta liste kilitli; kuralları denemek için sonuçları temizle)
+  assert.throws(() => T.setLineup(tn, 1, R1.pairings[0].w, [null, null, null, null]), /değiştirilemez/); [0, 1, 2, 3].forEach(k => T.setBoard(tn, 1, 0, k, ''));
   const w = tn.teams.find(t => t.id === p0.w); const ids = w.players.map(x => x.id);
   assert.throws(() => T.setLineup(tn, 1, p0.w, [ids[1], ids[0], ids[2], ids[3]]), /sırasını bozmadan/);
   assert.throws(() => T.setLineup(tn, 1, p0.w, [ids[0], ids[0], ids[2], ids[3]]), /iki masada|sırasını/);
@@ -155,7 +156,7 @@ console.log('takım testi tamam: 18 takım, 91 sporcu');
     A.players.slice(1, 3).forEach(x => T.setNoShow(tm, 2, A.id, x.id, true)); assert.strictEqual(T.eligible(tm, A.id, 3).length, 5);
     T.setNoShow(tm, 1, A.id, A.players[1].id, true); T.setNoShow(tm, 1, A.id, A.players[2].id, true); assert.strictEqual(T.eligible(tm, A.id, 3).length, 3);
     // ödül: çıkarılan ve son turda hükmen yenik
-    tm.rounds.push(mkR()); const R3 = tm.rounds[2]; T.setLineup(tm, 3, A.id, [A.players[3].id, null, null, null]);
+    tm.rounds.push(mkR()); const R3 = tm.rounds[2]; R3.pairings.forEach(p => { p.gw = null; p.gb = null; }); T.setLineup(tm, 3, A.id, [A.players[3].id, null, null, null]);
     assert.strictEqual(R3.pairings[0].ff, true); assert(T.awardInfo(tm)[A.id]); T.setAwardOk(tm, A.id, true); assert.strictEqual(T.awardInfo(tm)[A.id], '');
     T.setAwardOk(tm, A.id, false); A.withdrawn = true; assert(T.awardInfo(tm)[A.id]); }
   console.log('Faz 3 testi tamam');
@@ -333,3 +334,28 @@ console.log('geç ekleme testi tamam');
   a.players.reverse(); assert(T.checkLineup(tn, 1, a.id).errors.some(x => /ratinge göre/.test(x)));
 }
 console.log('v129 testleri tamam');
+{
+  const assert = require('assert'), T = require('../js/team.js');
+  assert.strictEqual(T.fullName('YILMAZ MEHMET ALI'), 'MEHMET ALI YILMAZ'); assert.strictEqual(T.fullName('KAYA'), 'KAYA'); assert.strictEqual(T.fullName(''), '');
+  const tn = T.newTournament({ name: 'k', kategori: 'K', birthMin: '2010-01-01', birthMax: '2015-12-31' });
+  for (let i = 0; i < 4; i++) { const t = T.addTeam(tn, { name: 'O' + i }); for (let j = 0; j < 6; j++) T.addPlayer(tn, t.id, { name: `S${i}${j}`, ukd: 1500 - j * 10, birth: '01.01.2012' }); }
+  T.seed(tn); const a = tn.teams[0], P = a.players;
+  // yedekler tükenince yedeğe alınan geri gelir (asile al gerekmez)
+  for (let k = 0; k < 4; k++) { const cur = T.roundOrder(tn, 1, a.id); T.benchPlayer(tn, 1, a.id, cur[0].id); }
+  assert.strictEqual(T.roundOrder(tn, 1, a.id).slice(0, 4).filter(Boolean).length, 4);
+  T.resetLineup(tn, 1, a.id);
+  T.start(tn, {}); T.pairNext(tn); const r = tn.rounds[0];
+  assert.strictEqual(T.roundLocked(tn, 1, a.id), false); assert.strictEqual(T.roundDone(tn, 1), false);
+  T.benchPlayer(tn, 1, a.id, a.players[0].id);   // eşleme sonrası, sonuç yok: serbest
+  const pi = r.pairings.findIndex(x => x.w === a.id || x.b === a.id);
+  T.setBoard(tn, 1, pi, 0, '1');
+  assert.strictEqual(T.roundLocked(tn, 1, a.id), true);
+  assert.throws(() => T.benchPlayer(tn, 1, a.id, T.roundOrder(tn, 1, a.id)[0].id), /değiştirilemez/);
+  assert.throws(() => T.resetLineup(tn, 1, a.id), /değiştirilemez/);
+  assert.throws(() => T.setCaptain(tn, a.id, a.players[1].id, 1), /değiştirilemez/);
+  assert.throws(() => T.setLineup(tn, 1, a.id, T.defaultSlots(tn, 1, a.id)), /değiştirilemez/);
+  r.pairings.forEach((p, i) => [0, 1, 2, 3].forEach(k => { if (!(i === pi && k === 0)) T.setBoard(tn, 1, i, k, '0.5'); }));
+  assert.strictEqual(T.roundDone(tn, 1), true);
+  tn.teams.forEach(t => assert.strictEqual(T.roundLocked(tn, 1, t.id), true));
+}
+console.log('v130 testleri tamam');

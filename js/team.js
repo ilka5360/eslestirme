@@ -202,9 +202,19 @@
     guard(tn); const { t } = find(tn, tid); if (ratingSorted(t)) return false;
     t.players = ratedSorted(t); renum(t); log(tn, t, 'ana liste ratinge göre büyükten küçüğe sıralandı'); return true;
   }
+  /** Tur kilidi: tur tamamlandıysa tamamı, aksi halde sonucu girilmiş maçın takımları için maça çıkış listesi değiştirilemez. */
+  const hasRes = (p) => (p.bres || []).some(x => x !== '' && x != null);
+  function roundLocked(tn, round, tid) {
+    const r = tn.rounds[round - 1]; if (!r) return false;
+    if (r.pairings.length && resultsComplete(r)) return true;
+    if (!tid) return r.pairings.some(hasRes);
+    const p = r.pairings.find(x => x.w === tid || x.b === tid); return !!(p && hasRes(p));
+  }
+  const lockGuard = (tn, round, tid) => { if (roundLocked(tn, round, tid)) throw new Error(`${round}. turun sonuçları girildiği için maça çıkış listesi değiştirilemez.`); };
   /* ---- Kaptan ---- */
   function setCaptain(tn, tid, pid, round) {
     const { t, p } = find(tn, tid, pid);
+    if (round) lockGuard(tn, round, tid);
     if (round) { if (captainIdFor(tn, round, t) === p.id) return false; tn.captains = tn.captains || {}; (tn.captains[round] = tn.captains[round] || {})[tid] = p.id; if (!t.captainId) { t.captainId = p.id; t.captain = p.name; } log(tn, t, `${round}. tur kaptanı: ${p.name}`); return true; }
     if (t.captainId === p.id) return false;
     t.captainId = p.id; t.captain = p.name; log(tn, t, `kaptan: ${p.name}`); return true;
@@ -214,6 +224,8 @@
     for (let r = round || 0; r >= 1; r--) { const id = tn.captains && tn.captains[r] && tn.captains[r][t.id]; if (id && t.players.some(p => p.id === id)) return id; }
     return t.captainId || '';
   }
+  /** "SOYAD AD" (liste biçimi) → "AD SOYAD" (başlık biçimi): son sözcük dışındakiler değil, ilk sözcük soyadıdır. */
+  const fullName = (n) => { const w = String(n || '').trim().split(/\s+/).filter(Boolean); if (w.length < 2) return w.join(' '); return w.slice(1).join(' ') + ' ' + w[0]; };
   const captainNameFor = (tn, round, t) => (t.players.find(p => p.id === captainIdFor(tn, round, t)) || {}).name || t.captain || '';
   const captainOf = (t) => t.players.find(p => p.id === t.captainId) || null;
   const captainName = (t) => (captainOf(t) || {}).name || t.captain || '';
@@ -365,17 +377,22 @@
 
   /** Maça çıkış listesinde sporcuyu yedeğe alır: ana listeden silinmez; altındaki sporcular bir yukarı kayar, yedekten ilk uygun sporcu sona girer. */
   function benchPlayer(tn, round, tid, pid) {
+    lockGuard(tn, round, tid);
     const { t, p } = find(tn, tid, pid), R = tn.rounds[round - 1], bar = barredSet(tn, round), idx = (id) => t.players.findIndex(x => x.id === id);
     const cur = ((R && R.lineups && R.lineups[tid]) || defaultSlots(tn, round, tid)).slice();
     if (!cur.includes(p.id)) throw new Error('Sporcu zaten yedekte.');
     const ids = cur.filter(id => id && id !== p.id);
     for (const q of t.players) { if (ids.length >= 4) break; if (q.id !== p.id && !bar.has(q.id) && !ids.includes(q.id) && !cur.includes(q.id) && !((tn.bench && tn.bench[round] && tn.bench[round][tid]) || []).includes(q.id)) ids.push(q.id); }
+    const bl = ((tn.bench && tn.bench[round] && tn.bench[round][tid]) || []).filter(x => x !== p.id);
+    for (const id of bl.slice()) { if (ids.length >= 4) break; if (!bar.has(id) && !ids.includes(id)) { ids.push(id); bl.splice(bl.indexOf(id), 1); } }
     ids.sort((a, b) => idx(a) - idx(b)); while (ids.length < 4) ids.push(null);
+    ((tn.bench = tn.bench || {})[round] = tn.bench[round] || {})[tid] = bl;
     const b = ((tn.bench = tn.bench || {})[round] = tn.bench[round] || {}); b[tid] = (b[tid] || []).filter(x => x !== p.id).concat(p.id);
     return applySlots(tn, round, tid, ids, `${p.name}: ${round}. tur maça çıkış listesinde yedeğe alındı`);
   }
   /** Yedekteki sporcuyu asile alır: listedeki en alt sıradaki asil sporcunun yerine geçer. */
   function promotePlayer(tn, round, tid, pid) {
+    lockGuard(tn, round, tid);
     const { t, p } = find(tn, tid, pid), R = tn.rounds[round - 1], idx = (id) => t.players.findIndex(x => x.id === id);
     const cur = ((R && R.lineups && R.lineups[tid]) || defaultSlots(tn, round, tid)).slice();
     if (cur.includes(p.id)) throw new Error('Sporcu zaten asil listede.');
@@ -386,6 +403,7 @@
   }
   /** Başlangıca dön: o turun maça çıkış listesi, ana listedeki ilk dört (uygun) sporcuya sıfırlanır; yedek/çıkarma kayıtları silinir. */
   function resetLineup(tn, round, tid) {
+    lockGuard(tn, round, tid);
     const { t } = find(tn, tid), bar = barredSet(tn, round), idx = (id) => t.players.findIndex(x => x.id === id);
     const ids = t.players.filter(p => !bar.has(p.id)).slice(0, 4).map(p => p.id); ids.sort((a, b) => idx(a) - idx(b)); while (ids.length < 4) ids.push(null);
     applySlots(tn, round, tid, ids, `${round}. tur maça çıkış listesi başlangıca döndürüldü`);
@@ -437,6 +455,7 @@
   }
   function setLineup(tn, round, teamId, slots) {
     const r = tn.rounds[round - 1]; if (!r) throw new Error('Tur bulunamadı.');
+    lockGuard(tn, round, teamId);
     const team = tn.teams.find(t => t.id === teamId), p = r.pairings.find(x => x.w === teamId || x.b === teamId);
     if (!team || (!p && !(r.byes || []).includes(teamId))) throw new Error('Takım bu turda oynamıyor.');
     const err = checkSlots(team, slots, barredSet(tn, round)); if (err) throw new Error(err);
@@ -555,6 +574,6 @@
     return o;
   }
 
-  const API = { checkLineup, resetLineup, captainIdFor, captainNameFor, roundOrder, ratedSorted, ratingSorted, startRank, sortByRating, setCaptain, captainOf, captainName, benchPlayer, promotePlayer, TB_LABEL, TB_SHORT, tbOrder, setTieOrder, editTeam, fixInfo, addTeam, removeTeam, mergeTeams, compactTpn, awardInfo, setAwardOk, podium, noShowCount, eligible, setNoShow, autoWithdraw, defaultSlots, ensureLineups, checkSlots, setLineup, boardPlan, recompute, setBoard, setAbsentNext, forfeitInfo, setWithdrawn, start, pairNext, setResult, removeLastRound, standings, activeTeams, resultsComplete, toISO, trDate, preset, ageIssue, ageIssues, editPlayer, addPlayer, removePlayer, movePlayer, ageDecision, lineup, fold, parseTeams, parsePlayers, build, strength, rating, seed, moveTpn, resetTpn, validate, newTournament, fix, uid };
+  const API = { roundDone: (tn, round) => { const r = tn.rounds[round - 1]; return !!(r && r.pairings.length && resultsComplete(r)); }, roundLocked, fullName, checkLineup, resetLineup, captainIdFor, captainNameFor, roundOrder, ratedSorted, ratingSorted, startRank, sortByRating, setCaptain, captainOf, captainName, benchPlayer, promotePlayer, TB_LABEL, TB_SHORT, tbOrder, setTieOrder, editTeam, fixInfo, addTeam, removeTeam, mergeTeams, compactTpn, awardInfo, setAwardOk, podium, noShowCount, eligible, setNoShow, autoWithdraw, defaultSlots, ensureLineups, checkSlots, setLineup, boardPlan, recompute, setBoard, setAbsentNext, forfeitInfo, setWithdrawn, start, pairNext, setResult, removeLastRound, standings, activeTeams, resultsComplete, toISO, trDate, preset, ageIssue, ageIssues, editPlayer, addPlayer, removePlayer, movePlayer, ageDecision, lineup, fold, parseTeams, parsePlayers, build, strength, rating, seed, moveTpn, resetTpn, validate, newTournament, fix, uid };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Team = API;
 })(typeof window !== 'undefined' ? window : globalThis);

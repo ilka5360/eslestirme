@@ -27,12 +27,13 @@
   /** Maç kartı: A4'e 4 kart (her biri 210x74 mm); sonuçlar elle yazılır. */
   function matchCards(t, round, Tm) {
     const R = t.rounds[round - 1]; if (!R) return '';
+    const cn = (m) => (Tm.fullName ? Tm.fullName(Tm.captainNameFor(t, round, m)) : Tm.captainNameFor(t, round, m)) || '';
     const cards = R.pairings.map((p, i) => { const a = tm(t, p.w), b = tm(t, p.b), plan = Tm.boardPlan(t, round, i);
       return `<div class="mkart" style="box-sizing:border-box;width:190mm;height:66mm;overflow:hidden;border-bottom:1px dashed #999;padding:2mm 0;font:10px/1.2 Arial,sans-serif;color:#000;background:#fff">
         <div style="text-align:center;font-weight:bold;font-size:11px">${esc(t.info.name)} – ${esc(t.info.kategori || '')}<br>${round}. Tur Maç Kartı · Masa ${i + 1}</div>
         <table style="width:100%;border-collapse:collapse;margin-top:1.5mm;table-layout:fixed"><colgroup><col style="width:7mm"><col><col style="width:26mm"><col></colgroup><tr><th></th><th>${esc(a.name)} (BEYAZ)</th><th>Sonuç</th><th>${esc(b.name)} (SİYAH)</th></tr>` +
-        plan.map(x => `<tr style="height:6.3mm"><td>${x.k + 1}</td><td>${x.white ? esc(x.white.name) : '<i>eksik</i>'}</td><td></td><td>${x.black ? esc(x.black.name) : '<i>eksik</i>'}</td></tr>`).join('') +
-        `<tr style="height:6.3mm"><td></td><td><b>Toplam</b></td><td></td><td></td></tr></table><div style="display:flex;justify-content:space-between;margin-top:2mm"><div>Beyaz takım kaptanı imza:</div><div>Hakem imza:</div><div>Siyah takım kaptanı imza:</div></div></div>`; });
+        plan.map(x => `<tr style="height:5.8mm"><td>${x.k + 1}</td><td>${x.white ? esc(x.white.name) : '<i>eksik</i>'}</td><td></td><td>${x.black ? esc(x.black.name) : '<i>eksik</i>'}</td></tr>`).join('') +
+        `<tr style="height:5.8mm"><td></td><td><b>Toplam</b></td><td></td><td></td></tr></table><div style="display:flex;justify-content:space-between;margin-top:2mm"><div>Beyaz takım kaptanı imza:<br><b>${esc(cn(a))}</b></div><div>Hakem imza:</div><div style="text-align:right">Siyah takım kaptanı imza:<br><b>${esc(cn(b))}</b></div></div></div>`; });
     const pages = []; for (let i = 0; i < cards.length; i += 4) pages.push(cards.slice(i, i + 4));
     return '<style>@page{size:A4 portrait;margin:0}.mkart th,.mkart td{border:1px solid #000;padding:1.5px 4px;font:10px/1.2 Arial,sans-serif;overflow:hidden}.mkart th{font-weight:bold;text-align:left;background:#fff}</style>' +
       pages.map(pg => `<div class="tmout" style="box-sizing:border-box;width:190mm;height:268mm;margin:0 auto;padding:2mm 0 0;page-break-after:always;break-after:page;background:#fff;overflow:hidden">${pg.join('')}</div>`).join('');
@@ -56,7 +57,7 @@
   }
   /** Kaptan yaka kartları: A4'te 2x5 = 10 kart (95x55 mm), kesim çizgili, askı deliği işaretli. teams: takım listesi. */
   function captainCards(t, teams, Tm, round) {
-    const cap = (m) => (Tm && Tm.captainNameFor ? Tm.captainNameFor(t, round || 0, m) : m.captain) || '',
+    const fn = (n) => (Tm && Tm.fullName ? Tm.fullName(n) : n), cap = (m) => fn((Tm && Tm.captainNameFor ? Tm.captainNameFor(t, round || 0, m) : m.captain) || ''),
       card = (m) => { const nm = String(m.name || ''), cn = cap(m), fs = nm.length > 38 ? 13 : nm.length > 28 ? 15 : nm.length > 20 ? 17 : 19, cf = cn.length > 28 ? 24 : cn.length > 20 ? 28 : 34;
         return `<div style="box-sizing:border-box;width:95mm;height:55mm;border:1px dashed #666;position:relative;text-align:center;overflow:hidden;padding:8mm 4mm 3mm;background:#fff">
           <div style="position:absolute;top:2.5mm;left:50%;margin-left:-3mm;width:6mm;height:6mm;border:1px solid #888;border-radius:50%"></div>
