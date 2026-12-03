@@ -35,7 +35,14 @@
   function bilgi(t) {
     const n = t.teams.length, pc = t.teams.reduce((a, m) => a + m.players.length, 0), iss = Tm.ageIssues(t), pend = iss.filter(x => x.ok == null).length, ok = iss.filter(x => x.ok).length;
     return `${tabs(t, '')}<div class="card"><b>${n}</b> takım · <b>${pc}</b> sporcu · ${t.started ? '<b>' + t.rounds.length + '/' + t.settings.rounds + '</b> tur eşlendi' : 'turnuva henüz başlamadı'}${ok ? ` · <b>${ok}</b> terfi onaylı` : ''}${pend ? ` · <b style="color:#b00020">${pend} yaş kararı bekliyor</b>` : ''}</div>
-    ${ageBox(t)}${A.tmInfoTab(t)}${rulesCard(t)}`;
+    ${ageBox(t)}${A.tmInfoTab(t)}${tbCard(t)}${rulesCard(t)}`;
+  }
+  function tbCard(t) {
+    const on = Tm.tbOrder(t), off = ['res', 'mpsum', 'bt', 'gp', 'sb'].filter(k => !on.includes(k));
+    return `<div class="card"><h3>Eşitlik bozma ölçütleri</h3><p class="muted" style="margin-top:0">Takımlar maç puanında (2-1-0) eşitse aşağıdaki sırayla bakılır; hepsi eşitse kura (başlangıç sırası) geçerlidir. Ölçüt seçebilir, ↑ ↓ ile sırasını değiştirebilirsiniz; değişiklik yalnız sıralamayı etkiler, turnuva başladıktan sonra da yapılabilir.</p>
+      <ol style="margin:6px 0;padding-left:22px">${on.map((k, i) => `<li style="margin:4px 0"><b>${esc(Tm.TB_LABEL[k])}</b> <button class="b sm sec" data-act="tmTb" data-a="${k}|up" ${i ? '' : 'disabled'} aria-label="Yukarı">↑</button> <button class="b sm sec" data-act="tmTb" data-a="${k}|down" ${i < on.length - 1 ? '' : 'disabled'} aria-label="Aşağı">↓</button> <button class="b sm sec" data-act="tmTb" data-a="${k}|del">Kaldır</button></li>`).join('') || '<li class="muted">Hiç ölçüt seçili değil (doğrudan kura).</li>'}</ol>
+      ${off.length ? `<div class="row tight">${off.map(k => `<button class="b sm sec" data-act="tmTb" data-a="${k}|add">+ ${esc(Tm.TB_LABEL[k])}</button>`).join('')}</div>` : ''}
+      <div class="row tight" style="margin-top:8px"><button class="b sm sec" data-act="tmTb" data-a="|isvicre">İsviçre önerisi</button><button class="b sm sec" data-act="tmTb" data-a="|berger">Berger önerisi (SB)</button><span class="muted">Öneriler yalnız başlangıç noktasıdır; yönerge/teknik toplantıdaki karara göre düzenleyin.</span></div></div>`;
   }
   const trio = (t) => (t.info.sysTable && t.info.sysTable.length ? t.info.sysTable : [{ min: 2, max: 4, type: 'cift-berger', rMin: 2, rMax: 6 }, { min: 5, max: 8, type: 'berger', rMin: 5, rMax: 7 }, { min: 9, max: 16, type: 'isvicre', rMin: 5, rMax: 5 }, { min: 17, max: null, type: 'isvicre', rMin: 6, rMax: 6 }]);
   /** Yönerge + Satranç Spor Dalı Uygulama Esasları özeti (salt okunur). */
@@ -50,7 +57,7 @@
       <li><b>Sistem (4.2.1–4.2.2):</b> ${trio(t).map(x => `${x.min}${x.max ? '–' + x.max : '+'} takım: ${({ 'cift-berger': 'çift tur Berger', berger: 'Berger', isvicre: 'İsviçre' })[x.type]} ${x.rMin}${x.rMax !== x.rMin ? '–' + x.rMax : ''} tur`).join('; ')} (rakamlar asgari tur sayısıdır).</li>
       <li><b>Maça çıkış listesi:</b> turdan ${i.lineupMin || 30} dk önce verilir; ana liste sırası bozulmadan 4 sporcu işaretlenir. Süresinde verilmezse 1. turda ilk dört, sonraki turlarda önceki turun dördü oynar (4.3).</li>
       <li><b>Eksik sporcu:</b> en çok 1 eksikle maça başlanır; 2+ eksikte ${i.forfeitMin || 15} dk sonra takım hükmen yenik. İki tur gelmeyen sporcu listeden düşer; iki turda hükmen yenilen takım turnuvadan çıkar (4.4).</li>
-      <li><b>Eşitlik bozma (İsviçre):</b> Maç puanı (2-1-0) → aralarındaki maç → Olympiad maç puanları toplamı → masa eşitlik bozma (100/94/90/88) → masa puanı → kura.</li>
+      <li><b>Eşitlik bozma:</b> Maç puanı (2-1-0) → ${Tm.tbOrder(t).map(k => Tm.TB_LABEL[k]).join(' → ') || '—'} → kura (başlangıç sırası). Ölçütleri yukarıdaki "Eşitlik bozma ölçütleri" kartından seçip sıralayabilirsiniz.</li>
       <li><b>İtiraz:</b> itiraz kurulu yoktur; başhakemin kararı kesindir. İtiraz, ilgili turun bitiminden ${i.appealMin || 15} dk içinde yazılı olarak başhakeme yapılır.</li>
       <li><b>Yanda bulundurulacak evrak:</b> T.C. kimlik kartı/nüfus cüzdanı, öğrenci sporcu lisansı, esame listesi (il dışı için Mülki Amir Onayı ve Kafile Listesi).</li>
     </ul></div>`;
@@ -187,10 +194,12 @@
             return `<tr><td>${bd.k + 1}</td><td>${pn(bd.white)}</td><td>${p.ff ? '<span class="muted">hükmen</span>' : both ? `<select data-act="tmBoard" data-a="${r}|${i}|${bd.k}" aria-label="Masa sonucu"><option value="">–</option><option value="1" ${p.bres[bd.k] === '1' ? 'selected' : ''}>1 – 0</option><option value="0.5" ${p.bres[bd.k] === '0.5' ? 'selected' : ''}>½ – ½</option><option value="0" ${p.bres[bd.k] === '0' ? 'selected' : ''}>0 – 1</option></select>` : fixed}</td><td>${pn(bd.black)}</td></tr>`; }).join('')}</table></div></div>`; }).join('')}
         ${R.byes.length ? `<p class="muted">Bye: ${R.byes.map(id => tp(id) + '. ' + esc(name(id))).join(', ')}</p>` : ''}${(R.absent || []).length ? `<p class="muted">Oynamayan: ${R.absent.map(id => tp(id) + '. ' + esc(name(id))).join(', ')}</p>` : ''}</div>`;
     }
-    if (done) h += `<div class="card"><h3>Sıralama</h3><p class="muted">MP → Res. → MPSum → BT. </p><div class="tblw"><table><tr><th>#</th><th>Takım</th><th>MP</th><th>Res.</th><th>MPSum</th><th>BT</th><th>OP</th></tr>${Tm.standings(t).map(x => `<tr><td>${x.rank}</td><td>${esc(x.team.name)}${x.team.withdrawn ? ' <span class="muted">(çıktı)</span>' : ''}${Tm.awardInfo(t)[x.id] ? ' <span class="muted">(ödül dışı)</span>' : ''}</td><td>${x.mp}</td><td>${x.res}</td><td>${x.mpsum}</td><td>${Math.round(x.bt)}</td><td>${fmt1(x.gp)}</td></tr>`).join('')}</table></div></div>`;
+    if (done) h += `<div class="card"><h3>Sıralama</h3><p class="muted">MP → ${Tm.tbOrder(t).map(k => Tm.TB_SHORT[k]).join(' → ') || 'kura'}.</p><div class="tblw"><table><tr><th>#</th><th>Takım</th><th>MP</th>${tbCols(t).map(k => `<th>${Tm.TB_SHORT[k]}</th>`).join('')}</tr>${Tm.standings(t).map(x => `<tr><td>${x.rank}</td><td>${esc(x.team.name)}${x.team.withdrawn ? ' <span class="muted">(çıktı)</span>' : ''}${Tm.awardInfo(t)[x.id] ? ' <span class="muted">(ödül dışı)</span>' : ''}</td><td>${x.mp}</td>${tbCols(t).map(k => `<td>${tbVal(k, x)}</td>`).join('')}</tr>`).join('')}</table></div></div>`;
     return h;
   }
 
+  const tbCols = (t) => Tm.tbOrder(t).concat(Tm.tbOrder(t).includes('gp') ? [] : ['gp']);   // OP her zaman görünür
+  const tbVal = (k, x) => (k === 'bt' ? Math.round(x.bt) : k === 'gp' || k === 'sb' ? fmt1(x[k]) : x[k]);
   /* ---------------- eylemler ---------------- */
   const tn_ = () => { const t = cur(); if (!t) throw new Error('Turnuva açık değil.'); return t; };
   const act = (fn) => (el) => { const t = tn_(); try { fn(t, el); } catch (e) { A.toast(e.message, 5000); A.render(); return; } A.save(); A.render(); };
@@ -198,6 +207,10 @@
   ACT.tmTpn = act((t, el) => { Tm.moveTpn(t, el.dataset.a, Math.round(+el.value) || 1); });
   ACT.tmReseed = act((t) => { Tm.resetTpn(t); });
   ACT.tmDel = (el) => { const d = teamsDB(), t = d[el.dataset.a]; if (!t || !confirm('"' + t.info.name + '" silinsin mi?')) return; delete d[t.id]; A.save(); A.render(); };
+  ACT.tmTb = act((t, el) => { const [k, op] = el.dataset.a.split('|'); let o = Tm.tbOrder(t).slice();
+    if (op === 'isvicre') o = ['res', 'mpsum', 'bt', 'gp']; else if (op === 'berger') o = ['sb', 'res', 'gp', 'bt'];
+    else { const i = o.indexOf(k); if (op === 'add' && i < 0) o.push(k); else if (op === 'del' && i >= 0) o.splice(i, 1); else if (op === 'up' && i > 0) [o[i - 1], o[i]] = [o[i], o[i - 1]]; else if (op === 'down' && i >= 0 && i < o.length - 1) [o[i + 1], o[i]] = [o[i], o[i + 1]]; }
+    Tm.setTieOrder(t, o); });
   ACT.tmToggleAll = (el) => { document.querySelectorAll('details.tmpl').forEach(d => { d.open = el.dataset.a === '1'; }); };
   ACT.tmEsTeam = (el) => { uiOf(tn_()).team = el.dataset.a || ''; A.render(); };
   ACT.tmEsRound = (el) => { uiOf(tn_()).round = +el.value || 0; A.render(); };

@@ -220,3 +220,28 @@ console.log('takım bilgisi düzenleme tamam');
   assert.strictEqual(r[0].mp, r[1].mp);
 }
 console.log('yaş/terfi ve kategori ön ayarları tamam');
+// --- Eşitlik bozma ölçütleri seçilebilir/sıralanabilir
+{
+  const Tm = require('../js/team.js'), E = require('../js/teamengine.js');
+  const R = [{ pairings: [{ w: 1, b: 2, gw: 2, gb: 2, bd: [[1, 0], [0, 1], [1, 0], [0, 1]] }, { w: 3, b: 4, gw: 3, gb: 1, bd: [[1, 0], [1, 0], [1, 0], [0, 1]] }] }];
+  // 1 ve 2 ayrı ayrı 1 MP; aralarında oynadılar ama grup 2'den büyük olmadığı için Res.=1-1 eşit. BT: 1. takım 100+90=190, 2. takım 94+88=182
+  const tpn = { 1: 2, 2: 1, 3: 3, 4: 4 };
+  const a = E.rank([1, 2, 3, 4], R, tpn, { order: ['bt'] }).map(x => x.id), b = E.rank([1, 2, 3, 4], R, tpn, { order: [] }).map(x => x.id);
+  assert.deepStrictEqual(a.slice(0, 3), [3, 1, 2]);       // BT 1'i 2'nin önüne koyar
+  assert.deepStrictEqual(b.slice(0, 3), [3, 2, 1]);       // ölçüt yok: kura (başlangıç sırası, 2 numaralı takım TPN 1)
+  assert.deepStrictEqual(E.cleanOrder(['gp', 'x', 'gp', 'sb']), ['gp', 'sb']); assert.deepStrictEqual(E.cleanOrder(null), E.TB_DEFAULT);
+  const tn = Tm.newTournament({ name: 'x' }); assert.deepStrictEqual(Tm.tbOrder(tn), ['res', 'mpsum', 'bt', 'gp']);
+  Tm.setTieOrder(tn, ['sb', 'res']); assert.deepStrictEqual(Tm.fix(JSON.parse(JSON.stringify(tn))).settings.tieOrder, ['sb', 'res']);
+  const sb = E.tieBreaks([1, 2, 3, 4], R, {}); assert(sb[1].sb >= 0 && typeof sb[3].sb === 'number');
+}
+console.log('eşitlik bozma ölçütleri tamam');
+// --- Excel: takım/sporcu kategorisi (Kategori/Gr sütunu) takıma taşınır, 'Kız' grubunda cinsiyet kız sayılır
+{
+  const Tm = require('../js/team.js');
+  const teams = [['Mno', 'isim', 'Onay Takım'], [1, 'A Okulu', 'EVET'], [2, 'B Okulu', 'EVET']];
+  const pl = [['Mno', 'isim', 'Kategori', 'ID no'], [1, 'Ali', 'KÜÇÜKLER AÇIK', '1'], [2, 'Ayşe', 'YILDIZLAR KIZ', '2']];
+  const r = Tm.build(teams, pl, {}), g = (n) => r.tn.teams.find(t => t.name === n);
+  assert.strictEqual(g('A Okulu').group, 'KÜÇÜKLER AÇIK'); assert.strictEqual(g('B Okulu').group, 'YILDIZLAR KIZ');
+  assert.strictEqual(g('B Okulu').players[0].female, true); assert.strictEqual(g('A Okulu').players[0].female, false);
+}
+console.log('Excel kategori ayrımı tamam');
