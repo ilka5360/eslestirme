@@ -178,7 +178,8 @@ console.log('takım testi tamam: 18 takım, 91 sporcu');
   const tn = T.newTournament({ name: 'Kurulum', date: '2025-02-18', schedule: [{ d: '2025-02-18', t: '9:30', label: '1. Tur', round: 1 }, { d: 'kötü', t: 'x' }], hack: '<img>' });
   assert.strictEqual(tn.info.hack, undefined); assert.strictEqual(tn.info.schedule[0].t, '09:30'); assert.strictEqual(tn.info.schedule[1].d, '');
   const a = T.addTeam(tn, { name: 'Atatürk Ortaokulu', coach: 'X' }), b = T.addTeam(tn, { name: 'Bahçe Ortaokulu' });
-  assert.throws(() => T.addTeam(tn, { name: 'atatürk ortaokulu' })); assert.throws(() => T.addTeam(tn, { name: '' }));
+  assert.strictEqual(T.addTeam(tn, { name: 'atatürk ortaokulu' }).name, 'atatürk ortaokulu (2)'); T.removeTeam(tn, tn.teams[2].id);   // aynı okulun ikinci takımı ad sonuna (2) alır
+  assert.throws(() => T.addTeam(tn, { name: '' }));
   const p = T.addPlayer(tn, a.id, { name: 'Ali Veli', tc: '10000000146', birth: '15.03.2013', ukd: 1200 }); T.addPlayer(tn, b.id, { name: 'Ayşe Y', birth: '2014-01-01' });
   assert.strictEqual(a.players.length, 1); T.removePlayer(tn, a.id, p.id); assert.strictEqual(a.players.length, 0);
   T.addPlayer(tn, a.id, { name: 'Ali Veli' }); const r = T.build(fx.takim, fx.sporcu, { name: 'x', refYear: 2025 }); const m = T.mergeTeams(tn, r.tn);
@@ -245,3 +246,14 @@ console.log('eşitlik bozma ölçütleri tamam');
   assert.strictEqual(g('B Okulu').players[0].female, true); assert.strictEqual(g('A Okulu').players[0].female, false);
 }
 console.log('Excel kategori ayrımı tamam');
+// --- Bir okulun birden fazla takımı: aynı sporcularla gelen tekrar atlanır, farklı sporcularla gelen "(2)" adıyla eklenir
+{
+  const Tm = require('../js/team.js'), tn = Tm.newTournament({ name: 'x' });
+  const mk = (name, tcs) => ({ id: Tm.uid(), mno: 1, name, players: tcs.map((tc, i) => ({ id: Tm.uid(), name: 'P' + tc, tc, club: name, order: i + 1 })), group: '' });
+  assert.strictEqual(Tm.mergeTeams(tn, { teams: [mk('Vizyon Ortaokulu', ['1', '2', '3', '4'])] }).n, 1);
+  assert.strictEqual(Tm.mergeTeams(tn, { teams: [mk('Vizyon Ortaokulu', ['4', '3', '2', '1'])] }).n, 0);        // aynı takım tekrar yüklendi
+  const r = Tm.mergeTeams(tn, { teams: [mk('Vizyon Ortaokulu', ['5', '6', '7', '8'])] });
+  assert.strictEqual(r.n, 1); assert.deepStrictEqual(tn.teams.map(t => t.name), ['Vizyon Ortaokulu', 'Vizyon Ortaokulu (2)']); assert.strictEqual(tn.teams[1].players[0].club, 'Vizyon Ortaokulu (2)');
+  assert.strictEqual(Tm.fix(JSON.parse(JSON.stringify(Object.assign({}, tn, { groupId: 'abcd1234' })))).groupId, 'abcd1234');
+}
+console.log('çok takımlı okul ve ana turnuva grubu tamam');
