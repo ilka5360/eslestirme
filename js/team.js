@@ -88,9 +88,9 @@
   }
 
   const rating = (p) => Math.max(p.ukd || 0, p.elo || 0);
-  /** Takım gücü: en yüksek en çok 4 ratingli sporcunun ortalaması (ratingli sayısına bölünür, yuvarlanır) (yönerge 8.1.3). */
+  /** Takım gücü: ana listedeki ilk 4 sporcunun (ratinge göre) ortalaması; ratingi olmayan sporcu 1000 sayılır, yuvarlanır (yönerge 8.1.3). */
   function strength(team) {
-    const r = team.players.map(rating).filter(x => x > 0).sort((a, b) => b - a).slice(0, 4);
+    const r = team.players.map(rating).sort((a, b) => b - a).slice(0, 4).map(x => (x > 0 ? x : 1000));
     return r.length ? Math.round(r.reduce((a, b) => a + b, 0) / r.length) : 0;
   }
   const iso10 = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
@@ -129,7 +129,7 @@
       t.players.push({ id: uid(), name: p.name, tc: p.tc, ukd: p.ukd, elo: p.elo, birth: p.birth, birthYear: p.birthYear, female: p.female, club: p.club, fideno: p.fideno, license: p.license });
     });
     if (lost) warn.push(`${lost} sporcu listede olmayan bir takım numarasına (Mno) bağlı; atlandı.`);
-    tn.teams.forEach(t => { t.players.forEach((p, i) => { p.order = i + 1; }); });
+    tn.teams.forEach(t => { t.players = ratedSorted(t); t.players.forEach((p, i) => { p.order = i + 1; }); });
     seed(tn);
     return { tn, warn: warn.concat(validate(tn)) };
   }
@@ -219,13 +219,14 @@
     guard(tn); const { t, p } = find(tn, tid, pid); if (!FIELDS[f]) throw new Error('Geçersiz alan.');
     const old = p[f]; v = (f === 'ukd' || f === 'elo') ? Math.max(0, Math.round(+v) || 0) : (f === 'birth' ? toISO(v) : clean(v));
     if (f === 'birth') { if (!v) throw new Error('Doğum tarihi okunamadı (gg.aa.yyyy).'); p.birthYear = +v.slice(0, 4); p.ageOk = null; }
-    if (old === v) return false; p[f] = v; log(tn, t, `${p.name}: ${FIELDS[f]} ${old || '-'} → ${v || '-'}`); return true;
+    if (old === v) return false; p[f] = v; log(tn, t, `${p.name}: ${FIELDS[f]} ${old || '-'} → ${v || '-'}`);
+    if (f === 'ukd' || f === 'elo') { t.players = ratedSorted(t); renum(t); } return true;
   }
   function addPlayer(tn, tid, o) {
     guard(tn); const { t } = find(tn, tid); if (t.players.length >= tn.settings.maxPlayers) throw new Error('Ana listede en fazla ' + tn.settings.maxPlayers + ' sporcu olabilir.');
     const name = clean(o && o.name); if (!name) throw new Error('Ad soyad gerekli.');
     const p = { id: uid(), name, tc: clean(o.tc), ukd: Math.max(0, +o.ukd || 0), elo: Math.max(0, +o.elo || 0), birth: toISO(o.birth), birthYear: yearOf(o.birth), female: !!o.female, club: t.name, fideno: '', license: null, order: t.players.length + 1, ageOk: null };
-    t.players.push(p); log(tn, t, `${name}: listeye eklendi (${t.players.length}. sıra)`); return p;
+    t.players.push(p); t.players = ratedSorted(t); renum(t); log(tn, t, `${name}: listeye eklendi (${t.players.indexOf(p) + 1}. sıra)`); return p;
   }
   function removePlayer(tn, tid, pid, why) {
     guard(tn); const { t, p } = find(tn, tid, pid); t.players.splice(t.players.indexOf(p), 1); renum(t); if (t.captainId === p.id) { t.captainId = ''; }
@@ -263,7 +264,7 @@
     other.teams.forEach(t => { const dup = tn.teams.find(x => sameName(x.name, t.name));
       if (dup && tcKey(dup) === tcKey(t)) { warn.push(`${t.name}: aynı takım zaten var (aynı sporcular), atlandı.`); return; }
       if (dup) { const nn = uniqueName(tn, t.name); warn.push(`${t.name}: aynı okulun başka bir takımı olarak "${nn}" adıyla eklendi.`); t.name = nn; t.players.forEach(p => { p.club = nn; }); }
-      if (tn.teams.some(x => x.mno === t.mno)) t.mno = nextMno(tn); t.tpn = tn.teams.length + 1; t.tpnManual = false; tn.teams.push(t); n++; });
+      if (tn.teams.some(x => x.mno === t.mno)) t.mno = nextMno(tn); t.tpn = tn.teams.length + 1; t.tpnManual = false; t.players = ratedSorted(t); renum(t); tn.teams.push(t); n++; });
     return { n, warn };
   }
   function movePlayer(tn, tid, pid, dir) {

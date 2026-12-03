@@ -262,10 +262,10 @@ console.log('çok takımlı okul ve ana turnuva grubu tamam');
 {
   const assert = require('assert'), Tm = require('../js/team.js'), E = require('../js/teamengine.js'), O = require('../js/tmout.js');
   const P = (n, u) => ({ id: Tm.uid(), name: n, ukd: u, elo: 0, tc: '', birth: '', birthYear: 0 });
-  assert.strictEqual(Tm.strength({ players: [P('a', 1500), P('b', 1400), P('c', 1301), P('d', 0), P('e', 0)] }), Math.round((1500 + 1400 + 1301) / 3));
-  assert.strictEqual(Tm.strength({ players: [P('a', 1500), P('b', 1401)] }), Math.round((1500 + 1401) / 2));
+  assert.strictEqual(Tm.strength({ players: [P('a', 1500), P('b', 1400), P('c', 1301), P('d', 0), P('e', 0)] }), Math.round((1500 + 1400 + 1301 + 1000) / 4));
+  assert.strictEqual(Tm.strength({ players: [P('a', 1500), P('b', 1401), P('c', 0), P('d', 0)] }), Math.round((1500 + 1401 + 2000) / 4));
   assert.strictEqual(Tm.strength({ players: [P('a', 1000), P('b', 1000), P('c', 1000), P('d', 1000), P('e', 2000)] }), Math.round((2000 + 3000) / 4));
-  assert.strictEqual(Tm.strength({ players: [P('a', 0)] }), 0);
+  assert.strictEqual(Tm.strength({ players: [] }), 0);
   const tn = Tm.newTournament({ name: 'x' });
   const m = Tm.addTeam(tn, { name: 'A Okulu' }), t = tn.teams[0];
   ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].forEach((n, i) => Tm.addPlayer(tn, t.id, { name: n, ukd: [1500, 1400, 1300, 1200, 1100, 1000][i], birth: '01.01.2012' }));
