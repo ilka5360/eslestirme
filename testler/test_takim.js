@@ -231,7 +231,7 @@ console.log('yaş/terfi ve kategori ön ayarları tamam');
   assert.deepStrictEqual(a.slice(0, 3), [3, 1, 2]);       // BT 1'i 2'nin önüne koyar
   assert.deepStrictEqual(b.slice(0, 3), [3, 2, 1]);       // ölçüt yok: kura (başlangıç sırası, 2 numaralı takım TPN 1)
   assert.deepStrictEqual(E.cleanOrder(['gp', 'x', 'gp', 'sb']), ['gp', 'sb']); assert.deepStrictEqual(E.cleanOrder(null), E.TB_DEFAULT);
-  const tn = Tm.newTournament({ name: 'x' }); assert.deepStrictEqual(Tm.tbOrder(tn), ['res', 'mpsum', 'bt', 'gp']);
+  const tn = Tm.newTournament({ name: 'x' }); assert.deepStrictEqual(Tm.tbOrder(tn), ['res', 'mpsum', 'bt']);
   Tm.setTieOrder(tn, ['sb', 'res']); assert.deepStrictEqual(Tm.fix(JSON.parse(JSON.stringify(tn))).settings.tieOrder, ['sb', 'res']);
   const sb = E.tieBreaks([1, 2, 3, 4], R, {}); assert(sb[1].sb >= 0 && typeof sb[3].sb === 'number');
 }
@@ -257,3 +257,35 @@ console.log('Excel kategori ayrımı tamam');
   assert.strictEqual(Tm.fix(JSON.parse(JSON.stringify(Object.assign({}, tn, { groupId: 'abcd1234' })))).groupId, 'abcd1234');
 }
 console.log('çok takımlı okul ve ana turnuva grubu tamam');
+// --- v122: takım gücü, kaptan, yedeğe alma, rating sırası, yeni eşitlik bozmalar, yaka kartı
+{
+  const assert = require('assert'), Tm = require('../js/team.js'), E = require('../js/teamengine.js'), O = require('../js/tmout.js');
+  const P = (n, u) => ({ id: Tm.uid(), name: n, ukd: u, elo: 0, tc: '', birth: '', birthYear: 0 });
+  assert.strictEqual(Tm.strength({ players: [P('a', 1500), P('b', 1400), P('c', 1301), P('d', 0), P('e', 0)] }), Math.round((1500 + 1400 + 1301) / 3));
+  assert.strictEqual(Tm.strength({ players: [P('a', 1500), P('b', 1401)] }), Math.round((1500 + 1401) / 2));
+  assert.strictEqual(Tm.strength({ players: [P('a', 1000), P('b', 1000), P('c', 1000), P('d', 1000), P('e', 2000)] }), Math.round((2000 + 3000) / 4));
+  assert.strictEqual(Tm.strength({ players: [P('a', 0)] }), 0);
+  const tn = Tm.newTournament({ name: 'x' });
+  const m = Tm.addTeam(tn, { name: 'A Okulu' }), t = tn.teams[0];
+  ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].forEach((n, i) => Tm.addPlayer(tn, t.id, { name: n, ukd: [1500, 1400, 1300, 1200, 1100, 1000][i], birth: '01.01.2012' }));
+  assert(Tm.ratingSorted(t)); Tm.setCaptain(tn, t.id, t.players[2].id); assert.strictEqual(Tm.captainName(t), 'p3');
+  // yedeğe al: ana listeden silinmez, alttakiler yukarı kayar
+  const r = 1, ids = (x) => x.map(id => id && t.players.find(p => p.id === id).name);
+  assert.deepStrictEqual(ids(Tm.defaultSlots(tn, r, t.id)), ['p1', 'p2', 'p3', 'p4']);
+  Tm.benchPlayer(tn, r, t.id, t.players[1].id);
+  assert.strictEqual(t.players.length, 6); assert.deepStrictEqual(ids(Tm.defaultSlots(tn, r, t.id)), ['p1', 'p3', 'p4', 'p5']);
+  Tm.promotePlayer(tn, r, t.id, t.players[1].id); assert.deepStrictEqual(ids(Tm.defaultSlots(tn, r, t.id)), ['p1', 'p2', 'p3', 'p4']);
+  assert.deepStrictEqual(Tm.fix(JSON.parse(JSON.stringify(tn))).plan, tn.plan);
+  // rating sırası
+  t.players[0].ukd = 900; assert(!Tm.ratingSorted(t)); assert.strictEqual(Tm.startRank(t, t.players[0]), 6); assert(Tm.validate(tn).some(w => /büyükten küçüğe/.test(w)));
+  Tm.sortByRating(tn, t.id); assert(Tm.ratingSorted(t)); assert.strictEqual(t.players[0].name, 'p2');
+  // yeni eşitlik bozma anahtarları
+  ['wins', 'bh', 'bh1', 'bhgp', 'gsb'].forEach(k => assert(E.TB_KEYS.includes(k) && Tm.TB_LABEL[k] && Tm.TB_SHORT[k]));
+  const R = [{ pairings: [{ w: 1, b: 2, gw: 3, gb: 1 }, { w: 3, b: 4, gw: 2, gb: 2 }] }, { pairings: [{ w: 1, b: 3, gw: 2.5, gb: 1.5 }, { w: 2, b: 4, gw: 3, gb: 1 }] }];
+  const tb = E.tieBreaks([1, 2, 3, 4], R, {}); assert.strictEqual(tb[1].wins, 2); assert(typeof tb[1].bh === 'number' && tb[1].bh1 <= tb[1].bh);
+  assert.deepStrictEqual(E.rank([1, 2, 3, 4], R, { 1: 1, 2: 2, 3: 3, 4: 4 }, { order: ['wins', 'bh'] }).map(x => x.id)[0], 1);
+  // yaka kartı: 10 kart / sayfa
+  const tms = Array.from({ length: 11 }, (_, i) => ({ name: 'Okul ' + i, captain: 'Kaptan ' + i, players: [] }));
+  const html = O.captainCards(tn, tms, Tm); assert.strictEqual((html.match(/TAKIM KAPTANI/g) || []).length, 11); assert.strictEqual((html.match(/page-break-after/g) || []).length, 2);
+}
+console.log('v122 testleri tamam');
