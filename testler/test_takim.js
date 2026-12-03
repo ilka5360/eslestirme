@@ -319,3 +319,17 @@ console.log('v125 testleri tamam');
   const R2 = T.pairNext(tn); assert([].concat(...R2.pairings.map(p => [p.w, p.b]), R2.byes || []).includes(late.id), 'geç eklenen takım 2. turda eşlendi');
 }
 console.log('geç ekleme testi tamam');
+{
+  const assert = require('assert'), T = require('../js/team.js');
+  const tn = T.newTournament({ name: 'k', kategori: 'K', birthMin: '2010-01-01', birthMax: '2015-12-31' });
+  for (let i = 0; i < 4; i++) { const t = T.addTeam(tn, { name: 'O' + i }); for (let j = 0; j < 6; j++) T.addPlayer(tn, t.id, { name: `S${i}${j}`, ukd: 1500 - j * 10, birth: '01.01.2012' }); }
+  T.seed(tn); const a = tn.teams[0];
+  assert.deepStrictEqual(T.checkLineup(tn, 1, a.id).errors, []);
+  T.benchPlayer(tn, 1, a.id, a.players[1].id); assert.deepStrictEqual(T.checkLineup(tn, 1, a.id).errors, []);
+  // B.No sırası bozuk plan
+  tn.plan[1][a.id] = [a.players[2].id, a.players[0].id, a.players[3].id, a.players[4].id]; assert(T.checkLineup(tn, 1, a.id).errors.length >= 1);
+  tn.plan[1][a.id] = [a.players[0].id, a.players[2].id, a.players[3].id, null]; const ck = T.checkLineup(tn, 1, a.id); assert.deepStrictEqual(ck.errors, []); assert(ck.warnings.length);
+  // ana liste ratinge göre sıralı değilse hata
+  a.players.reverse(); assert(T.checkLineup(tn, 1, a.id).errors.some(x => /ratinge göre/.test(x)));
+}
+console.log('v129 testleri tamam');
