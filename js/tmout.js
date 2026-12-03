@@ -21,7 +21,7 @@
   function boardPairings(t, round, Tm) {
     const R = t.rounds[round - 1]; if (!R) return '';
     const body = R.pairings.map((p, i) => { const a = tm(t, p.w), b = tm(t, p.b), plan = Tm.boardPlan(t, round, i);
-      return `<tr style="background:#eee"><td colspan="5"><b>Masa ${i + 1}: ${esc(a.name)} – ${esc(b.name)}</b></td></tr>` + plan.map(x => `<tr><td>${x.k + 1}</td><td>${x.white ? esc(x.white.name) : '<i>eksik</i>'}</td><td style="text-align:center">${p.bd && p.bd[x.k] ? (p.bd[x.k][0] === 1 ? '1 - 0' : p.bd[x.k][1] === 1 ? '0 - 1' : '½ - ½') : ''}</td><td>${x.black ? esc(x.black.name) : '<i>eksik</i>'}</td><td></td></tr>`).join(''); }).join('');
+      return `<tr style="background:#eee"><td colspan="5"><b>Masa ${i + 1}: ${esc(a.name)} – ${esc(b.name)}</b></td></tr>` + plan.map(x => `<tr><td>${x.k + 1}</td><td>${x.white ? esc(x.white.name) : '<i>eksik</i>'}</td><td style="text-align:center">${p.bd && p.bd[x.k] ? (p.bd[x.k][0] === 1 ? '1' : p.bd[x.k][1] === 1 ? '0' : '1/2') : ''}</td><td>${x.black ? esc(x.black.name) : '<i>eksik</i>'}</td><td></td></tr>`).join(''); }).join('');
     return PAGE(head(t, round + '. Tur Masa Eşleşmeleri') + `<table style="${TBL}"><tr><th>M</th><th>Beyaz</th><th>Sonuç</th><th>Siyah</th><th></th></tr>${body}</table>`);
   }
   /** Maç kartı: her karşılaşma için ayrı sayfa; sonuçlar elle yazılır. */
@@ -49,6 +49,21 @@
       st.map(x => `<tr><td>${x.rank}</td><td>${x.team.tpn}</td><td>${esc(x.team.name)}</td><td>${x.mp}</td>${cols.map(k => `<td>${k === 'bt' ? Math.round(x.bt) : k === 'gp' || k === 'sb' ? gp(x[k]) : x[k]}</td>`).join('')}<td>${ai[x.id] ? 'ödül dışı: ' + esc(ai[x.id]) : ''}</td></tr>`).join('') +
       `</table><p style="font-size:10px">Eşitlik bozma sırası: Maç Puanı → ${ord.map(k => Tm.TB_SHORT[k]).join(' → ')} → kura. Res.: kendi aralarındaki maç; MPSum: Olympiad maç puanları; BT: masa ağırlıklı 100/94/90/88; OP: masa puanı; SB: Sonneborn-Berger. Yönerge 5.2: çıkarılan veya son turda hükmen yenik takım ödül iddia edemez (başhakem aksi karar vermedikçe).</p>`);
   }
-  const API = { pairingList, boardPairings, matchCards, crossTable, standingsTable };
+  /** Kaptan yaka kartları: A4'te 2x5 = 10 kart (95x55 mm), kesim çizgili, askı deliği işaretli. teams: takım listesi. */
+  function captainCards(t, teams, Tm) {
+    const cap = (m) => (Tm && Tm.captainName ? Tm.captainName(m) : m.captain) || '',
+      card = (m) => { const nm = String(m.name || ''), cn = cap(m), fs = nm.length > 38 ? 13 : nm.length > 28 ? 15 : nm.length > 20 ? 18 : 21;
+        return `<div style="box-sizing:border-box;width:95mm;height:55mm;border:1px dashed #666;position:relative;text-align:center;overflow:hidden;padding:9mm 4mm 3mm;background:#fff">
+          <div style="position:absolute;top:2.5mm;left:50%;margin-left:-3mm;width:6mm;height:6mm;border:1px solid #888;border-radius:50%"></div>
+          <div style="font:bold 11px Arial,sans-serif;letter-spacing:1px;color:#333">${esc(String(t.info.kategori || t.info.name).toLocaleUpperCase('tr'))}</div>
+          <div style="font:bold ${fs}px/1.15 Arial,sans-serif;margin:3mm 0 2mm;max-height:17mm;overflow:hidden">${esc(nm.toLocaleUpperCase('tr'))}</div>
+          <div style="font:bold 11px Arial,sans-serif;letter-spacing:2px;color:#444;border-top:1px solid #999;padding-top:2mm">TAKIM KAPTANI</div>
+          <div style="font:bold 19px/1.2 Arial,sans-serif;margin-top:1mm">${esc(cn.toLocaleUpperCase('tr'))}</div>
+          <div style="position:absolute;bottom:1.5mm;left:0;right:0;font:9px Arial,sans-serif;color:#666">${esc(t.info.mainName || t.info.name)}</div></div>`; };
+    const list = teams.filter(Boolean), pages = [];
+    for (let i = 0; i < list.length; i += 10) pages.push(list.slice(i, i + 10));
+    return pages.map(pg => `<div class="tmout" style="page-break-after:always;break-after:page;box-sizing:border-box;width:210mm;padding:8mm 5mm;background:#fff"><div style="display:grid;grid-template-columns:95mm 95mm;gap:0;justify-content:center">${pg.map(card).join('')}</div></div>`).join('');
+  }
+  const API = { captainCards, pairingList, boardPairings, matchCards, crossTable, standingsTable };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.TeamOut = API;
 })(typeof window !== 'undefined' ? window : globalThis);
