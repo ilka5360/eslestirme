@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 118, date: '02.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 119, date: '02.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -92,7 +92,10 @@
       const r = await fetch(BASE + 'version.json?t=' + Date.now(), { cache: 'no-store' });
       if (!r.ok) throw new Error('http ' + r.status);
       const v = await r.json();
-      if (v && +v.no > A.VERSION.no) { upd = v; chrome(); if (manual) A.toast('Yeni sürüm var: v' + v.no, 4000); }
+      /* Yalnızca-web sürümlerde version.json "no" alanı son Android/Windows paketinde kalır (paketler yeniden derlenmediği için bu cihazlarda "yeni sürüm" çıkmaz);
+         web sürümü "web" alanından okunur. */
+      const target = (A.native || WIN) ? +v.no : +(v.web || v.no);
+      if (v && target > A.VERSION.no) { upd = v; chrome(); if (manual) A.toast('Yeni sürüm var: v' + v.no, 4000); }
       else { upd = null; chrome(); if (manual) A.toast('Güncelsiniz (v' + A.VERSION.no + ')'); }
     } catch (e) { if (manual) A.toast('Güncelleme denetlenemedi (internet bağlantısını kontrol edin).', 4500); }
   };

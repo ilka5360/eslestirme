@@ -209,8 +209,8 @@
   }
   /** Sıralama: MP, Res., MPSum, BT; tümü eşitse ortak sıra (rank) verilir. tpn: {id: sıra no}. */
   function rank(ids, rounds, tpn, opt) {
-    const tb = tieBreaks(ids, rounds, opt), k = (t) => [tb[t].mp, tb[t].res, tb[t].mpsum, tb[t].bt];
-    const list = ids.slice().sort((a, b) => { const x = k(a), y = k(b); for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return y[i] - x[i]; return tpn[a] - tpn[b]; });
+    const tb = tieBreaks(ids, rounds, opt), k = (t) => [tb[t].mp, tb[t].res, tb[t].mpsum, tb[t].bt, tb[t].gp];   // son ölçüt: masa puanı (Esaslar 5; sonra kura = başlangıç sırası)
+    const list = ids.slice().sort((a, b) => { const x = k(a), y = k(b); for (let i = 0; i < 5; i++) if (x[i] !== y[i]) return y[i] - x[i]; return tpn[a] - tpn[b]; });
     let r = 0; list.forEach((t, i) => { if (!i || k(t).some((v, j) => v !== k(list[i - 1])[j])) r = i + 1; tb[t].rank = r; });
     return list.map(t => Object.assign({ id: t }, tb[t]));
   }
