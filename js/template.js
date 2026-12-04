@@ -17,8 +17,8 @@
     { h: 'KulupNo', k: 'kulupNo', key: 'kulupno', alt: ['kulupno'] },
     { h: 'Kulup', k: 'club', key: 'kulup', req: 1 },
     { h: 'FIDE-No', k: 'fideNo', key: 'fideno', req: 1 },
-    { h: 'firstname', k: 'firstname', key: 'firstname', req: 1 },   // ad (zorunlu)
-    { h: 'surname', k: 'surname', key: 'surname', req: 1 },         // soyad (zorunlu)
+    { h: 'firstname', k: 'firstname', key: 'firstname', req: 1, alt: ['ad', 'adi'] },   // ad (zorunlu)
+    { h: 'surname', k: 'surname', key: 'surname', req: 1, alt: ['soyad', 'soyadi'] },         // soyad (zorunlu)
     { h: 'TEL', k: 'tel', key: 'tel', alt: ['telefon'] },
     { h: 'EMAIL', k: 'email', key: 'email', alt: ['eposta', 'mail'] },
   ];

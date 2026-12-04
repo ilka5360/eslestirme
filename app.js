@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 137, date: '04.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 138, date: '04.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -425,7 +425,7 @@
   let W = null;
   function wizReset() {
     const d = today();
-    W = { step: 1, info: { name: '', date: d, dateEnd: '', place: '', arbiter: '', tempo: '35+30', refYear: yearOf(d) }, refManual: false, src: null, wb: null, raw: [], manual: [],
+    W = { step: 1, files: [], info: { name: '', date: d, dateEnd: '', place: '', arbiter: '', tempo: '35+30', refYear: yearOf(d) }, refManual: false, raw: [], manual: [],
       ageGroups: [], copy: false, stay: new Set(), names: {}, off: new Set(), merges: [], extra: [], lastCat: '', yon: null, yonRes: null, yonFile: '' };
   }
   const wizPlayers = () => W.raw.concat(W.manual);
@@ -441,7 +441,7 @@
     return { cats, noBirth: cz.noBirth };
   }
   const wName = (c) => (W.names[c.key] != null ? W.names[c.key] : c.name);
-  const wizHasData = () => !!(W && (W.raw.length || W.manual.length || W.info.name.trim() || W.src));
+  const wizHasData = () => !!(W && (W.raw.length || W.manual.length || W.info.name.trim() || W.files.length));
   ACT.wiDrop = async () => { if (!(await A.ask('Yarım kalan turnuva taslağı (yüklenen Excel, eklenen sporcular, ayarlar) silinsin mi?', { ok: 'Taslağı sil', danger: true }))) return; W = null; A.render(); };
   ACT.wiRestart = async () => { if (!(await A.ask('Sihirbaz baştan başlasın mı? Yüklenen Excel ve eklenen sporcular silinir.', { ok: 'Baştan başla', danger: true }))) return; W = null; A.render(); };
   function vWizard() {
@@ -535,14 +535,14 @@
   };
   function issues(list, cls) { return list.length ? `<details class="iss ${cls}"><summary>${list.length} ${cls === 'err' ? 'hata' : 'uyarı'}</summary><ul>${list.slice(0, 60).map(x => `<li>${esc(x)}</li>`).join('')}${list.length > 60 ? `<li>… ${list.length - 60} satır daha</li>` : ''}</ul></details>` : ''; }
   function wiStep2() {
-    const s = W.src;
     let h = `<div class="card"><h3>1) Sporcu kayıt Excel’i <small class="muted">(standart şablon)</small></h3>
       <p class="muted" style="margin-top:0">Sütun başlıkları standart şablondaki gibi olmalıdır. <button class="b sm sec" data-act="tplBlank">Şablonu indir (.xlsx)</button></p>
-      <label class="drop" data-drop="wiFile"><input type="file" data-act="wiFile" accept=".xlsx,.xls,.csv" hidden><b>Excel dosyasını buraya bırakın</b><span>veya dokunup seçin (.xlsx, .xls, .csv · en çok 5 MB)</span></label>`;
-    if (s) {
-      h += `<div class="note ${s.res.errors.length && !s.res.players.length ? 'err' : 'ok'}"><b>${esc(s.name)}</b> <span class="pill ${s.res.info.mode === 'sablon' ? '' : 'warn'}">${s.res.info.mode === 'sablon' ? 'şablon biçimi' : 'tahmini eşleme'}</span>${s.sheets.length > 1 ? ` · sayfa: <select data-act="wiSheet" style="width:auto;display:inline-block">${s.sheets.map(n => `<option ${n === s.sheet ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}<br>${s.res.info.rows} satır okundu · ${s.res.players.length} sporcu alındı · ${s.res.errors.length} hata · ${s.res.warnings.length} uyarı
-        <button class="b sm sec" data-act="wiClear" style="margin-left:8px">Dosyayı kaldır</button></div>${issues(s.res.errors, 'err')}${issues(s.res.warnings, 'warn')}`;
-    }
+      <label class="drop" data-drop="wiFile"><input type="file" data-act="wiFile" accept=".xlsx,.xls,.csv" multiple hidden><b>Excel dosyalarını buraya bırakın</b><span>veya dokunup seçin (birden fazla dosya seçebilirsiniz; .xlsx, .xls, .csv · her biri en çok 5 MB)</span></label>`;
+    W.files.forEach((s, i) => {
+      h += `<div class="note ${s.res.errors.length && !s.res.players.length ? 'err' : 'ok'}"><b>${esc(s.name)}</b> <span class="pill ${s.res.info.mode === 'sablon' ? '' : 'warn'}">${s.res.info.mode === 'sablon' ? 'şablon biçimi' : 'tahmini eşleme'}</span>${s.sheets.length > 1 ? ` · sayfa: <select data-act="wiSheet" data-a="${i}" style="width:auto;display:inline-block">${s.sheets.map(n => `<option ${n === s.sheet ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}<br>${s.res.info.rows} satır okundu · ${s.res.players.length} sporcu alındı${s.dup ? ` (${s.dup} tanesi önceki dosyalarda olduğu için atlandı)` : ''} · ${s.res.errors.length} hata · ${s.res.warnings.length} uyarı
+        <button class="b sm sec" data-act="wiClear" data-a="${i}" style="margin-left:8px">Dosyayı kaldır</button></div>${issues(s.res.errors, 'err')}${issues(s.res.warnings, 'warn')}`;
+    });
+    if (W.files.length > 1) h += `<div class="note info">Toplam <b>${W.raw.length}</b> sporcu (${W.files.length} dosya). Aynı kişi (TC no, yoksa ad + soyad + doğum tarihi) birden çok dosyada varsa bir kez alınır.</div>`;
     h += `</div><div class="card"><h3>2) Elle sporcu ekle</h3>
       <div style="margin-bottom:8px"><label>Kategori (Gr)</label><input id="m_gr" list="grs" value="${esc(W.lastCat)}" placeholder="Örn. A KATEGORİSİ" maxlength="40"><datalist id="grs">${[...new Set(wizPlayers().map(p => p.src.gr).filter(Boolean))].map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
       ${A.pForm({}, 'm_')}
@@ -551,26 +551,48 @@
       <p class="muted">Excel yüklemeden, sporcu eklemeden de devam edebilirsiniz (boş kategorilerle başlanır).</p>`;
     return h + wnav(1, 3, 'İleri →');
   }
-  async function readWizFile(f, sheetName) {
-    if (f.size > I.LIMITS.bytes) throw new Error(`Dosya çok büyük (${(f.size / 1048576).toFixed(1)} MB). En fazla 5 MB.`);
-    let wb = W.wb;
-    if (!sheetName) { wb = I.readWorkbook(XLSX, await f.arrayBuffer(), f.size); W.wb = wb; W.file = f; }
+  /* Dosyalardaki sporcuları birleştirir; aynı kişi (TC, yoksa ad+soyad+doğum) yalnız ilk dosyada kalır. */
+  function rebuildRaw() {
+    const seen = new Set(); W.raw = [];
+    W.files.forEach(e => {
+      e.dup = 0;
+      e.res.players.forEach(p => {
+        const k = p.tc ? 'tc:' + p.tc : 'n:' + I.fold(p.firstname + p.surname) + '|' + (p.birthDate || p.birthYear || '');
+        if (seen.has(k)) { e.dup++; return; }
+        seen.add(k); W.raw.push(p);
+      });
+    });
+  }
+  async function readWizFile(f, entry, sheetName) {
+    if (f.size > I.LIMITS.bytes) throw new Error(`${f.name}: dosya çok büyük (${(f.size / 1048576).toFixed(1)} MB). En fazla 5 MB.`);
+    let wb;
+    if (entry) wb = entry.wb;
+    else {
+      if (W.files.some(x => x.name === f.name && x.file && x.file.size === f.size)) { A.toast(`“${f.name}” zaten eklendi.`); return; }
+      wb = I.readWorkbook(XLSX, await f.arrayBuffer(), f.size);
+    }
     const tryOrder = sheetName ? [sheetName] : wb.SheetNames;
     const pass = (loose) => { let res = null, used = null; for (const sn of tryOrder) { const r = I.parseRegistration(I.sheetRows(XLSX, wb.Sheets[sn]), { maxYear: new Date().getFullYear(), loose }); if (!res || (r.players.length > res.players.length)) { res = r; used = sn; } if (r.players.length) break; } return { res, used }; };
     let { res, used } = pass(false);
     if (res.notTemplate) {   // şablon başlıkları yok: net uyarı, yalnız onayla tahmini eşleme
-      const ok = await A.ask(res.warnings[0] + '.\n\nBu dosya şablon biçiminde değil. Sütunları adlarına göre tahmin ederek yüklemek ister misiniz? (Önizlemeyi kontrol edin; şablonu “Şablonu indir” ile alabilirsiniz.)', { title: 'Şablon biçimi bulunamadı', ok: 'Tahmini eşleme ile yükle' });
-      if (!ok) { W.src = null; W.wb = null; W.raw = []; return; }
+      const ok = await A.ask(f.name + ': ' + res.warnings[0] + '.\n\nBu dosya şablon biçiminde değil. Sütunları adlarına göre tahmin ederek yüklemek ister misiniz? (Önizlemeyi kontrol edin; şablonu “Şablonu indir” ile alabilirsiniz.)', { title: 'Şablon biçimi bulunamadı', ok: 'Tahmini eşleme ile yükle' });
+      if (!ok) return;
       ({ res, used } = pass(true));
     }
-    W.raw = res.players; W.nm = 'auto'; W.raw.forEach(p => { p.id = M.uid(); p.kisiId = p.id; });
-    W.src = { name: (W.file && W.file.name) || 'dosya', sheet: used, sheets: wb.SheetNames, res };
-    W.stay = new Set(); W.names = {}; W.off = new Set(); W.merges = [];
-    if (res.errors.length && !res.players.length) A.toast(res.errors[0], 6000);
+    res.players.forEach(p => { p.id = M.uid(); p.kisiId = p.id; });
+    if (!entry) { entry = { name: f.name, file: f, wb, sheets: wb.SheetNames }; W.files.push(entry); }
+    entry.res = res; entry.sheet = used;
+    rebuildRaw();
+    W.stay = new Set();
+    if (res.errors.length && !res.players.length) A.toast(f.name + ': ' + res.errors[0], 6000);
   }
-  ACT.wiFile = async (el) => { const f = el.files && el.files[0]; if (!f) return; try { await readWizFile(f); } catch (e) { A.toast(e.message, 6000); } A.render(); };
-  ACT.wiSheet = async (el) => { try { await readWizFile(W.file, el.value); } catch (e) { A.toast(e.message); } A.render(); };
-  ACT.wiClear = () => { W.src = null; W.wb = null; W.raw = []; W.stay = new Set(); A.render(); };
+  ACT.wiFile = async (el) => {
+    const fl = el.files ? [...el.files] : []; if (!fl.length) return;
+    for (const f of fl) { try { await readWizFile(f); } catch (e) { A.toast(e.message, 6000); } }
+    A.render();
+  };
+  ACT.wiSheet = async (el) => { const e = W.files[+el.dataset.a]; try { if (e) await readWizFile(e.file, e, el.value); } catch (er) { A.toast(er.message); } A.render(); };
+  ACT.wiClear = (el) => { W.files.splice(+el.dataset.a, 1); rebuildRaw(); W.stay = new Set(); A.render(); };
   ACT.wiRm = (el) => { W.manual = W.manual.filter(p => p.id !== el.dataset.a); A.render(); };
   ACT.wiAdd = () => {
     const root = $('#app'), id = M.uid(), p = A.readForm(root, { id, kisiId: id }, 'm_');
@@ -582,6 +604,7 @@
 
   function wiStep3() {
     const { cats, noBirth } = wizCats();
+    const noGr = wizPlayers().filter(p => !((p.src && p.src.gr) || '').trim()).length;
     const rows = cats.map(c => {
       const sug = R.suggestRounds(c.players.length), on = !W.off.has(c.key);
       const grc = {}; c.players.forEach(p => { const k = M.shortOf(p.src.gr) || p.src.gr || '?'; grc[k] = (grc[k] || 0) + 1; });
@@ -592,7 +615,7 @@
         <td class="muted">${detail}</td><td><input type="checkbox" class="mg" data-key="${esc(c.key)}" aria-label="Birleştirmek için seç"></td></tr>`;
     }).join('');
     let h = `<div class="card"><h3>Kategoriler</h3>
-      ${W.src ? '<p class="muted" style="margin-top:0">Kategoriler Excel’deki <b>Gr</b> sütununa göre oluşturuldu. Adı değiştirebilir, kategoriyi kapatabilir veya birleştirebilirsiniz.</p>' : ''}
+      ${W.files.length ? '<p class="muted" style="margin-top:0">Kategoriler Excel’deki <b>Gr</b> sütununa göre, Gr boş olan veya yaş kategorisine uyan sporcular doğum yılına göre oluşturuldu. Adı değiştirebilir, kategoriyi kapatabilir veya birleştirebilirsiniz.</p>' : ''}
       <div class="tblw"><table class="cats"><tr><th></th><th>Kategori</th><th class="n">Sporcu</th><th>Sistem</th><th class="n">Tur (öneri)</th><th>Dağılım</th><th title="Birleştir">⇄</th></tr>${rows || '<tr><td colspan="7" class="muted">Henüz kategori yok. Aşağıdan boş kategori ekleyin veya geri dönüp sporcu ekleyin.</td></tr>'}</table></div>
       <div class="row tight" style="margin-top:8px"><button class="b sm sec" data-act="wiMerge">Seçilenleri birleştir</button>${W.merges.length ? '<button class="b sm sec" data-act="wiUnmerge">Birleştirmeleri geri al</button>' : ''}</div>
       ${W.extra.length || !cats.length ? '' : ''}
@@ -601,6 +624,8 @@
       <div class="row" style="align-items:flex-end"><div><label>Yaş sınırı (N yaş ve altı)</label><input id="wa_max" type="number" min="4" max="30" placeholder="8"></div>
         <div><label>Referans yıl</label><input id="wa_ref" type="number" value="${W.info.refYear}"></div>
         <div style="flex:0 0 auto"><button class="b" data-act="wiAge">+ Ekle</button></div></div>
+      ${W.raw.length || W.manual.length ? `<div class="chips" style="margin-top:8px"><span class="muted">Hızlı ekle:</span> ${[8, 10, 12, 14, 16, 18].filter(m => !W.ageGroups.includes(m)).map(m => `<button class="chip" data-act="wiAgeQ" data-a="${m}">+ ${m} yaş ve altı</button>`).join(' ')}<button class="chip" data-act="wiAgeQ" data-a="all">+ Hepsi (8-18)</button></div>` : ''}
+      ${!W.ageGroups.length && noGr ? `<div class="note info">${noGr} sporcunun Gr alanı boş. Yaş kategorisi eklerseniz bu sporcular doğum yılına göre uygun kategoriye atanır.</div>` : ''}
       <label class="chk" style="margin-top:8px"><input type="checkbox" data-act="wiCopy" ${W.copy ? 'checked' : ''}> Aynı sporcu birden çok kategoride oynayabilsin <span class="muted">(Gr kategorisinde de kalır; varsayılan kapalı = sporcu en küçük yaş kategorisine <b>taşınır</b>)</span></label>
       ${W.ageGroups.length ? `<div class="chips" style="margin-top:8px">${W.ageGroups.slice().sort((a, b) => a - b).map(m => `<span class="chip">${m} yaş ve altı (doğum yılı ≥ ${R.ageMinBirthYear(W.info.refYear, m)}) <button class="x" data-act="wiAgeRm" data-a="${m}" aria-label="Kaldır">✕</button></span>`).join('')}</div>` : ''}
       ${noBirth && W.ageGroups.length ? `<div class="note">Doğum tarihi olmayan ${noBirth} sporcu yaş kategorilerine girmez.</div>` : ''}
@@ -627,6 +652,7 @@
     if (W.ageGroups.includes(m)) return A.toast(m + ' yaş ve altı zaten ekli.');
     W.ageGroups.push(m); A.render();
   };
+  ACT.wiAgeQ = (el) => { const a = el.dataset.a; (a === 'all' ? [8, 10, 12, 14, 16, 18] : [+a]).forEach(m => { if (!W.ageGroups.includes(m)) W.ageGroups.push(m); }); A.render(); };
   ACT.wiAgeRm = (el) => { W.ageGroups = W.ageGroups.filter(m => m !== +el.dataset.a); A.render(); };
   ACT.wiExtra = () => { const n = $('#wx_name').value.trim(); if (!n) return A.toast('Kategori adı girin.'); W.extra.push(n.slice(0, 40)); A.render(); };
   ACT.wiMerge = () => {
