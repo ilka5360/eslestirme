@@ -106,7 +106,7 @@
     if (tn.isTeam && st.tab === 'okul') {   // okul (takım) masa kartı: takım adı, takım no, seçili turdaki masa
       const c = tn.cats[0], tt = A.db().teams[tn.id], R = st.round > 0 && tt.rounds[st.round - 1];
       const tbl = (m) => { if (!R) return ''; const i = R.pairings.findIndex(x => x.w === m.id || x.b === m.id); return i >= 0 ? 'Masa: ' + (i + 1) : (R.byes || []).includes(m.id) ? 'Bye' : ''; };
-      const ps = tt.teams.filter(m => st.withdrawn || !m.withdrawn).sort((a, b) => (a.tpn || 999) - (b.tpn || 999)).filter(m => !st.ex.has(m.id)).map(m => ({ p: { firstname: m.name, surname: '', club: m.district || '' }, cat: c.name, right: ['Takım No: ' + (m.tpn || '-'), tbl(m)], id: m.id }));
+      const ps = tt.teams.filter(m => st.withdrawn || !m.withdrawn).sort((a, b) => (a.tpn || 999) - (b.tpn || 999)).filter(m => !st.ex.has(m.id)).map(m => ({ p: { firstname: m.name, surname: '', club: m.district || '' }, cat: c.name, right: ['Rtg: ' + window.Team.strength(m, tt.settings.minRating), tbl(m)], id: m.id }));
       return { cats: [c], groups: ps.length ? [ps] : [], items: [{ c: { id: c.id, name: c.name, players: tt.teams.map(m => ({ id: m.id, no: m.tpn, surname: m.name, firstname: '', rating: 0, elo: 0, club: '' })) }, ps: ps.map(x => ({ id: x.id })) }] };
     }
     const cats = tn.cats.filter(c => sel.has(c.id)); const out = [];
