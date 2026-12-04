@@ -391,3 +391,25 @@ console.log('v130 testleri tamam');
   const c = mk(); c.teams = c.teams.slice(0, 6); T.compactTpn(c); T.start(c, {}); assert.strictEqual(c.settings.system, 'berger'); assert.throws(() => T.withdrawTeam(c, c.teams[0].id), /İsviçre/);
   console.log('v133 silme/çekilme testleri tamam');
 }
+
+// v134: başlatma ekranı ayarları (sistem, tur sayısı, 1. tur rengi, bye)
+{
+  const mk = () => T.build(fx.takim, fx.sporcu, { name: 'S', refYear: 2025 }).tn;
+  const a = mk(), n = a.teams.length;   // 18 takım
+  let sp = T.startPlan(a); assert.deepStrictEqual([sp.n, sp.sys, sp.rounds, sp.manualSys, sp.manualRounds], [18, 'isvicre', 6, false, false]);
+  T.setRoundsPref(a, 4); sp = T.startPlan(a); assert.deepStrictEqual([sp.rounds, sp.manualRounds, sp.sugRounds], [4, true, 6]);
+  T.setRoundsPref(a, 0); assert.strictEqual(T.startPlan(a).rounds, 6);
+  T.setSysPref(a, 'berger'); sp = T.startPlan(a); assert.deepStrictEqual([sp.sys, sp.rounds, sp.manualSys], ['berger', 17, true]); assert.throws(() => T.start(a, {}), /en çok 12/);
+  T.setSysPref(a, null); assert.strictEqual(T.startPlan(a).sys, 'isvicre');
+  T.setBye(a, 2, 4); assert.deepStrictEqual(a.settings.bye, { mp: 2, gp: 4 }); assert.throws(() => T.setBye(a, 'x', 1), /geçersiz/);
+  T.setInitialWhite(a, false); T.setRoundsPref(a, 5); T.start(a, {}); assert.strictEqual(a.settings.rounds, 5); assert.strictEqual(a.settings.system, 'isvicre');
+  assert.throws(() => T.setSysPref(a, 'berger'), /başladı/); assert.throws(() => T.setBye(a, 1, 2), /başladı/);
+  const R = T.pairNext(a), p0 = R.pairings[0], by = new Map(a.teams.map(t => [t.id, t.tpn]));   // 1 nolu takım siyahla başlar: tek TPN'li (ilk masa) takım siyah
+  const first = [p0.w, p0.b].map(id => by.get(id)); const odd = first.find(x => x % 2 === 1); assert.strictEqual(p0.b, a.teams.find(t => t.tpn === odd).id, 'initialWhite=false: tek TPN siyah');
+  // yönergeyle aynı sistem seçilince öneri sayılır; 6 takım: Berger → İsviçre'ye çevrilebilir
+  const c = mk(); c.teams = c.teams.slice(0, 6); T.compactTpn(c); assert.deepStrictEqual([T.startPlan(c).sys, T.startPlan(c).rounds], ['berger', 5]);
+  T.setSysPref(c, 'isvicre'); sp = T.startPlan(c); assert.deepStrictEqual([sp.sys, sp.rounds, sp.manualSys], ['isvicre', 5, true]); T.setRoundsPref(c, 6); assert.throws(() => T.start(c, {}), /fazla/);
+  T.setRoundsPref(c, 4); T.start(c, {}); assert.deepStrictEqual([c.settings.system, c.settings.rounds], ['isvicre', 4]);
+  const d = T.fix(JSON.parse(JSON.stringify(c))); assert.deepStrictEqual([d.settings.sysPref, d.settings.roundsPref, d.settings.initialWhite], ['isvicre', 4, true]);
+  console.log('v134 başlatma ekranı testleri tamam');
+}
