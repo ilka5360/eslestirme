@@ -71,6 +71,11 @@
       if (x && y && x !== y) return res(opp(x));
     }
     if (pa) return res(pa);
+    if (ctx.typeB) {   // SM: renk geçmişi tamamen eşitse başlangıç sırası (TPN) küçük olan takım beyaz alır
+      const lo = ctx.tpn[a] < ctx.tpn[b] ? a : b, hi = lo === a ? b : a, ll = S[lo].cols[S[lo].cols.length - 1];
+      const wantW = ll === 'b' || !ll;   // lo takımın son rengi siyahsa beyaz sırası ondadır
+      return wantW ? { w: lo, b: hi } : { w: hi, b: lo };
+    }
     const lf = F.cols[F.cols.length - 1]; return res(lf ? opp(lf) : ctx.init);
   }
 

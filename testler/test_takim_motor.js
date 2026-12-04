@@ -98,3 +98,14 @@ console.log('SM final sıralaması tamam');
   ['res', 'bt', 'gp', 'bc', 'tbr', 'bbe'].forEach(k => assert(new RegExp('\\[' + Tm3.TB_NO[k] + '\\]').test(Tm3.TB_LABEL[k]), k));
   console.log('+/=/- ve SM numara testleri tamam');
 }
+
+// SM 3. tur: renk geçmişi eşitse başlangıç sırası küçük takım beyaz alır (Yıldızlar genel önkayıt, 13 gelmedi)
+{
+  const mk = (a) => ({ pairings: a.map(([w, b, gw, gb]) => ({ w, b, gw, gb, ff: false })), byes: [], absent: [] });
+  const hist = [mk([[1,8,4,0],[9,2,2,2],[3,10,4,0],[11,4,0.5,3.5],[5,12,2,2],[13,6,0,4],[7,14,4,0]]), mk([[4,1,1,3],[6,3,0,4],[2,7,2,2],[12,9,2,2],[8,5,1,3],[10,13,4,0],[14,11,2,2]])];
+  const T = Array.from({ length: 14 }, (_, i) => ({ id: i + 1, tpn: i + 1 })).filter(t => t.id !== 13);
+  const r = E.pairSwiss(T, hist, { mode: 'sm', byeMP: 1, byeGP: 2, initialWhite: true, totalRounds: 5 });
+  assert.strictEqual(r.pairings.map(p => p.w + '-' + p.b).join(' '), '1-3 5-7 6-2 9-4 11-10 14-12');
+  assert.strictEqual(r.bye, 8);
+  console.log('SM 3. tur renk testi tamam');
+}
