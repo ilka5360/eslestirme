@@ -48,12 +48,16 @@
     return PAGE(head(t, 'Çapraz Tablo') + `<table style="${TBL};font-size:10px"><tr><th>No</th><th>Takım</th>${teams.map(x => `<th>${x.tpn}</th>`).join('')}<th>MP</th><th>Sıra</th></tr>` +
       teams.map(a => `<tr><td>${a.tpn}</td><td style="white-space:nowrap">${esc(a.name)}</td>${teams.map(b => a === b ? '<td style="background:#ccc"></td>' : `<td style="text-align:center">${(cell[a.id + '|' + b.id] || []).join('<br>')}</td>`).join('')}<td><b>${by.get(a.id).mp}</b></td><td>${by.get(a.id).rank}</td></tr>`).join('') + `</table>`);
   }
-  /** Sıralama + eşitlik bozma tablosu (MP, Res., MPSum, BT, OP); ödül dışı takımlar işaretli. */
+  /** Sıralama / Final sıralaması (SM görünümü): Sıra, Takımlar, maçlar, +, =, -, MP ve kullanılan eşitlik bozma sütunları. Ödül dışı takımlar için Not sütunu yalnız gerekirse eklenir. */
   function standingsTable(t, Tm, upto) {
-    const st = Tm.standings(t), ai = Tm.awardInfo(t), ord = Tm.tbOrder(t), cols = ord.concat(ord.includes('gp') ? [] : ['gp']);
-    return PAGE(head(t, 'Sıralama ve Eşitlik Bozma Tablosu' + (upto ? ' – ' + upto + '. tur sonu' : '')) + `<table style="${TBL}"><tr><th>Sıra</th><th>No</th><th>Takım</th><th>MP</th>${cols.map(k => `<th>${Tm.TB_SHORT[k]}</th>`).join('')}<th>Not</th></tr>` +
-      st.map(x => `<tr><td>${x.rank}</td><td>${x.team.tpn}</td><td>${esc(x.team.name)}</td><td>${x.mp}</td>${cols.map(k => `<td>${k === 'bt' ? Math.round(x.bt) : k === 'gp' || k === 'sb' ? gp(x[k]) : x[k]}</td>`).join('')}<td>${ai[x.id] ? 'ödül dışı: ' + esc(ai[x.id]) : ''}</td></tr>`).join('') +
-      `</table><p style="font-size:10px">Eşitlik bozma sırası: Maç Puanı → ${ord.map(k => Tm.TB_SHORT[k]).join(' → ')} → kura. Res.: kendi aralarındaki maç; MPSum: Olympiad maç puanları; BT: masa ağırlıklı 100/94/90/88; OP: masa puanı; SB: Sonneborn-Berger. Yönerge 5.2: çıkarılan veya son turda hükmen yenik takım ödül iddia edemez (başhakem aksi karar vermedikçe).</p>`);
+    const st = Tm.standings(t), ai = Tm.awardInfo(t), ord = Tm.tbOrder(t), fin = t.started && t.rounds.length >= t.settings.rounds && Tm.roundDone(t, t.rounds.length), no = (k) => (Tm.TB_NO[k] ? ` [${Tm.TB_NO[k]}]` : ''),
+      th = 'background:#e8e8e8', hasNote = st.some(x => ai[x.id]), n = upto || t.rounds.length,
+      title = upto ? upto + '. tur sonu sıralaması' : fin ? 'Final sıralaması' : (n ? n + '. tur sonu sıralaması' : 'Sıralama');
+    const H = (x, al) => `<th style="${th};text-align:${al || 'right'}">${x}</th>`, C = (x, b) => `<td style="text-align:right${b ? ';font-weight:bold' : ''}">${x}</td>`;
+    return PAGE(`<div style="font:bold 15px Arial,sans-serif;margin:0 0 2px">${esc(t.info.mainName || t.info.name)}</div><div style="font:bold 14px Arial,sans-serif;margin:0 0 14px">${esc(t.info.kategori || '')}</div><div style="font:bold 13px Arial,sans-serif;margin:0 0 6px">${title}</div>` +
+      `<table style="${TBL};border-color:#bbb"><tr>${H('sıra')}${H('Takımlar', 'left')}${H('maçlar')}${H('+')}${H('=')}${H('-')}${H('MP')}${ord.map(k => H(Tm.TB_SHORT[k])).join('')}${hasNote ? H('Not', 'left') : ''}</tr>` +
+      st.map(x => `<tr>${C(x.rank, 1)}<td style="font-weight:bold">${esc(x.team.name.toLocaleUpperCase('tr'))}</td>${C(x.n, 1)}${C(x.wins, 1)}${C(x.draws, 1)}${C(x.losses, 1)}${C(x.mp, 1)}${ord.map(k => C(Tm.tbFmt(k, x), 1)).join('')}${hasNote ? `<td>${ai[x.id] ? 'ödül dışı: ' + esc(ai[x.id]) : ''}</td>` : ''}</tr>`).join('') +
+      `</table><p style="font-size:10px">Eşitlik bozma sırası: Maç Puanı [13] → ${ord.map(k => Tm.TB_SHORT[k] + no(k)).join(' → ') || 'kura'}${ord.length ? ' → kura' : ''}. Res.: kendi aralarındaki maç; MPSum: Olympiad maç puanları; BT: masa ağırlıklı 100/94/90/88; OP: masa puanı; SB: Sonneborn-Berger; BC: masa sayısı (düşük iyi); TBR: üst masa sonuçları; BBE: alt masa eleme. Yönerge 5.2: çıkarılan veya son turda hükmen yenik takım ödül iddia edemez (başhakem aksi karar vermedikçe).</p>`);
   }
   /** Kaptan yaka kartları: A4'te 2x5 = 10 kart (95x55 mm), kesim çizgili, askı deliği işaretli. teams: takım listesi. */
   function captainCards(t, teams, Tm, round) {

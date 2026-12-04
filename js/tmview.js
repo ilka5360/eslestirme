@@ -63,13 +63,21 @@
     ${ageBox(t)}${t.groupId && members(t.groupId).length ? `<div class="card"><h3>${esc(t.info.kategori)}</h3><p class="muted" style="margin:0">Doğum aralığı: <b>${esc(Tm.trDate(t.info.birthMin) || '…')} – ${esc(Tm.trDate(t.info.birthMax) || '…')}</b>${t.info.femaleOnly ? ' · yalnız kız sporcular' : ' · kız ve erkek sporcular'}. Turnuvanın genel bilgileri (tarih, yer, program, tur tablosu) <a href="#/takim/grup/${t.groupId}">ana turnuva sayfasındadır</a>.</p></div>` : A.tmInfoTab(t)}${tbCard(t)}${rulesCard(t)}`;
   }
   function tbCard(t) {
-    const on = Tm.tbOrder(t), eng = window.TeamEngine, off = eng.TB_KEYS.filter(k => !on.includes(k)), warn = [];
+    const on = Tm.tbOrder(t), eng = window.TeamEngine, off = eng.TB_KEYS.filter(k => !on.includes(k)), warn = [], ui = uiOf(t);
     if (on.includes('bh1') && !on.includes('bh')) warn.push('Buchholz -1 kullanılıyorsa önce Buchholz da seçilmeli (alt bileşenler sırasıyla uygulanır).');
     if (on.includes('bh1') && on.includes('bh') && on.indexOf('bh1') < on.indexOf('bh')) warn.push('Buchholz -1, Buchholz’dan önce uygulanmamalı.');
-    const li = (k, i, isOn) => `<li class="${isOn ? '' : 'off'}" style="margin:3px 0;list-style:none"><input type="checkbox" style="width:auto" data-act="tmTb" data-a="${k}|${isOn ? 'del' : 'add'}" ${isOn ? 'checked' : ''} aria-label="${esc(Tm.TB_LABEL[k])}"> <span><b>${isOn ? (i + 1) + '. ' : ''}</b>${esc(Tm.TB_LABEL[k])}</span> ${isOn ? `<button class="b sm sec" data-act="tmTb" data-a="${k}|up" ${i ? '' : 'disabled'} aria-label="Yukarı">↑</button><button class="b sm sec" data-act="tmTb" data-a="${k}|down" ${i < on.length - 1 ? '' : 'disabled'} aria-label="Aşağı">↓</button>` : ''}</li>`;
-    return `<div class="card"><h3>Eşitlik bozma ölçütleri</h3><div class="note info">Takımlar önce maç puanına (2-1-0) göre sıralanır; eşitlikte <b>işaretli ölçütler yukarıdan aşağıya</b> uygulanır, hepsi eşitse kura (başlangıç sırası) geçerlidir. Varsayılan sıra, yönergenin 3.1 maddesindeki sıradır (İsviçre: Aralarındaki maç → Olimpiad MP → Masa eşitlik bozma). Diğer ölçütleri işaretleyip ↑ ↓ ile sıralayabilirsiniz.</div>
-      ${warn.length ? `<div class="note warn">${warn.map(esc).join('<br>')}</div>` : ''}<ul style="margin:6px 0;padding:0">${on.map((k, i) => li(k, i, true)).join('')}${off.map(k => li(k, 0, false)).join('')}</ul>
-      <div class="row tight" style="margin-top:8px"><button class="b sm sec" data-act="tmTb" data-a="|isvicre">Yönerge sırası (İsviçre)</button><button class="b sm sec" data-act="tmTb" data-a="|berger">Yönerge sırası (Berger)</button><span class="muted">Berger’de yönerge 3.2: Aralarındaki maç → Masa eşitlik bozma. Değişiklik yalnız sıralamayı etkiler.</span></div></div>`;
+    if (on.includes('bc') && !on.includes('gp')) warn.push('Masa sayısı (BC), yalnız oyun puanları (OP) eşit olan takımlar arasında anlamlıdır; BC’den önce Masa puanı (OP) kullanmanız önerilir.');
+    const opt = (k, sel) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(Tm.TB_LABEL[k])}</option>`;
+    const btn = (op, lab, extra) => `<button class="b sm sec" style="display:block;width:100%;margin:0 0 6px" data-act="tmTb" data-a="|${op}" ${extra || ''}>${lab}</button>`;
+    return `<div class="card"><h3>Eşitlik bozma (Swiss-Manager’daki gibi)</h3><div class="note info">Takımlar önce <b>maç puanına [13]</b> (2-1-0) göre sıralanır. Eşitlikte sağdaki <b>Kullanılan</b> listesi yukarıdan aşağıya uygulanır; hepsi eşitse kura (başlangıç sırası) geçerlidir. Soldan bir ölçüt seçip <b>Ekle</b>’ye basın; sağdan seçip geri alın ya da sırasını değiştirin.</div>
+      ${warn.length ? `<div class="note warn">${warn.map(esc).join('<br>')}</div>` : ''}
+      <div class="row" style="align-items:flex-start;gap:10px;flex-wrap:wrap">
+        <div style="flex:1 1 300px"><label><b>Kullanılabilir eşitlik bozmalar</b></label><select id="tb_av" size="12" style="width:100%">${off.map(k => opt(k, ui.tbAv)).join('')}</select></div>
+        <div style="flex:0 0 190px;padding-top:22px">${btn('add', 'Ekle →', off.length ? '' : 'disabled')}${btn('del', '← Eşitlik bozmayı geri al', on.length ? '' : 'disabled')}${btn('up', 'Satır −1 (yukarı)', on.length ? '' : 'disabled')}${btn('down', 'Satır +1 (aşağı)', on.length ? '' : 'disabled')}${btn('clear', 'Tüm eşitlik bozmaları sil', on.length ? '' : 'disabled')}</div>
+        <div style="flex:1 1 300px"><label><b>Kullanılan (sıralama buna göre alınır)</b></label><select id="tb_us" size="12" style="width:100%"><option disabled>Maç puanı (2 galibiyet, 1 beraberlik, 0 yenilgi) [13]</option>${on.map((k, i) => `<option value="${k}" ${ui.tbUs === k ? 'selected' : ''}>${i + 1}. ${esc(Tm.TB_LABEL[k])}</option>`).join('')}</select></div>
+      </div>
+      <div class="row tight" style="margin-top:8px"><button class="b sm sec" data-act="tmTb" data-a="|isvicre">Yönerge sırası (İsviçre)</button><button class="b sm sec" data-act="tmTb" data-a="|berger">Yönerge sırası (Berger)</button><span class="muted">Berger’de yönerge 3.2: Aralarındaki maç → Masa eşitlik bozma. Değişiklik yalnız sıralamayı etkiler.</span></div></div>
+    <div class="card"><h3>Takım gücü (Rtg-Ø)</h3><label>Rtg-Ø için en düşük ELO/UKD <input id="tm_minr" type="number" min="0" step="50" value="${t.settings.minRating}" style="width:90px" data-act="tmMinR" ${t.started ? 'disabled' : ''}></label> <span class="muted">Ratingi olmayan (veya bundan düşük) sporcu, takım gücü ve başlangıç sırası hesabında bu değerle sayılır (SM varsayılanı 1000). Değişince başlangıç sırası yeniden hesaplanır (elle verilenler korunur).</span></div>`;
   }
   const trio = (t) => (t.info.sysTable && t.info.sysTable.length ? t.info.sysTable : [{ min: 2, max: 4, type: 'cift-berger', rMin: 2, rMax: 6 }, { min: 5, max: 8, type: 'berger', rMin: 5, rMax: 7 }, { min: 9, max: 16, type: 'isvicre', rMin: 5, rMax: 5 }, { min: 17, max: null, type: 'isvicre', rMin: 6, rMax: 6 }]);
   /** Yönerge + Satranç Spor Dalı Uygulama Esasları özeti (salt okunur). */
@@ -115,7 +123,7 @@
     const rows = t.teams.slice().sort((a, b) => (a.tpn || 999) - (b.tpn || 999)).map(m => `<tr>
       <td><input type="number" min="1" max="${n}" value="${m.tpn}" style="width:64px" data-act="tmTpn" data-a="${m.id}" aria-label="Başlangıç sırası">${m.tpnManual ? ' <span class="muted" title="Elle verildi">✎</span>' : ''}</td>
       <td><b>${esc(m.name)}</b><div class="muted">${esc(m.coach || '')}${Tm.captainNameFor(t, curRound(t), m) ? ' · Kaptan: ' + esc(Tm.fullName(Tm.captainNameFor(t, curRound(t), m))) : ''}${m.district ? ' · ' + esc(m.district) : ''}</div></td>
-      <td>${fmt1(Tm.strength(m))}</td><td>${m.players.length}</td>
+      <td>${fmt1(Tm.strength(m, t.settings.minRating))}</td><td>${m.players.length}</td>
       <td><details class="tmpl"><summary>Sporcular</summary><ol style="margin:4px 0;padding-left:20px">${m.players.map(p => `<li>${esc(p.name)}${m.captainId === p.id ? ' <b title="Kaptan">(K)</b>' : ''} <span class="muted">${Tm.rating(p) || 'Reytingsiz'}</span></li>`).join('')}</ol></details></td></tr>`).join('');
     return `${tabs(t, 'takimlar')}
     ${A.tmImportCard(t)}${t.teams.length ? `<div class="card noprint"><h3>Sporcu ekle</h3><div class="row tight"><select id="na_team" style="min-width:200px">${t.teams.slice().sort((a, b) => (a.tpn || 999) - (b.tpn || 999)).map(m => `<option value="${m.id}">${esc(m.name)} (${m.players.length}/${t.settings.maxPlayers})</option>`).join('')}</select><input id="na_n" placeholder="Ad Soyad" style="width:200px"><input id="na_t" placeholder="T.C. No" style="width:120px"><input id="na_b" placeholder="Doğum gg.aa.yyyy" style="width:130px"><input id="na_u" type="number" placeholder="UKD" style="width:80px"><input id="na_e" type="number" placeholder="ELO" style="width:80px"><button class="b" data-act="tmAddSel">Sporcu ekle</button></div></div>` : ''}${`<div class="card"><h3>Takım ekle</h3><div class="row frm"><div style="flex:2 1 220px"><label>Okul / takım adı *</label><input id="te_name"></div><div><label>Antrenör</label><input id="te_coach"></div><div><label>Kaptan</label><input id="te_cap"></div><div><label>İlçe</label><input id="te_dist"></div><div><label>Telefon</label><input id="te_tel"></div></div>
@@ -139,7 +147,7 @@
     return `<div class="card noprint"><b>Takım seç:</b> <button class="b sm ${ui.team ? 'sec' : ''}" data-act="tmEsTeam" data-a="">Tümü</button> ${ms.map(m => `<button class="b sm ${ui.team === m.id ? '' : 'sec'}" data-act="tmEsTeam" data-a="${m.id}" style="margin:2px">${m.tpn ? m.tpn + '. ' : ''}${esc(m.name)}</button>`).join('')}</div>`;
   }
   function teamDetail(t, m) {
-    return `<div class="card"><h3 style="margin-top:0">${esc(m.name)} <span class="muted">${m.tpn ? m.tpn + '. sıra' : ''} · güç ${fmt1(Tm.strength(m))} · ${m.players.length} sporcu</span></h3>
+    return `<div class="card"><h3 style="margin-top:0">${esc(m.name)} <span class="muted">${m.tpn ? m.tpn + '. sıra' : ''} · güç ${fmt1(Tm.strength(m, t.settings.minRating))} · ${m.players.length} sporcu</span></h3>
       <div class="row frm">${tfield(m, 'name', 'Okul / takım adı', 300)}${tfield(m, 'coach', 'Sorumlu öğretmen', 180)}<div style="flex:1 1 180px;min-width:160px"><label>Kaptan (varsayılan)</label><select data-act="tmCapSel" data-a="${m.id}" style="width:100%;box-sizing:border-box"><option value="">— seçin —</option>${m.players.map(p => `<option value="${p.id}" ${m.captainId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>${tfield(m, 'district', 'İlçe', 120)}${tfield(m, 'tel', 'Cep telefonu', 130)}</div>
       <div class="row tight noprint" style="margin:6px 0"><button class="b sm" data-act="tmPrintR" data-a="${curRound(t)}|${m.id}">${curRound(t)}. tur maça çıkış (esame) listesini yazdır</button> <button class="b sm sec" data-act="tmCapCard" data-a="${m.id}">${curRound(t)}. tur kaptan kartını yazdır</button></div>
       <p class="muted">Kategori: ${esc(t.info.kategori || '-')} · doğum aralığı ${esc(Tm.trDate(t.info.birthMin) || '…')} – ${esc(Tm.trDate(t.info.birthMax) || '…')}</p></div>`;
@@ -253,12 +261,12 @@
           <details style="margin-top:4px"><summary>Kadro bildirimi</summary>${lineup(tw)}${lineup(tb)}</details></div></details>`; }).join('')}
         ${R.byes.length ? `<p class="muted">Bye: ${R.byes.map(id => tp(id) + '. ' + esc(name(id))).join(', ')}</p>` : ''}${(R.absent || []).length ? `<p class="muted">Oynamayan: ${R.absent.map(id => tp(id) + '. ' + esc(name(id))).join(', ')}</p>` : ''}</div>`;
     }
-    if (done) h += `<div class="card"><h3>Sıralama</h3><p class="muted">MP → ${Tm.tbOrder(t).map(k => Tm.TB_SHORT[k]).join(' → ') || 'kura'}.</p><div class="tblw"><table><tr><th>#</th><th>Takım</th><th>MP</th>${tbCols(t).map(k => `<th>${Tm.TB_SHORT[k]}</th>`).join('')}</tr>${Tm.standings(t).map(x => `<tr><td>${x.rank}</td><td>${esc(x.team.name)}${x.team.withdrawn ? ' <span class="muted">(çıktı)</span>' : ''}${Tm.awardInfo(t)[x.id] ? ' <span class="muted">(ödül dışı)</span>' : ''}</td><td>${x.mp}</td>${tbCols(t).map(k => `<td>${tbVal(k, x)}</td>`).join('')}</tr>`).join('')}</table></div></div>`;
+    if (done) h += `<div class="card"><h3>Sıralama</h3><p class="muted">MP [13] → ${Tm.tbOrder(t).map(k => Tm.TB_SHORT[k] + (Tm.TB_NO[k] ? ' [' + Tm.TB_NO[k] + ']' : '')).join(' → ') || 'kura'}.</p><div class="tblw"><table><tr><th>#</th><th>Takım</th><th>MP</th>${tbCols(t).map(k => `<th>${Tm.TB_SHORT[k]}</th>`).join('')}</tr>${Tm.standings(t).map(x => `<tr><td>${x.rank}</td><td>${esc(x.team.name)}${x.team.withdrawn ? ' <span class="muted">(çıktı)</span>' : ''}${Tm.awardInfo(t)[x.id] ? ' <span class="muted">(ödül dışı)</span>' : ''}</td><td>${x.mp}</td>${tbCols(t).map(k => `<td>${tbVal(k, x)}</td>`).join('')}</tr>`).join('')}</table></div></div>`;
     return h;
   }
 
   const tbCols = (t) => Tm.tbOrder(t).concat(Tm.tbOrder(t).includes('gp') ? [] : ['gp']);   // OP her zaman görünür
-  const tbVal = (k, x) => (k === 'bt' ? Math.round(x.bt) : k === 'gp' || k === 'sb' ? fmt1(x[k]) : x[k]);
+  const tbVal = (k, x) => Tm.tbFmt(k, x);
   /* ---------------- eylemler ---------------- */
   const tn_ = () => { const t = cur(); if (!t) throw new Error('Turnuva açık değil.'); return t; };
   const act = (fn) => (el) => { const t = tn_(); try { fn(t, el); } catch (e) { A.toast(e.message, 5000); A.render(); return; } A.save(); A.render(); };
@@ -266,10 +274,14 @@
   ACT.tmTpn = act((t, el) => { Tm.moveTpn(t, el.dataset.a, Math.round(+el.value) || 1); });
   ACT.tmReseed = act((t) => { Tm.resetTpn(t); });
   ACT.tmDel = (el) => { const d = teamsDB(), t = d[el.dataset.a]; if (!t || !confirm('"' + t.info.name + '" silinsin mi?')) return; delete d[t.id]; A.save(); A.render(); };
-  ACT.tmTb = act((t, el) => { const [k, op] = el.dataset.a.split('|'); let o = Tm.tbOrder(t).slice();
-    if (op === 'isvicre') o = window.TeamEngine.TB_DEFAULT.slice(); else if (op === 'berger') o = window.TeamEngine.TB_BERGER.slice();
-    else { const i = o.indexOf(k); if (op === 'add' && i < 0) o.push(k); else if (op === 'del' && i >= 0) o.splice(i, 1); else if (op === 'up' && i > 0) [o[i - 1], o[i]] = [o[i], o[i - 1]]; else if (op === 'down' && i >= 0 && i < o.length - 1) [o[i + 1], o[i]] = [o[i], o[i + 1]]; }
+  ACT.tmTb = act((t, el) => { const op = el.dataset.a.split('|')[1], ui = uiOf(t), av = $id('tb_av'), us = $id('tb_us'); let o = Tm.tbOrder(t).slice();
+    const ka = (av && av.value) || '', ku = (us && us.value) || '';
+    if (op === 'isvicre') o = window.TeamEngine.TB_DEFAULT.slice(); else if (op === 'berger') o = window.TeamEngine.TB_BERGER.slice(); else if (op === 'clear') { o = []; ui.tbUs = ''; }
+    else if (op === 'add') { if (!ka) throw new Error('Soldaki listeden bir eşitlik bozma seçin.'); if (!o.includes(ka)) o.push(ka); ui.tbUs = ka; ui.tbAv = ''; }
+    else { if (!ku) throw new Error('Sağdaki listeden bir eşitlik bozma seçin.'); const i = o.indexOf(ku);
+      if (op === 'del' && i >= 0) { o.splice(i, 1); ui.tbUs = ''; ui.tbAv = ku; } else if (op === 'up' && i > 0) { [o[i - 1], o[i]] = [o[i], o[i - 1]]; ui.tbUs = ku; } else if (op === 'down' && i >= 0 && i < o.length - 1) { [o[i + 1], o[i]] = [o[i], o[i + 1]]; ui.tbUs = ku; } else ui.tbUs = ku; }
     Tm.setTieOrder(t, o); });
+  ACT.tmMinR = act((t, el) => { Tm.setMinRating(t, el.value); });
   ACT.tmToggleAll = (el) => { document.querySelectorAll('details.tmpl').forEach(d => { d.open = el.dataset.a === '1'; }); };
   ACT.tmEsTeam = (el) => { uiOf(tn_()).team = el.dataset.a || ''; A.render(); };
   ACT.tmEsRound = (el) => { uiOf(tn_()).round = +el.value || 0; A.render(); };

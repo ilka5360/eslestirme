@@ -66,3 +66,35 @@ console.log('takım motoru testi tamam');
   const r2 = E.rank(ids, fx.rounds.slice(0, 2), tpn); assert.deepStrictEqual(r2.slice(0, 3).map(x => x.id), [8, 2, 1]); assert.strictEqual(Math.round(r2[0].bt), 647);
 }
 console.log('SM final sıralaması tamam');
+
+// BC / TBR / BBE (FIDE C.07 md.12) ve Rtg-Ø alt sınırı
+{
+  const E2 = require('../js/teamengine.js'), Tm2 = require('../js/team.js');
+  // A takımı B'yi 3-1 yener: masa puanları (A, B) = [1,0],[1,0],[0,1],[1,0]; C-D: 2-2 = [1,0],[0,1],[1,0],[0,1]
+  const rounds = [{ pairings: [{ w: 'A', b: 'B', gw: 3, gb: 1, bd: [[1, 0], [1, 0], [0, 1], [1, 0]] }, { w: 'C', b: 'D', gw: 2, gb: 2, bd: [[1, 0], [0, 1], [1, 0], [0, 1]] }], byes: [] }];
+  const tb = E2.tieBreaks(['A', 'B', 'C', 'D'], rounds, {});
+  assert.deepStrictEqual(tb.A.tbr, [1, 1, 0, 1]); assert.deepStrictEqual(tb.B.tbr, [0, 0, 1, 0]);
+  assert.strictEqual(tb.A.bc, 1 + 2 + 4); assert.strictEqual(tb.B.bc, 3);
+  assert.deepStrictEqual(tb.A.bbe, [2, 2, 1]); assert.deepStrictEqual(tb.C.bbe, [2, 1, 1]); assert.deepStrictEqual(tb.D.tbr, [0, 1, 0, 1]);
+  // C ve D eşit MP/GP: TBR C'yi (1. masa), BC de C'yi (daha düşük) öne alır
+  const tpn = { A: 1, B: 2, C: 3, D: 4 };
+  assert.deepStrictEqual(E2.rank(['A', 'B', 'C', 'D'], rounds, tpn, { order: ['tbr'] }).map(x => x.id), ['A', 'C', 'D', 'B']);
+  assert.deepStrictEqual(E2.rank(['C', 'D'], rounds, { C: 2, D: 1 }, { order: ['bc'] }).map(x => x.id), ['C', 'D']);   // C: 1+3=4, D: 2+4=6 → C öne (düşük iyi), kura TPN D'yi öne alırdı
+  assert.deepStrictEqual(E2.rank(['C', 'D'], rounds, { C: 2, D: 1 }, { order: ['bbe'] }).map(x => x.id), ['C', 'D']);
+  // bye: her masa 1 puan
+  const tb2 = E2.tieBreaks(['A', 'B', 'C'], [{ pairings: [{ w: 'A', b: 'B', gw: 2, gb: 2, bd: [[1, 0], [0, 1], [1, 0], [0, 1]] }], byes: ['C'] }], {}); assert.deepStrictEqual(tb2.C.tbr, [1, 1, 1, 1]); assert.strictEqual(tb2.C.bc, 10);
+  // Rtg-Ø alt sınırı
+  const team = { players: [{ ukd: 1500 }, { ukd: 0 }, { ukd: 0 }, { ukd: 0 }] };
+  assert.strictEqual(Tm2.strength(team), Math.round((1500 + 3000) / 4)); assert.strictEqual(Tm2.strength(team, 800), Math.round((1500 + 2400) / 4)); assert.strictEqual(Tm2.strength(team, 0), 375);
+  assert.strictEqual(Tm2.tbFmt('tbr', { tbr: [1, 0.5, 0, 1] }), '1 / 0,5 / 0 / 1');
+  console.log('BC/TBR/BBE ve Rtg-Ø testleri tamam');
+}
+
+// +/=/- sayıları ve SM numaraları
+{
+  const E3 = require('../js/teamengine.js'), Tm3 = require('../js/team.js'), ids = Array.from({ length: fx.n }, (_, i) => i + 1), tpn = {}; ids.forEach(i => { tpn[i] = i; });
+  E3.rank(ids, fx.rounds, tpn, {}).forEach(x => { assert.strictEqual(x.wins + x.draws + x.losses, x.n, 'takım ' + x.id); const nb = fx.rounds.reduce((c, r) => c + (r.byes || []).filter(id => id === x.id).length, 0); assert.strictEqual(x.wins * 2 + x.draws + nb, x.mp, 'takım ' + x.id); });   // bye'nin 1 MP'si +/=/- içinde sayılmaz
+  assert.deepStrictEqual([Tm3.TB_NO.mp, Tm3.TB_NO.gp, Tm3.TB_NO.res, Tm3.TB_NO.bt, Tm3.TB_NO.bc, Tm3.TB_NO.tbr, Tm3.TB_NO.bbe], [13, 1, 14, 15, 78, 89, 90]);
+  ['res', 'bt', 'gp', 'bc', 'tbr', 'bbe'].forEach(k => assert(new RegExp('\\[' + Tm3.TB_NO[k] + '\\]').test(Tm3.TB_LABEL[k]), k));
+  console.log('+/=/- ve SM numara testleri tamam');
+}
