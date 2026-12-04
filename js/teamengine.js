@@ -5,6 +5,12 @@
 (function (root) {
   'use strict';
 
+  /** Sistem seçimine göre tur sayısı önerisi: İsviçre (yönerge 8.2: ≤16 → 5, ≤64 → 6, üstü 7; en çok n-1), Berger (n çiftse n-1, tekse n), çift Berger (×2). Yönergenin kendi tipiyle aynıysa plan() değeri. */
+  function roundsFor(type, n) {
+    if (n < 2) return 0; const pl = plan(n); if (pl.type === type) return pl.rounds;
+    if (type === 'isvicre') return Math.max(1, Math.min(n <= 16 ? 5 : n <= 64 ? 6 : 7, n - 1));
+    const one = n % 2 ? n : n - 1; return type === 'cift-berger' ? one * 2 : one;
+  }
   /** Takım sayısına göre turnuva tipi ve tur sayısı (yönerge 8.2). */
   function plan(n) {
     if (n < 2) return { type: 'none', rounds: 0 };
@@ -225,6 +231,6 @@
     return list.map(t => Object.assign({ id: t }, tb[t]));
   }
 
-  const API = { TB_KEYS, TB_LOWER, TB_DEFAULT, TB_BERGER, cleanOrder, tieBreaks, rank, plan, pairSwiss, pairBerger, stateOf, mpOf };
+  const API = { roundsFor, TB_KEYS, TB_LOWER, TB_DEFAULT, TB_BERGER, cleanOrder, tieBreaks, rank, plan, pairSwiss, pairBerger, stateOf, mpOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.TeamEngine = API;
 })(typeof window !== 'undefined' ? window : globalThis);

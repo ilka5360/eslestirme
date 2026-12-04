@@ -360,3 +360,56 @@ console.log('v129 testleri tamam');
   tn.teams.forEach(t => assert.strictEqual(T.roundLocked(tn, 1, t.id), true));
 }
 console.log('v130 testleri tamam');
+
+// v133: silme (eşleme öncesi), turnuvadan çekilme (İsviçre, eşleme sonrası)
+{
+  const mk = () => { const x = T.build(fx.takim, fx.sporcu, { name: 'S', refYear: 2025 }).tn; return x; };
+  const a = mk(), t0 = a.teams[0], names = t0.players.map(p => p.name), cnt = a.teams.length;
+  // sporcu sil: altındakiler yukarı kayar, B.No yeniden numaralanır
+  T.removePlayer(a, t0.id, t0.players[0].id);
+  assert.deepStrictEqual(t0.players.map(p => p.name), names.slice(1)); assert.deepStrictEqual(t0.players.map(p => p.order), t0.players.map((_, i) => i + 1));
+  // takım sil: sporcular da gider, TPN 1..N
+  const victim = a.teams[1]; T.removeTeam(a, victim.id); assert.strictEqual(a.teams.length, cnt - 1); assert(!a.teams.includes(victim));
+  assert.deepStrictEqual(a.teams.map(t => t.tpn).sort((x, y) => x - y), a.teams.map((_, i) => i + 1));
+  // eşleme öncesi çekilme yok
+  assert.throws(() => T.withdrawTeam(a, a.teams[0].id), /başlamadan/);
+  T.start(a, {}); T.pairNext(a);
+  // eşleme sonrası silme yok, çekilme var
+  assert.throws(() => T.removePlayer(a, a.teams[0].id, a.teams[0].players[0].id), /silinemez/); assert.throws(() => T.removeTeam(a, a.teams[0].id), /silinemez/);
+  const w = a.teams[3], r1 = JSON.stringify(a.rounds[0]);
+  T.withdrawTeam(a, w.id); assert(w.withdrawn && w.wdWhy === 'cekildi' && w.wdRound === 1); assert.strictEqual(JSON.stringify(a.rounds[0]), r1, 'oynanmış tura dokunulmaz');
+  assert(T.canReinstate(a, w)); assert.throws(() => T.withdrawTeam(a, w.id), /zaten/);
+  T.reinstateTeam(a, w.id); assert(!w.withdrawn); T.withdrawTeam(a, w.id);
+  assert.strictEqual(T.awardInfo(a)[w.id], 'turnuvadan çekildi');
+  // sonraki tur: çekilen takım eşlenmez, 1. tur maçı sıralamada kalır
+  a.rounds[0].pairings.forEach((p, i) => T.setResult(a, 1, i, 2));
+  const R2 = T.pairNext(a); assert(![].concat(...R2.pairings.map(p => [p.w, p.b]), R2.byes).includes(w.id));
+  assert(T.standings(a).some(x => x.id === w.id)); assert(!T.canReinstate(a, w)); assert.throws(() => T.reinstateTeam(a, w.id), /geri alınamaz/);
+  // kayıttan yükleme çekilme bilgisini korur
+  const b = T.fix(JSON.parse(JSON.stringify(a))); const wb = b.teams.find(x => x.id === w.id); assert(wb.withdrawn && wb.wdWhy === 'cekildi' && wb.wdRound === 1);
+  // Berger'de çekilme yok
+  const c = mk(); c.teams = c.teams.slice(0, 6); T.compactTpn(c); T.start(c, {}); assert.strictEqual(c.settings.system, 'berger'); assert.throws(() => T.withdrawTeam(c, c.teams[0].id), /İsviçre/);
+  console.log('v133 silme/çekilme testleri tamam');
+}
+
+// v134: başlatma ekranı ayarları (sistem, tur sayısı, 1. tur rengi, bye)
+{
+  const mk = () => T.build(fx.takim, fx.sporcu, { name: 'S', refYear: 2025 }).tn;
+  const a = mk(), n = a.teams.length;   // 18 takım
+  let sp = T.startPlan(a); assert.deepStrictEqual([sp.n, sp.sys, sp.rounds, sp.manualSys, sp.manualRounds], [18, 'isvicre', 6, false, false]);
+  T.setRoundsPref(a, 4); sp = T.startPlan(a); assert.deepStrictEqual([sp.rounds, sp.manualRounds, sp.sugRounds], [4, true, 6]);
+  T.setRoundsPref(a, 0); assert.strictEqual(T.startPlan(a).rounds, 6);
+  T.setSysPref(a, 'berger'); sp = T.startPlan(a); assert.deepStrictEqual([sp.sys, sp.rounds, sp.manualSys], ['berger', 17, true]); assert.throws(() => T.start(a, {}), /en çok 12/);
+  T.setSysPref(a, null); assert.strictEqual(T.startPlan(a).sys, 'isvicre');
+  T.setBye(a, 2, 4); assert.deepStrictEqual(a.settings.bye, { mp: 2, gp: 4 }); assert.throws(() => T.setBye(a, 'x', 1), /geçersiz/);
+  T.setInitialWhite(a, false); T.setRoundsPref(a, 5); T.start(a, {}); assert.strictEqual(a.settings.rounds, 5); assert.strictEqual(a.settings.system, 'isvicre');
+  assert.throws(() => T.setSysPref(a, 'berger'), /başladı/); assert.throws(() => T.setBye(a, 1, 2), /başladı/);
+  const R = T.pairNext(a), p0 = R.pairings[0], by = new Map(a.teams.map(t => [t.id, t.tpn]));   // 1 nolu takım siyahla başlar: tek TPN'li (ilk masa) takım siyah
+  const first = [p0.w, p0.b].map(id => by.get(id)); const odd = first.find(x => x % 2 === 1); assert.strictEqual(p0.b, a.teams.find(t => t.tpn === odd).id, 'initialWhite=false: tek TPN siyah');
+  // yönergeyle aynı sistem seçilince öneri sayılır; 6 takım: Berger → İsviçre'ye çevrilebilir
+  const c = mk(); c.teams = c.teams.slice(0, 6); T.compactTpn(c); assert.deepStrictEqual([T.startPlan(c).sys, T.startPlan(c).rounds], ['berger', 5]);
+  T.setSysPref(c, 'isvicre'); sp = T.startPlan(c); assert.deepStrictEqual([sp.sys, sp.rounds, sp.manualSys], ['isvicre', 5, true]); T.setRoundsPref(c, 6); assert.throws(() => T.start(c, {}), /fazla/);
+  T.setRoundsPref(c, 4); T.start(c, {}); assert.deepStrictEqual([c.settings.system, c.settings.rounds], ['isvicre', 4]);
+  const d = T.fix(JSON.parse(JSON.stringify(c))); assert.deepStrictEqual([d.settings.sysPref, d.settings.roundsPref, d.settings.initialWhite], ['isvicre', 4, true]);
+  console.log('v134 başlatma ekranı testleri tamam');
+}

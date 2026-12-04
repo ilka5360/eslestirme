@@ -57,9 +57,23 @@
       <td>${x.kind === 'young' ? `<b>Küçük (terfi)</b></td><td><button class="b sm" data-act="${actName}" data-a="${x.team.id}|${x.player.id}|1">Terfi onayla (kontrol et)</button> ` : `<b>${x.kind === 'toofar' ? 'Kategoriden 1 yaştan fazla küçük – oynayamaz' : 'Büyük – oynayamaz'}</b></td><td>`}<button class="b sm sec" data-act="${actName}" data-a="${x.team.id}|${x.player.id}|0">Listeden çıkar</button></td></tr>`).join('')}</table></div></div>`;
   };
 
+  /** Kategori bilgi sayfasının üstü: eşleme tipi, tur sayısı ve tur tarihleri (turnuva başladıysa eşleme/sonuç durumu). */
+  function infoTop(t) {
+    const E = window.TeamEngine, act = Tm.activeTeams(t).length, pl = act >= 2 ? E.plan(act) : null, type = t.started ? t.settings.system : (pl && pl.type), rounds = t.started ? t.settings.rounds : (pl && pl.rounds),
+      sch = (t.info.schedule || []).filter(e => e.round > 0).slice().sort((a, b) => a.round - b.round || (a.d || '').localeCompare(b.d || '')),
+      st = (r) => { const R = t.rounds[r - 1]; return !R ? '<span class="muted">eşlenmedi</span>' : Tm.resultsComplete(R) ? '✔ sonuçlar girildi' : 'eşlendi, sonuç bekleniyor'; },
+      row = (r, e) => `<tr><td><b>${r}. tur</b></td><td>${e ? esc(Tm.trDate(e.d)) : '<span class="muted">—</span>'}</td><td>${e ? esc([e.t, e.t2].filter(Boolean).join(' – ')) : ''}</td><td>${t.started ? st(r) : ''}</td></tr>`;
+    const byRound = new Map(sch.map(e => [e.round, e])), nr = rounds || 0, list = [];
+    for (let r = 1; r <= Math.max(nr, ...sch.map(e => e.round), 0); r++) list.push(row(r, byRound.get(r)));
+    return `<div class="card"><h3 style="margin-top:0">Kategori bilgileri</h3>
+      <table style="width:auto"><tr><td class="muted" style="padding-right:14px">Eşleme tipi</td><td><b>${type ? esc(SYS[type] || type) : '—'}</b>${t.started ? '' : ' <span class="muted">(takım sayısına göre, yönerge 8.2)</span>'}</td></tr>
+      <tr><td class="muted">Tur sayısı</td><td><b>${rounds || '—'}</b>${t.started ? ` <span class="muted">· ${t.rounds.length} tur eşlendi</span>` : ''}</td></tr>
+      <tr><td class="muted">Takım</td><td><b>${act}</b> aktif${t.teams.length !== act ? ` <span class="muted">(${t.teams.length - act} takım turnuvada değil)</span>` : ''}</td></tr></table>
+      ${list.length ? `<div class="tblw" style="margin-top:8px"><table><tr><th>Tur</th><th>Tarih</th><th>Saat</th><th>Durum</th></tr>${list.join('')}</table></div>` : '<p class="muted" style="margin:8px 0 0">Tur tarihleri girilmemiş (ana turnuva sayfasındaki program bölümünden girilir).</p>'}</div>`;
+  }
   function bilgi(t) {
     const n = t.teams.length, pc = t.teams.reduce((a, m) => a + m.players.length, 0), iss = Tm.ageIssues(t), pend = iss.filter(x => x.ok == null).length, ok = iss.filter(x => x.ok).length;
-    return `${tabs(t, '')}<div class="card"><b>${n}</b> takım · <b>${pc}</b> sporcu · ${t.started ? '<b>' + t.rounds.length + '/' + t.settings.rounds + '</b> tur eşlendi' : 'turnuva henüz başlamadı'}${ok ? ` · <b>${ok}</b> terfi onaylı` : ''}${pend ? ` · <b style="color:#b00020">${pend} yaş kararı bekliyor</b>` : ''}</div>
+    return `${tabs(t, '')}${infoTop(t)}<div class="card"><b>${n}</b> takım · <b>${pc}</b> sporcu · ${t.started ? '<b>' + t.rounds.length + '/' + t.settings.rounds + '</b> tur eşlendi' : 'turnuva henüz başlamadı'}${ok ? ` · <b>${ok}</b> terfi onaylı` : ''}${pend ? ` · <b style="color:#b00020">${pend} yaş kararı bekliyor</b>` : ''}</div>
     ${ageBox(t)}${t.groupId && members(t.groupId).length ? `<div class="card"><h3>${esc(t.info.kategori)}</h3><p class="muted" style="margin:0">Doğum aralığı: <b>${esc(Tm.trDate(t.info.birthMin) || '…')} – ${esc(Tm.trDate(t.info.birthMax) || '…')}</b>${t.info.femaleOnly ? ' · yalnız kız sporcular' : ' · kız ve erkek sporcular'}. Turnuvanın genel bilgileri (tarih, yer, program, tur tablosu) <a href="#/takim/grup/${t.groupId}">ana turnuva sayfasındadır</a>.</p></div>` : A.tmInfoTab(t)}${tbCard(t)}${rulesCard(t)}`;
   }
   function tbCard(t) {
@@ -118,13 +132,20 @@
     });
   };
 
+  /** Takımlar sayfası işlem hücresi: eşleme öncesi sil; sonrası (İsviçre) turnuvadan çek / geri al. */
+  function teamAction(t, m) {
+    if (!t.started) return `<button class="b sm sec" data-act="tmTeamDel" data-a="${m.id}">Takımı sil</button>`;
+    if (m.withdrawn) return `<b>${m.wdWhy === 'cekildi' ? 'Çekildi' : 'Çıkarıldı'}</b> <span class="muted">(${m.wdRound || 0}. turdan sonra)</span>${Tm.canReinstate(t, m) ? ` <button class="b sm sec" data-act="tmTeamUnWd" data-a="${m.id}">Geri al</button>` : ''}`;
+    return t.settings.system === 'isvicre' ? `<button class="b sm sec" data-act="tmTeamWd" data-a="${m.id}">Turnuvadan çek</button>` : '<span class="muted">Berger’de çekilme yok</span>';
+  }
   function detail(t) {
     const warn = Tm.validate(t).filter(w => !/kategori(den| aralığından)/.test(w)), n = t.teams.length;
     const rows = t.teams.slice().sort((a, b) => (a.tpn || 999) - (b.tpn || 999)).map(m => `<tr>
       <td><input type="number" min="1" max="${n}" value="${m.tpn}" style="width:64px" data-act="tmTpn" data-a="${m.id}" aria-label="Başlangıç sırası">${m.tpnManual ? ' <span class="muted" title="Elle verildi">✎</span>' : ''}</td>
       <td><b>${esc(m.name)}</b><div class="muted">${esc(m.coach || '')}${Tm.captainNameFor(t, curRound(t), m) ? ' · Kaptan: ' + esc(Tm.fullName(Tm.captainNameFor(t, curRound(t), m))) : ''}${m.district ? ' · ' + esc(m.district) : ''}</div></td>
       <td>${fmt1(Tm.strength(m, t.settings.minRating))}</td><td>${m.players.length}</td>
-      <td><details class="tmpl"><summary>Sporcular</summary><ol style="margin:4px 0;padding-left:20px">${m.players.map(p => `<li>${esc(p.name)}${m.captainId === p.id ? ' <b title="Kaptan">(K)</b>' : ''} <span class="muted">${Tm.rating(p) || 'Reytingsiz'}</span></li>`).join('')}</ol></details></td></tr>`).join('');
+      <td><details class="tmpl"><summary>Sporcular</summary><ol style="margin:4px 0;padding-left:20px">${m.players.map(p => `<li>${esc(p.name)}${m.captainId === p.id ? ' <b title="Kaptan">(K)</b>' : ''} <span class="muted">${Tm.rating(p) || 'Reytingsiz'}</span>${t.started ? '' : ` <button class="b sm sec" data-act="tmRem" data-a="${m.id}|${p.id}" title="Ana listeden sil; altındaki sporcular bir yukarı kayar">Sil</button>`}</li>`).join('')}</ol></details></td>
+      <td style="white-space:nowrap">${teamAction(t, m)}</td></tr>`).join('');
     return `${tabs(t, 'takimlar')}
     ${A.tmImportCard(t)}${t.teams.length ? `<div class="card noprint"><h3>Sporcu ekle</h3><div class="row tight"><select id="na_team" style="min-width:200px">${t.teams.slice().sort((a, b) => (a.tpn || 999) - (b.tpn || 999)).map(m => `<option value="${m.id}">${esc(m.name)} (${m.players.length}/${t.settings.maxPlayers})</option>`).join('')}</select><input id="na_n" placeholder="Ad Soyad" style="width:200px"><input id="na_t" placeholder="T.C. No" style="width:120px"><input id="na_b" placeholder="Doğum gg.aa.yyyy" style="width:130px"><input id="na_u" type="number" placeholder="UKD" style="width:80px"><input id="na_e" type="number" placeholder="ELO" style="width:80px"><button class="b" data-act="tmAddSel">Sporcu ekle</button></div></div>` : ''}${`<div class="card"><h3>Takım ekle</h3><div class="row frm"><div style="flex:2 1 220px"><label>Okul / takım adı *</label><input id="te_name"></div><div><label>Antrenör</label><input id="te_coach"></div><div><label>Kaptan</label><input id="te_cap"></div><div><label>İlçe</label><input id="te_dist"></div><div><label>Telefon</label><input id="te_tel"></div></div>
       <button class="b" data-act="tmTeamAdd" style="margin-top:8px">Takımı ekle</button> <span class="muted">${t.started ? 'Turnuva başladıktan sonra eklenen takım başlangıç sırasının sonuna yazılır ve sonraki turdan itibaren eşlenir.' : 'Takım silinirse bağlı sporcuları da turnuvadan çıkar.'}</span></div>`}
@@ -134,7 +155,8 @@
     ${ageBox(t)}
     ${warn.length ? `<div class="note err"><b>Kayıt uyarıları (${warn.length})</b><ul>${warn.slice(0, 40).map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : '<div class="note ok">Kayıt kontrolünde sorun bulunmadı.</div>'}
     <div class="card noprint"><button class="b sm sec" data-act="tmToggleAll" data-a="1">Tüm sporcuları aç</button> <button class="b sm sec" data-act="tmToggleAll" data-a="0">Tümünü kapat</button></div>
-    <div class="card"><div class="tblw"><table><tr><th>Sıra (TPN)</th><th>Takım</th><th>Güç</th><th>Sporcu</th><th></th></tr>${rows}</table></div></div>`;
+    <div class="card"><div class="tblw"><table><tr><th>Sıra (TPN)</th><th>Takım</th><th>Güç</th><th>Sporcu</th><th>İşlem</th></tr>${rows}</table></div>
+      <p class="muted" style="margin:8px 0 0">${t.started ? 'Eşleme yapıldığı için takım ve sporcu silinemez. <b>İsviçre</b> sisteminde takım <b>Turnuvadan çek</b> ile sonraki turlardan çıkarılır; oynanmış ve eşlenmiş maçlarına dokunulmaz, sıralamada kalır. Çekilmeyi, sonraki tur eşlenmediyse geri alabilirsiniz.' : 'Eşleme yapılana kadar takım silinebilir (sporcuları da silinir); sporcu silinirse altındaki sporcular bir yukarı kayar. İlk eşlemeden sonra silme kapanır, İsviçre sisteminde takım turnuvadan çekilebilir.'}</p></div>`;
   }
 
   /* ---------------- Esame listesi güncelleme ---------------- */
@@ -222,18 +244,38 @@
 
   /* ---------------- Turlar (Faz 2): başlatma, eşleme, sonuç, sıralama ---------------- */
   const SYS = { isvicre: 'İsviçre sistemi', berger: 'Berger', 'cift-berger': 'Çift tur Berger' };
+  /** Başlatma öncesi ekran (bireysel "kategori ve tur başlat" ile aynı düzen): özet kutuları, sistem / tur sayısı / renk / bye ayarları, tur programı. */
+  function startScreen(t, tabsHtml) {
+    const E = window.TeamEngine, sp = Tm.startPlan(t), n = sp.n, s = t.settings, sch = (t.info.schedule || []).filter(e => e.round > 0).slice().sort((a, b) => a.round - b.round);
+    const sysName = (x) => ({ isvicre: 'İsviçre Sistemi', berger: 'Berger', 'cift-berger': 'Çift tur Berger' })[x] || '—', bergerMax = 12;
+    const pill = n < 2 ? '' : sp.manualRounds ? '<span class="pill warn" title="Elle değiştirildi">Elle</span>' : `<span class="pill" title="Yönerge 8.2">Öneri (${n} takım)</span>`;
+    const canStart = n >= 2 && sp.rounds >= 1 && !(sp.sys !== 'isvicre' && sp.rounds > bergerMax);
+    const startRow = `<div class="card startcard"><div class="note info">Aşağıdaki sistem, tur sayısı ve tur programı tamamsa kategoriyi başlatın; ardından eşlendirme yapılır. Başlatınca ana liste, başlangıç sırası, sistem ve bye puanı kilitlenir (yönerge 8.1.4).</div><div class="row tight" style="margin-top:12px"><button class="b big" data-act="tmStart" ${canStart ? '' : 'disabled title="Önce en az 2 takım ve geçerli bir tur sayısı gerekir"'}>▶ Kategoriyi / turları başlat</button></div></div>`;
+    let h = `<h2>${esc(t.info.kategori || t.info.name)} – kategori ve tur başlat</h2><div class="card">
+      <div class="kv"><div><small>Takım sayısı</small><b>${n}</b></div><div><small>Sistem</small><b style="font-size:16px">${sp.sys ? sysName(sp.sys) : '—'}</b></div>
+      <div><small>Tur sayısı</small><b>${sp.rounds || '—'}</b></div><div><small>Durum</small><b style="font-size:16px">Kayıt / hazırlık</b></div></div>
+      <div class="note info">Yönerge 8.2: ${trio(t).map(x => `${x.min}${x.max ? '–' + x.max : '+'} takım: ${({ 'cift-berger': 'çift tur Berger', berger: 'Berger', isvicre: 'İsviçre' })[x.type]} ${x.rMin}${x.rMax !== x.rMin ? '–' + x.rMax : ''} tur`).join('; ')}. Sistem ve tur sayısı teknik toplantıda duyurulur, “Kategoriyi başlat” ile kilitlenir.</div>
+      <div class="row frm">
+        <div><label>Eşlendirme sistemi</label><select data-act="tmSysPref" ${n < 2 ? 'disabled' : ''}><option value="isvicre" ${sp.sys === 'isvicre' ? 'selected' : ''}>İsviçre</option><option value="berger" ${sp.sys === 'berger' ? 'selected' : ''}>Berger</option><option value="cift-berger" ${sp.sys === 'cift-berger' ? 'selected' : ''}>Çift tur Berger</option></select>
+          <small class="muted">${sp.manualSys ? 'Elle seçildi (öneri: ' + sysName(sp.sugSys) + ')' : n >= 2 ? 'Öneri: ' + sysName(sp.sugSys) + ' (yönerge 8.2)' : ''}</small></div>
+        ${sp.sys === 'isvicre' ? `<div><label>İsviçre tur sayısı ${pill}</label><input type="number" min="1" max="${Math.max(1, Math.min(12, n - 1))}" data-act="tmRoundsPref" value="${sp.rounds}">${sp.manualRounds ? '<button class="b sm sec" data-act="tmRoundsReset" style="margin-top:4px">Öneriye dön</button>' : ''}</div>`
+          : `<div><label>${sp.sys === 'cift-berger' ? 'Çift tur Berger' : 'Berger'} tur sayısı ${pill}</label><input type="number" value="${sp.rounds}" disabled><small class="muted">Berger’de tur sayısı takım sayısından gelir.</small></div>`}
+        ${sp.sys === 'isvicre' ? `<div><label>Eşleme motoru (İsviçre)</label><select id="tm_eng" data-act="tmEngine"><option value="sm" ${s.engine !== 'fide' ? 'selected' : ''}>SM benzeri (varsayılan)</option><option value="fide" ${s.engine === 'fide' ? 'selected' : ''}>FIDE C.04.6 saf</option></select></div>
+        <div><label>1. tur renk kurası (1 nolu takım)</label><select data-act="tmInitW"><option value="1" ${s.initialWhite !== false ? 'selected' : ''}>Beyaz ile başlar</option><option value="0" ${s.initialWhite === false ? 'selected' : ''}>Siyah ile başlar</option></select></div>` : ''}
+        <div><label>Bye (tur atlama) puanı</label><select data-act="tmBye" aria-label="Bye maç puanı"><option value="2" ${s.bye.mp === 2 ? 'selected' : ''}>2 MP (galibiyet)</option><option value="1" ${s.bye.mp === 1 ? 'selected' : ''}>1 MP (beraberlik)</option><option value="0" ${s.bye.mp === 0 ? 'selected' : ''}>0 MP</option></select>
+          <small class="muted">Oyun puanı <input id="tm_bgp" type="number" step="0.5" min="0" max="4" value="${s.bye.gp}" style="width:64px" data-act="tmBye"> (FIDE C.04.6 varsayılanı: 1 MP + 2 oyun puanı)</small></div></div>
+      ${sp.sys === 'isvicre' && n >= 2 && sp.rounds > n - 1 ? `<div class="note err">Tur sayısı (${sp.rounds}) takım sayısından (${n}) fazla: İsviçre'de en çok ${n - 1} tur eşlenebilir.</div>` : ''}
+      ${sp.sys && sp.sys !== 'isvicre' && sp.rounds > bergerMax ? `<div class="note err">Berger ${n} takım için ${sp.rounds} tur gerektirir (en çok ${bergerMax}); İsviçre seçin.</div>` : ''}
+      ${sp.sys && sp.sys === 'isvicre' && sp.sugSys !== 'isvicre' ? `<div class="note">${n} takım için yönergede ${sysName(sp.sugSys)} öngörülür; İsviçre seçtiniz.</div>` : ''}
+      ${sp.sys && sp.sys !== 'isvicre' && sp.sugSys === 'isvicre' ? `<div class="note">${n} takım için yönergede İsviçre öngörülür; Berger seçtiniz.</div>` : ''}</div>`;
+    const prog = `<h2>Tur programı</h2><div class="card">${sch.length ? `<div class="tblw"><table><tr><th>Tur</th><th>Tarih</th><th>Saat</th><th>Açıklama</th></tr>${sch.map(e => `<tr><td><b>${e.round}. tur</b></td><td>${esc(Tm.trDate(e.d))}</td><td>${esc([e.t, e.t2].filter(Boolean).join(' – '))}</td><td>${esc(e.label || '')}</td></tr>`).join('')}</table></div>` : '<p class="muted" style="margin:0">Tur programı girilmemiş.</p>'}
+      <p class="muted" style="margin:8px 0 0">Programı ${t.groupId ? `<a href="#/takim/grup/${t.groupId}">ana turnuva sayfasından</a>` : '<a href="#/takim/' + t.id + '/bilgi">Bilgi sekmesindeki zaman çizelgesinden</a>'} düzenleyebilirsiniz (tur numarası verilen satırlar tur saati olarak görünür).</p></div>`;
+    return tabsHtml + startRow + h + prog;
+  }
   function turlar(t) {
     const E = window.TeamEngine, n = Tm.activeTeams(t).length, name = (id) => { const m = t.teams.find(x => x.id === id); return m ? m.name : '?'; }, tp = (id) => { const m = t.teams.find(x => x.id === id); return m ? m.tpn : '?'; };
     let h = tabs(t, 'tur');
-    if (!t.started) {
-      const pl = E.plan(n);
-      return h + `<div class="card"><h3>Turnuvayı başlat</h3><p>${n} takım → yönerge 8.2: <b>${SYS[pl.type] || '-'}</b>, <b>${pl.rounds}</b> tur.</p>
-        <div class="row"><div><label>Tur sayısı</label><input id="tm_tsay" type="number" min="1" max="12" value="${pl.rounds}" style="width:80px"></div>
-        <div style="flex:1 1 260px"><label>Eşleme motoru (İsviçre)</label><select id="tm_eng" data-act="tmEngine"><option value="sm" ${t.settings.engine !== 'fide' ? 'selected' : ''}>SM benzeri (varsayılan)</option><option value="fide" ${t.settings.engine === 'fide' ? 'selected' : ''}>FIDE C.04.6 saf</option></select></div>
-        <div><label>Bye (maç puanı / oyun puanı)</label><input id="tm_bmp" type="number" step="0.5" value="${t.settings.bye.mp}" style="width:70px"> / <input id="tm_bgp" type="number" step="0.5" value="${t.settings.bye.gp}" style="width:70px"></div></div>
-        <p class="muted">Başlatınca ana liste ve başlangıç sırası kilitlenir (yönerge 8.1.4). Önce esame ve terfi işlemlerini bitirin, başlangıç sırasını hesaplayın.</p>
-        <button class="b" data-act="tmStart">Turnuvayı başlat</button></div>`;
-    }
+    if (!t.started) return startScreen(t, h);
     const done = t.rounds.length, total = t.settings.rounds, lastDone = !done || Tm.resultsComplete(t.rounds[done - 1]);
     const fi = Tm.forfeitInfo(t), red = t.teams.filter(m => fi[m.id] >= 2 && !m.withdrawn);
     h += `<div class="card"><b>${SYS[t.settings.system] || ''}</b> · ${done}/${total} tur eşlendi · motor: ${t.settings.engine === 'fide' ? 'FIDE C.04.6 saf' : 'SM benzeri'}
@@ -299,13 +341,20 @@
   ACT.tmEdit = act((t, el) => { const [a, b, f] = el.dataset.a.split('|'); Tm.editPlayer(t, a, b, f, el.value); });
   ACT.tmTeamAdd = act((t) => { const g = (k) => $id('te_' + k).value; Tm.addTeam(t, { name: g('name'), coach: g('coach'), captain: g('cap'), district: g('dist'), tel: g('tel') }); });
   ACT.tmTeamDel = (el) => { const t = tn_(), m = t.teams.find(x => x.id === el.dataset.a); if (!m) return; A.ask(`"${m.name}" ve ${m.players.length} sporcusu turnuvadan çıkarılsın mı?`, { ok: 'Sil', danger: true }).then(ok => { if (!ok) return; try { Tm.removeTeam(t, m.id); } catch (e) { A.toast(e.message, 5000); } A.save(); A.render(); }); };
+  ACT.tmTeamWd = (el) => { const t = tn_(), m = t.teams.find(x => x.id === el.dataset.a); if (!m) return; A.ask(`"${m.name}" turnuvadan çekilsin mi? Oynanmış ve eşlenmiş maçlarına dokunulmaz; sonraki turlarda eşlenmez, sıralamada kalır. Bu turda eşleşmişse maç sonucunu hükmen olarak girin.`, { ok: 'Turnuvadan çek', danger: true }).then(ok => { if (!ok) return; try { Tm.withdrawTeam(t, m.id); } catch (e) { A.toast(e.message, 5000); } A.save(); A.render(); }); };
+  ACT.tmTeamUnWd = act((t, el) => { Tm.reinstateTeam(t, el.dataset.a); });
   ACT.tmMove = act((t, el) => { const [a, b, d] = el.dataset.a.split('|'); Tm.movePlayer(t, a, b, +d); });
   ACT.tmRem = act((t, el) => { const [a, b] = el.dataset.a.split('|'); const p = t.teams.find(x => x.id === a).players.find(x => x.id === b); if (!confirm(p.name + ' ana listeden çıkarılsın mı?')) return; Tm.removePlayer(t, a, b); });
   ACT.tmAddSel = act((t) => { const g = (k) => $id('na_' + k).value; if (!g('team')) throw new Error('Önce takım seçin.'); Tm.addPlayer(t, g('team'), { name: g('n'), tc: g('t'), birth: g('b'), ukd: g('u'), elo: g('e') }); });
   ACT.tmAdd = act((t, el) => { const id = el.dataset.a, g = (k) => $id(k + '_' + id).value;
     Tm.addPlayer(t, id, { name: g('na'), tc: g('nt'), birth: g('nb'), ukd: g('nu') }); });
   ACT.tmEngine = act((t, el) => { if (t.started) throw new Error('Turnuva başladı.'); t.settings.engine = el.value === 'fide' ? 'fide' : 'sm'; });
-  ACT.tmStart = act((t) => { t.settings.bye = { mp: +$id('tm_bmp').value, gp: +$id('tm_bgp').value }; if (!isFinite(t.settings.bye.mp) || !isFinite(t.settings.bye.gp)) throw new Error('Bye puanı geçersiz.'); Tm.start(t, { rounds: +$id('tm_tsay').value }); });
+  ACT.tmStart = act((t) => { Tm.start(t, {}); });
+  ACT.tmSysPref = act((t, el) => { Tm.setSysPref(t, el.value); });
+  ACT.tmRoundsPref = act((t, el) => { Tm.setRoundsPref(t, el.value); });
+  ACT.tmRoundsReset = act((t) => { Tm.setRoundsPref(t, 0); });
+  ACT.tmInitW = act((t, el) => { Tm.setInitialWhite(t, el.value === '1'); });
+  ACT.tmBye = act((t) => { const sel = document.querySelector('select[data-act="tmBye"]'); Tm.setBye(t, sel.value, $id('tm_bgp').value); });
   ACT.tmPair = act((t) => { Tm.pairNext(t); });
   ACT.tmUnpair = act((t) => { if (!confirm('Son tur ve girilmiş sonuçları silinsin mi?')) return; Tm.removeLastRound(t); });
   ACT.tmMatchTog = (el) => { const u = uiOf(tn_()); u.open = u.open || {}; const k = el.dataset.a; if (u.open[k]) delete u.open[k]; else u.open[k] = 1; A.render(); };
