@@ -108,7 +108,7 @@
   }
   const newTournament = (info) => ({ id: uid(), kind: 'team', created: Date.now(), status: 'aktif',
     info: fixInfo(info),
-    settings: { tieOrder: ['res', 'mpsum', 'bt'], minRating: 1000, sysPref: null, roundsPref: null, initialWhite: true, engine: 'sm', system: null, rounds: null, minPlayers: 4, noShowLimit: 2, maxPlayers: 6, bye: { mp: 1, gp: 2 }, forfeitMP: 2, forfeitGP: 4 },
+    settings: { tieOrder: ['mpsum', 'gp', 'res'], minRating: 1000, sysPref: null, roundsPref: null, initialWhite: true, engine: 'sm', system: null, rounds: null, minPlayers: 4, noShowLimit: 2, maxPlayers: 6, bye: { mp: 1, gp: 2 }, forfeitMP: 2, forfeitGP: 4 },
     teams: [], rounds: [], started: false, esame: [], nextAbsent: [], plan: {} });
 
   /** İki listeyi birleştirir; takımlar Mno ile eşlenir (ad değil). Uyarıları döndürür. */
@@ -588,12 +588,13 @@
   /** Güvenli kopya: bilinmeyen alanlar atılır (yedekten gelen veri için). */
   function fix(raw) {
     const base = newTournament(raw && raw.info); const o = Object.assign(base, { id: ID_RE.test(String(raw && raw.id)) ? String(raw.id) : base.id });
+    o.assets = raw && raw.assets && typeof raw.assets === 'object' ? raw.assets : {}; o.card = raw && raw.card && typeof raw.card === 'object' ? raw.card : {}; o.lastRatingBatch = raw && raw.lastRatingBatch ? String(raw.lastRatingBatch).slice(0, 40) : undefined; o.lastRatingAt = +(raw && raw.lastRatingAt) || undefined;
     o.groupId = ID_RE.test(String(raw && raw.groupId)) ? String(raw.groupId) : ''; o.created = +raw.created || base.created; o.status = ['aktif', 'tamamlandi', 'arsiv'].includes(raw.status) ? raw.status : 'aktif';
     o.settings = Object.assign(base.settings, raw.settings || {}); o.settings.tieOrder = eng().cleanOrder(o.settings.tieOrder); o.settings.minRating = Math.max(0, Math.round(+o.settings.minRating) || 0); o.settings.sysPref = ['isvicre', 'berger', 'cift-berger'].includes(o.settings.sysPref) ? o.settings.sysPref : null; o.settings.roundsPref = +o.settings.roundsPref >= 1 ? Math.min(12, Math.round(+o.settings.roundsPref)) : null; o.settings.initialWhite = o.settings.initialWhite !== false; o.started = !!raw.started; o.plan = (raw.plan && typeof raw.plan === 'object') ? raw.plan : {}; o.captains = (raw.captains && typeof raw.captains === 'object') ? raw.captains : {}; o.bench = (raw.bench && typeof raw.bench === 'object') ? raw.bench : {}; o.esame = (Array.isArray(raw.esame) ? raw.esame : []).slice(-500).map(e => ({ at: +e.at || 0, team: clean(e.team), text: clean(e.text) })); o.rounds = [];
     o.teams = (Array.isArray(raw.teams) ? raw.teams : []).map(t => ({ id: ID_RE.test(String(t.id)) ? String(t.id) : uid(), mno: +t.mno || 0, name: clean(t.name), captain: clean(t.captain), coach: clean(t.coach),
       district: clean(t.district), tel: clean(t.tel), group: clean(t.group), tpn: +t.tpn || 0, tpnManual: !!t.tpnManual, withdrawn: !!t.withdrawn, wdRound: +t.wdRound || 0, wdWhy: ['cekildi', 'cikarildi'].includes(t.wdWhy) ? t.wdWhy : '', awardOk: t.awardOk === true, captainId: ID_RE.test(String(t.captainId || '')) ? String(t.captainId) : '',
       players: (Array.isArray(t.players) ? t.players : []).map((p, i) => ({ id: ID_RE.test(String(p.id)) ? String(p.id) : uid(), name: clean(p.name), tc: clean(p.tc), ukd: +p.ukd || 0, elo: +p.elo || 0,
-        birth: toISO(p.birth), birthYear: +p.birthYear || 0, ageOk: p.ageOk === true ? true : null, female: !!p.female, club: clean(p.club), fideno: clean(p.fideno), license: p.license === true ? true : (p.license === false ? false : null), order: +p.order || i + 1 })) }));
+        birth: toISO(p.birth), birthYear: +p.birthYear || 0, ageOk: p.ageOk === true ? true : null, female: !!p.female, club: clean(p.club), fideno: clean(p.fideno), license: p.license === true ? true : (p.license === false ? false : null), order: +p.order || i + 1, ratingLog: Array.isArray(p.ratingLog) ? p.ratingLog.slice(-50) : undefined })) }));
     const ok = new Set(o.teams.map(t => t.id)), g = (v) => (v == null || v === '' ? null : (isFinite(+v) ? Math.max(0, Math.min(4, +v)) : null));
     const pid = new Map(); o.teams.forEach(t => pid.set(t.id, new Set(t.players.map(p => p.id))));
     const bit = (x) => (Array.isArray(x) && x.length === 2 && isFinite(+x[0]) && isFinite(+x[1]) ? [Math.max(0, Math.min(1, +x[0])), Math.max(0, Math.min(1, +x[1]))] : null);

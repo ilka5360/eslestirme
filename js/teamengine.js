@@ -97,7 +97,7 @@
   }
 
   /** Bir sonraki turu İsviçre kurallarıyla eşler. teams: [{id,tpn}] (yalnız oynayacak takımlar). */
-  function pairSwiss(teams, rounds, opt) {
+  function pairSwissClassic(teams, rounds, opt) {
     const o = Object.assign({ mode: 'sm', byeMP: 1, byeGP: 2, initialWhite: true, totalRounds: null }, opt || {});
     const round = rounds.length + 1, ids = teams.map(t => t.id), tpn = {}; teams.forEach(t => { tpn[t.id] = t.tpn; });
     const all = new Set(ids); rounds.forEach(r => { (r.pairings || []).forEach(p => { all.add(p.w); all.add(p.b); }); });
@@ -165,6 +165,33 @@
     out.sort((p, q) => Math.max(S[q.w].mp, S[q.b].mp) - Math.max(S[p.w].mp, S[p.b].mp) || (S[q.w].mp + S[q.b].mp) - (S[p.w].mp + S[p.b].mp) || Math.min(tpn[p.w], tpn[p.b]) - Math.min(tpn[q.w], tpn[q.b]));
     return { pairings: out.map(x => ({ w: x.w, b: x.b })), bye };
   }
+
+  /** Takım İsviçre eşlemesi: bireysel Dutch motoru (engine.js) takımlara uyarlanır (puan = MP/2, renk = 1. masa rengi, TPN = başlangıç sırası).
+   *  SM'in 6 gerçek takım turnuvasında eşleşmelerin %97'sini tutturur (eski takım motoru %73). mode 'sm' → SM uyumlu, 'fide' → FIDE 2026 metni, 'classic' → eski motor. */
+  function pairSwiss(teams, rounds, opt) {
+    const o = Object.assign({ mode: 'sm', byeMP: 1, byeGP: 2, initialWhite: true, totalRounds: null }, opt || {});
+    if (o.mode === 'classic') return pairSwissClassic(teams, rounds, opt);
+    const IE = (typeof module !== 'undefined' && module.exports) ? require('../engine.js') : root.Engine;
+    const tpn = {}; teams.forEach(t => { tpn[t.id] = t.tpn; });
+    const seen = new Set(teams.map(t => t.id)); (rounds || []).forEach(r => { (r.pairings || []).forEach(p => { seen.add(p.w); seen.add(p.b); }); (r.byes || []).forEach(b => seen.add(b)); });
+    const players = Array.from(seen).map(id => ({ id, no: tpn[id] != null ? tpn[id] : 100000 + id, status: 'active', joinRound: 1, name: 'T' + id }));
+    const res = (p) => { const gw = +p.gw || 0, gb = +p.gb || 0; if (p.ff) return gw > gb ? '+-' : '-+'; return gw > gb ? '1-0' : gw < gb ? '0-1' : '1/2'; };
+    const rs = (rounds || []).map(r => ({ pairings: (r.pairings || []).map((p, i) => ({ board: i + 1, w: p.w, b: p.b, result: res(p) })), byes: (r.byes || []).map(id => ({ p: id, type: 'bye', pts: o.byeMP / 2 })), skip: [] }));
+    let bye = null;
+    if (teams.length % 2) {   // PAB (SM/C.04.6): C2 uygun, kalan takımlar tekrarsız eşlenebilen, en düşük MP, en çok maç, en büyük TPN
+      const S = stateOf(Array.from(seen), rounds || [], o), ids = teams.map(t => t.id);
+      let c = ids.filter(t => !S[t].pab && !S[t].ffWin && completable(ids.filter(x => x !== t), S));
+      if (!c.length) throw new Error('Eşleşmesi kalmamış takımlar var: bye verilecek uygun takım bulunamadı.');
+      const mn = Math.min(...c.map(t => S[t].mp)); c = c.filter(t => S[t].mp === mn);
+      const mx = Math.max(...c.map(t => S[t].n)); c = c.filter(t => S[t].n === mx);
+      bye = c.sort((a, b) => tpn[a] - tpn[b])[c.length - 1];
+    }
+    const act = new Set(teams.map(t => t.id).filter(id => id !== bye)), round = rs.length + 1;
+    rs.push({ pairings: [], byes: [], skip: Array.from(seen).filter(id => !act.has(id)) });
+    const st = { players, rounds: rs, settings: { byePoints: o.byeMP / 2, totalRounds: o.totalRounds } };
+    const out = IE.pairSwiss(st, { round, totalRounds: o.totalRounds || round + 5, initialWhite: o.initialWhite !== false, pairMode: o.mode === 'fide' ? 'fide2026' : 'sm' });
+    return { pairings: out.pairs.map(p => ({ w: p.w, b: p.b })), bye };
+  }
   const cmp = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
   function firstMatching(ts, S) {
     if (!ts.length) return []; const [a, ...rest] = ts;
@@ -223,6 +250,7 @@
       for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) if (mm[g[i] + '|' + g[j]] == null) return;
       g.forEach(t => { out[t].res = g.reduce((a, u) => a + (u === t ? 0 : mm[t + '|' + u]), 0); });
     });
+    Object.defineProperty(out, '__mm', { value: mm });   // rank(): Res. (aralarındaki maç) eşit kalan takımlar arasında hesaplanır
     return out;
   }
   /** Sıralama: MP, Res., MPSum, BT; tümü eşitse ortak sıra (rank) verilir. tpn: {id: sıra no}. */
@@ -230,12 +258,33 @@
   const cleanOrder = (o) => { const r = []; (Array.isArray(o) ? o : TB_DEFAULT).forEach(k => { if (TB_KEYS.includes(k) && !r.includes(k)) r.push(k); }); return r; };
   /** opt.order: MP'den sonra uygulanacak eşitlik bozma ölçütleri (sıralı); en sonda kura = başlangıç sırası. */
   function rank(ids, rounds, tpn, opt) {
-    const order = cleanOrder(opt && opt.order), tb = tieBreaks(ids, rounds, opt), k = (t) => [tb[t].mp].concat(...order.map(c => [].concat(tb[t][c]).map(v => (TB_LOWER.includes(c) ? -v : v))));
-    const list = ids.slice().sort((a, b) => { const x = k(a), y = k(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return y[i] - x[i]; return tpn[a] - tpn[b]; });
-    let r = 0; list.forEach((t, i) => { if (!i || k(t).some((v, j) => v !== k(list[i - 1])[j])) r = i + 1; tb[t].rank = r; });
+    const order = cleanOrder(opt && opt.order), tb = tieBreaks(ids, rounds, opt), mm = tb.__mm || {};
+    const val = (t, c) => [].concat(tb[t][c]).map(v => (TB_LOWER.includes(c) ? -v : v));
+    const cmpDesc = (x, y) => { for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; };
+    // Kademeli sıralama (SM gibi): önce MP; her ölçüt yalnızca önceki ölçütlerde hâlâ eşit kalan takımlar arasında uygulanır.
+    // Res. (aralarındaki maç) da böyle: eşit kalan grubun tüm üyeleri birbiriyle oynadıysa o maçlardaki MP, yoksa 0.
+    const hasRes = order.includes('res'); if (hasRes) ids.forEach(t => { tb[t].res = 0; });
+    const byMp = {}; ids.forEach(t => { (byMp[tb[t].mp] = byMp[tb[t].mp] || []).push(t); });
+    let groups = Object.keys(byMp).map(Number).sort((a, b) => b - a).map(m => byMp[m]);
+    order.forEach(c => {
+      const next = [];
+      groups.forEach(g => {
+        if (g.length < 2) { next.push(g); return; }
+        const vals = new Map();
+        if (c === 'res') {
+          let all = true; for (let i = 0; i < g.length && all; i++) for (let j = i + 1; j < g.length; j++) if (mm[g[i] + '|' + g[j]] == null) { all = false; break; }
+          g.forEach(t => { tb[t].res = all ? g.reduce((a, u) => a + (u === t ? 0 : mm[t + '|' + u]), 0) : 0; vals.set(t, [tb[t].res]); });
+        } else g.forEach(t => vals.set(t, val(t, c)));
+        const sg = g.slice().sort((a, b) => cmpDesc(vals.get(a), vals.get(b)));
+        let run = [sg[0]]; for (let i = 1; i < sg.length; i++) { if (cmpDesc(vals.get(sg[i]), vals.get(run[0])) === 0) run.push(sg[i]); else { next.push(run); run = [sg[i]]; } } next.push(run);
+      });
+      groups = next;
+    });
+    const list = []; let r = 1;
+    groups.forEach(g => { g.slice().sort((a, b) => tpn[a] - tpn[b]).forEach(t => { tb[t].rank = r; list.push(t); }); r += g.length; });
     return list.map(t => Object.assign({ id: t }, tb[t]));
   }
 
-  const API = { roundsFor, TB_KEYS, TB_LOWER, TB_DEFAULT, TB_BERGER, cleanOrder, tieBreaks, rank, plan, pairSwiss, pairBerger, stateOf, mpOf };
+  const API = { roundsFor, TB_KEYS, TB_LOWER, TB_DEFAULT, TB_BERGER, cleanOrder, tieBreaks, rank, plan, pairSwiss, pairSwissClassic, pairBerger, stateOf, mpOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.TeamEngine = API;
 })(typeof window !== 'undefined' ? window : globalThis);

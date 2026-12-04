@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 135, date: '04.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 136, date: '04.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -44,7 +44,8 @@
   A.go = (path) => { if (location.hash === '#/' + path) A.render(); else location.hash = '#/' + path; };
   A.ctx = () => {
     const tid = R_.tid || (['sorgu', 'kayit', 'kart'].includes(R_.name) ? DB.cur : null);
-    const tn = tid && DB.tournaments[tid] || null;
+    let tn = tid && DB.tournaments[tid] || null;
+    if (!tn && tid && (R_.name === 'sorgu' || R_.name === 'kart') && DB.teams && DB.teams[tid] && A.teamAsTn) tn = A.teamAsTn(DB.teams[tid]);   // takım turnuvası: UKD/ELO sayfası için sanal turnuva
     let cat = null;
     if (tn) cat = tn.cats.find(c => c.id === R_.cid) || (R_.cid === 'ayarlar' ? null : tn.cats.find(c => c.id === DB.curCat) || tn.cats[0] || null);
     return { tn, cat, tid: tn ? tn.id : null };
@@ -142,6 +143,7 @@
   };
   setTimeout(() => A.checkUpdate(false), 4000);
 
+  const SAFE_TM = new Set(['tmSetSt', 'tmBackup', 'tmPrintR', 'tmPrintBlank', 'tmCapCards', 'tmCapCard', 'tmEsTeam', 'tmEsRound', 'tmToggleAll', 'tmOut', 'goTool']);
   const SAFE_RO = new Set(['goR', 'standR', 'expStand', 'print', 'goStand', 'unarchive', 'expP', 'goTab', 'hideBanner', 'backup', 'backupFull', 'openT', 'goCat', 'goTool']);
   A.render = function () {
     R_ = parseRoute();
@@ -157,6 +159,7 @@
     } catch (e) { console.error(e); out = `<div class="note err">Sayfa çizilemedi: ${esc(e.message)}</div>`; }
     const app = $('#app'); app.innerHTML = out; A.bind(app);
     if (A.ro() && R_.name === 't') $$('[data-act]', app).forEach(el => { if (!SAFE_RO.has(el.dataset.act)) el.disabled = true; });
+    { const tm = R_.name === 'takim' && R_.team && DB.teams && DB.teams[R_.team]; if (tm && tm.status === 'arsiv') $$('[data-act]', app).forEach(el => { if (!SAFE_TM.has(el.dataset.act)) el.disabled = true; }); }
     const fns = A.after.slice(); A.after = []; fns.forEach(f => { try { f(); } catch (e) { console.error(e); } });
   };
   function toolView(name) { return (ctx) => (A.views[name] ? A.views[name](ctx) : '<div class="note err">Modül yüklenemedi.</div>'); }
@@ -316,8 +319,9 @@
     if (f.size > S.MAX_JSON) return A.toast('Dosya çok büyük (en fazla 20 MB).');
     let raw, inc;
     try { raw = JSON.parse(await f.text()); inc = M.migrate(raw); } catch (e) { return A.toast('Yedek yüklenemedi: ' + (e instanceof SyntaxError ? 'geçerli bir JSON dosyası değil' : e.message), 6000); }
-    const n = Object.keys(inc.tournaments).length;
-    A.dialog(`<h3>Yedekten yükle</h3><p><b>${n}</b> turnuva bulundu: ${Object.values(inc.tournaments).slice(0, 6).map(t => esc(t.info.name)).join(', ')}${n > 6 ? '…' : ''}</p>
+    const nTr = Object.keys(inc.tournaments).length, nTm = Object.keys(inc.teams || {}).length, n = nTr + nTm;
+    if (!n) return A.toast('Yedekte turnuva bulunamadı.');
+    A.dialog(`<h3>Yedekten yükle</h3><p><b>${n}</b> turnuva bulundu${nTm ? ` (${nTm} takım turnuvası kategorisi)` : ''}: ${Object.values(inc.tournaments).concat(Object.values(inc.teams || {})).slice(0, 6).map(t => esc(t.info.mainName || t.info.name)).join(', ')}${n > 6 ? '…' : ''}</p>
       <label class="chk"><input type="radio" name="im" value="merge" checked> Birleştir (mevcut turnuvalar korunur)</label>
       <label class="chk"><input type="radio" name="im" value="replace"> Değiştir (mevcut tüm turnuvaların yerine geçer)</label>
       <p class="muted">İşlemden önce otomatik anlık yedek alınır.</p>
@@ -329,6 +333,7 @@
         const idMap = {};
         if (mode === 'replace') { S.restorePII(inc, DB); inc.prefs = DB.prefs; inc.lastBackup = DB.lastBackup; Object.keys(inc.tournaments).forEach(k => { idMap[k] = k; }); DB = inc; }
         else for (const t of Object.values(inc.tournaments)) { const o = t.id; if (DB.tournaments[o]) t.id = M.uid(); idMap[o] = t.id; DB.tournaments[t.id] = t; }
+        if (mode !== 'replace') { if (!DB.teams) DB.teams = {}; for (const t of Object.values(inc.teams || {})) { if (DB.teams[t.id]) t.id = M.uid(); DB.teams[t.id] = t; } }
         if (raw.assets && typeof raw.assets === 'object') for (const [oid, slots] of Object.entries(raw.assets)) {
           if (!idMap[oid] || !slots || typeof slots !== 'object') continue;
           const tn = DB.tournaments[idMap[oid]];
@@ -386,21 +391,29 @@
   let archF = 'all', archQ = '';
   function vArsiv() {
     let l = sorted().filter(t => t.status !== 'aktif');
-    const counts = { all: l.length, tamamlandi: l.filter(t => t.status === 'tamamlandi').length, arsiv: l.filter(t => t.status === 'arsiv').length };
-    if (archF !== 'all') l = l.filter(t => t.status === archF);
-    if (archQ) { const q = archQ.toLocaleLowerCase('tr'); l = l.filter(t => (t.info.name + ' ' + t.info.place).toLocaleLowerCase('tr').includes(q)); }
+    let tg = A.tmGroups ? A.tmGroups(st => st !== 'aktif') : [];
+    const counts = { all: l.length + tg.length, tamamlandi: l.filter(t => t.status === 'tamamlandi').length + tg.filter(g => g.st === 'tamamlandi').length, arsiv: l.filter(t => t.status === 'arsiv').length + tg.filter(g => g.st === 'arsiv').length };
+    if (archF !== 'all') { l = l.filter(t => t.status === archF); tg = tg.filter(g => g.st === archF); }
+    if (archQ) { const q = archQ.toLocaleLowerCase('tr'); l = l.filter(t => (t.info.name + ' ' + t.info.place).toLocaleLowerCase('tr').includes(q)); tg = tg.filter(g => ((g.ms[0].info.mainName || g.ms[0].info.name) + ' ' + (g.ms[0].info.place || '')).toLocaleLowerCase('tr').includes(q)); }
+    const tcard = (g) => { const f = g.ms[0], nm = f.info.mainName || f.info.name;
+      return `<div class="card acard"><div class="ac-main"><h3 style="margin:0">${esc(nm)} <span class="pill">takım</span> ${A.tmStatusPill(g.st)}</h3>
+        <div class="muted">${esc(fmtDate(f.info.date)) || 'tarih yok'}${f.info.place ? ' · ' + esc(f.info.place) : ''}</div>
+        <div class="ac-meta"><span><b>${g.ms.length}</b> kategori</span><span><b>${g.ms.reduce((n, m) => n + m.teams.length, 0)}</b> takım</span><span><b>${g.ms.reduce((n, m) => n + m.teams.reduce((k, x) => k + x.players.length, 0), 0)}</b> sporcu</span></div>
+        <div class="chips">${g.ms.map(m => `<span class="pill gray">${esc(m.info.kategori || m.info.name)}</span>`).join('')}</div></div>
+        <div class="ac-act"><a class="b" href="#/takim/${g.ms[0].groupId ? 'grup/' + g.key : g.key}">Aç</a><button class="b sec" data-act="tmBackup" data-a="${g.key}">Yedek indir</button>
+        ${g.st === 'arsiv' ? `<button class="b sec" data-act="tmSetSt" data-a="${g.key}|aktif">Arşivden çıkar</button>` : `<button class="b sec" data-act="tmSetSt" data-a="${g.key}|arsiv">Arşive taşı</button>`}</div></div>`; };
     const chip = (k, lb) => `<button class="b sm ${archF === k ? '' : 'sec'}" data-act="archF" data-a="${k}">${lb} (${counts[k]})</button>`;
     return `<h2>Arşiv</h2><div class="card noprint"><div class="row" style="align-items:center">${chip('all', 'Tümü')}${chip('tamamlandi', 'Tamamlandı')}${chip('arsiv', 'Arşiv')}
       <div style="flex:1 1 200px"><input type="search" placeholder="Turnuva ara…" value="${esc(archQ)}" data-act="archQ" aria-label="Turnuva ara"></div></div>
       <p class="muted" style="margin:8px 0 0">Tamamlanan veya arşive taşınan turnuvalar burada listelenir. Aktif turnuvalar Ana sayfadadır.</p></div>
-      ${l.length ? l.map(tn => `<div class="card acard"><div class="ac-main"><h3 style="margin:0">${esc(tn.info.name)} ${statusPill(tn)}</h3>
+      ${tg.map(tcard).join('')}${l.length ? l.map(tn => `<div class="card acard"><div class="ac-main"><h3 style="margin:0">${esc(tn.info.name)} ${statusPill(tn)}</h3>
         <div class="muted">${esc(fmtDate(tn.info.date)) || 'tarih yok'}${tn.info.place ? ' · ' + esc(tn.info.place) : ''}</div>
         <div class="ac-meta"><span><b>${tn.cats.length}</b> kategori</span><span><b>${M.countPlayers(tn)}</b> sporcu</span></div>
         <div class="chips">${tn.cats.map(catLine).join('')}</div></div>
         <div class="ac-act"><a class="b" href="#/t/${tn.id}">Aç</a><button class="b sec" data-act="backup" data-a="${tn.id}">Yedek indir</button>
         ${tn.status === 'tamamlandi' ? `<button class="b sec" data-act="setSt" data-a="${tn.id}|arsiv">Arşive taşı</button>` : `<button class="b sec" data-act="setSt" data-a="${tn.id}|aktif">Arşivden çıkar</button>`}
         <button class="b red" data-act="delT" data-a="${tn.id}">Sil</button></div></div>`).join('') :
-      `<div class="empty board"><div><h3>${archQ || archF !== 'all' ? 'Sonuç bulunamadı' : 'Arşiv boş'}</h3><p class="muted">Bir turnuvayı “Tamamlandı” yaptığınızda veya arşive taşıdığınızda burada görünür.</p></div></div>`}`;
+      tg.length ? '' : `<div class="empty board"><div><h3>${archQ || archF !== 'all' ? 'Sonuç bulunamadı' : 'Arşiv boş'}</h3><p class="muted">Bir turnuvayı “Tamamlandı” yaptığınızda veya arşive taşıdığınızda burada görünür.</p></div></div>`}`;
   }
   ACT.archF = (el) => { archF = el.dataset.a; A.render(); };
   ACT.archQ = (el) => { archQ = el.value.trim(); A.render(); const i = $('input[type=search]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
