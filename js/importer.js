@@ -124,7 +124,7 @@
     }
     const maxYear = o.maxYear || new Date().getFullYear();
     const g = (r, k) => (m[k] != null ? r[m[k]] : '');
-    const seenTC = new Map(), seenFide = new Map(), seenKey = new Map();
+    const seenTC = new Map(), seenFide = new Map(), seenKey = new Map(), emptyGr = [];
     for (let i = h.row + 1; i < rows.length; i++) {
       const r = rows[i], xr = i + 1;
       if (!r || !r.some(c => String(c == null ? '' : c).trim() !== '')) continue;
@@ -151,7 +151,7 @@
       let email = txt(g(r, 'email')).slice(0, 120);
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { out.warnings.push(`Satır ${xr}: EMAIL geçersiz, boş bırakıldı`); email = ''; }
       const gr = txt(g(r, 'gr'));
-      if (m.gr != null && !gr) out.warnings.push(`Satır ${xr}: Gr (kategori) boş → KATEGORİSİZ`);
+      if (m.gr != null && !gr) emptyGr.push(xr);
       const key = fold(firstname + surname) + '|' + dt.birthDate + '|' + gr;
       if (seenKey.has(key)) out.warnings.push(`Satır ${xr}: aynı kategoride aynı ad+doğum tarihi (Satır ${seenKey.get(key)})`); else seenKey.set(key, xr);
       out.players.push({
@@ -159,6 +159,7 @@
         club: (txt(g(r, 'kulup'))).slice(0, 80), kulupNo: txt(g(r, 'kulupno')).slice(0, 12), tip: txt(g(r, 'tip')).slice(0, 20), kaynak: txt(g(r, 'kaynak')).slice(0, 40), atitle: up(g(r, 'atitle')).slice(0, 12), fed: up(g(r, 'fed')).replace(/\s+/g, ''), fideNo, tc, tel: normTel(g(r, 'tel')), src: { gr, row: xr },
       });
     }
+    if (emptyGr.length) out.warnings.push(`${emptyGr.length} sporcunun Gr (kategori) alanı boş (satır ${emptyGr.slice(0, 8).join(', ')}${emptyGr.length > 8 ? '…' : ''}): yaş kategorisine girer, girmezse KATEGORİSİZ olur`);
     if (few) out.warnings.unshift('Yalnız ' + Object.keys(m).length + ' sütun tanındı (' + Object.keys(m).join(', ') + '); diğer bilgiler boş kalacak');
     if (!out.players.length && !out.errors.length) out.errors.push('Dosyada sporcu satırı bulunamadı.');
     return out;
@@ -184,7 +185,7 @@
     try {
       const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
       const text = isBinaryBook(u8) ? null : decodeText(u8);
-      wb = text != null ? X.read(text, Object.assign({ type: 'string' }, opt)) : X.read(u8, Object.assign({ type: 'array' }, opt));
+      wb = text != null ? X.read(text, Object.assign({ type: 'string', raw: true }, opt)) : X.read(u8, Object.assign({ type: 'array' }, opt));
     } catch (e) { throw new Error('Dosya okunamadı: geçerli bir Excel (.xlsx/.xls) veya CSV değil.'); }
     if (!wb.SheetNames.length) throw new Error('Dosyada sayfa bulunamadı.');
     return wb;

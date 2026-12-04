@@ -52,7 +52,7 @@
     $$('[data-drop]', rootEl).forEach(el => {
       el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('over'); });
       el.addEventListener('dragleave', () => el.classList.remove('over'));
-      el.addEventListener('drop', (e) => { e.preventDefault(); el.classList.remove('over'); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) A.ACT[el.dataset.drop]({ files: [f], dataset: el.dataset }, e); });
+      el.addEventListener('drop', (e) => { e.preventDefault(); el.classList.remove('over'); const fl = e.dataTransfer ? [...e.dataTransfer.files] : []; if (fl.length) A.ACT[el.dataset.drop]({ files: fl, dataset: el.dataset }, e); });
     });
   };
   A.mut = (fn) => (el, e) => { if (A.ro && A.ro()) { A.toast('Arşivdeki turnuva salt okunurdur. Önce "Arşivden çıkar" deyin.'); return; } return fn(el, e); };
@@ -146,7 +146,7 @@ document.addEventListener('change', (e) => { const c = e.target; if (c && c.data
     $$('[data-drop]', rootEl).forEach(el => {
       el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('over'); });
       el.addEventListener('dragleave', () => el.classList.remove('over'));
-      el.addEventListener('drop', (e) => { e.preventDefault(); el.classList.remove('over'); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) A.ACT[el.dataset.drop]({ files: [f], dataset: el.dataset }, e); });
+      el.addEventListener('drop', (e) => { e.preventDefault(); el.classList.remove('over'); const fl = e.dataTransfer ? [...e.dataTransfer.files] : []; if (fl.length) A.ACT[el.dataset.drop]({ files: fl, dataset: el.dataset }, e); });
     });
   };
   A.mut = (fn) => (el, e) => { if (A.ro && A.ro()) { A.toast('Arşivdeki turnuva salt okunurdur. Önce "Arşivden çıkar" deyin.'); return; } return fn(el, e); };
