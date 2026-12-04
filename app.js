@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 138, date: '04.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 139, date: '04.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -707,7 +707,7 @@
     const ro = tn.status === 'arsiv';
     let h = `${ro ? `<div class="note bn"><span><b>Arşivdeki turnuva:</b> salt okunur görünüm.</span><button class="b sm" data-act="unarchive">Arşivden çıkar</button></div>` : ''}
       <div class="thead noprint"><div><h2 style="margin:0">${esc(tn.info.name)} ${statusPill(tn)}</h2><div class="muted">${esc(fmtDate(tn.info.date))}${tn.info.place ? ' · ' + esc(tn.info.place) : ''}</div></div>
-      <div class="row tight"><button class="b sm" data-act="backupFull" title="Bu turnuvanın tam yedeğini (TC/telefon ve görseller dahil) indirir">💾 Yedekle</button><a class="b sec sm" href="#/kayit/${tn.id}">Kayıt Kontrol</a><a class="b sec sm" href="#/kart/${tn.id}">Kartlar</a><a class="b sec sm" href="#/sorgu/${tn.id}">UKD/ELO</a></div></div>`;
+      <div class="row tight"><button class="b sm" data-act="backupFull" title="Bu turnuvanın tam yedeğini (TC/telefon ve görseller dahil) indirir">💾 Yedekle</button>${cat && R_.cid !== 'ayarlar' ? `<button class="b sec sm" data-act="expSM" title="Seçili kategorinin o anki durumunu (eşleşmeler ve girilmiş sonuçlar) Swiss-Manager .TUNx yedeği olarak indirir. Turnuvanın herhangi bir anında alınabilir; kategori başlatılmış olmalıdır.">📦 Kategori yedeği (.TUNx)</button>` : ''}<a class="b sec sm" href="#/kayit/${tn.id}">Kayıt Kontrol</a><a class="b sec sm" href="#/kart/${tn.id}">Kartlar</a><a class="b sec sm" href="#/sorgu/${tn.id}">UKD/ELO</a></div></div>`;
     const base = `#/t/${tn.id}`, home = R_.cid === 'ayarlar', c0 = cat || tn.cats.find(c => c.id === DB.curCat) || tn.cats[0], cb = c0 ? `${base}/${c0.id}` : base;
     const mainTabs = [['home', 'Ana sayfa', 'ti-home', `${base}/ayarlar`, home], ['spor', 'Sporcular', 'ti-users', c0 ? `${cb}/spor` : '', !home && R_.tab === 'spor'], ['ayar', 'Kategori ve tur başlat', 'ti-player-play', c0 ? `${cb}/ayar` : '', !home && R_.tab === 'ayar']];
     h += `<nav class="maintabs noprint" aria-label="Turnuva bölümleri">${mainTabs.map(([k, l, ic, href, on]) => href ? `<a class="${on ? 'on' : ''}" href="${href}" ${on ? 'aria-current="page"' : ''}>${l.replace('Kategori ve tur başlat', '<span class="lg">Kategori ve tur başlat</span><span class="sm">Tur başlat</span>')}</a>` : `<span class="dis" title="Önce kategori ekleyin">${l}</span>`).join('')}</nav>`;
