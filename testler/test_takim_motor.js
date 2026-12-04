@@ -93,7 +93,7 @@ console.log('SM final sıralaması tamam');
 // +/=/- sayıları ve SM numaraları
 {
   const E3 = require('../js/teamengine.js'), Tm3 = require('../js/team.js'), ids = Array.from({ length: fx.n }, (_, i) => i + 1), tpn = {}; ids.forEach(i => { tpn[i] = i; });
-  E3.rank(ids, fx.rounds, tpn, {}).forEach(x => { assert.strictEqual(x.wins + x.draws + x.losses, x.n, 'takım ' + x.id); assert.strictEqual(x.wins * 2 + x.draws, x.mp, 'takım ' + x.id); });
+  E3.rank(ids, fx.rounds, tpn, {}).forEach(x => { assert.strictEqual(x.wins + x.draws + x.losses, x.n, 'takım ' + x.id); const nb = fx.rounds.reduce((c, r) => c + (r.byes || []).filter(id => id === x.id).length, 0); assert.strictEqual(x.wins * 2 + x.draws + nb, x.mp, 'takım ' + x.id); });   // bye'nin 1 MP'si +/=/- içinde sayılmaz
   assert.deepStrictEqual([Tm3.TB_NO.mp, Tm3.TB_NO.gp, Tm3.TB_NO.res, Tm3.TB_NO.bt, Tm3.TB_NO.bc, Tm3.TB_NO.tbr, Tm3.TB_NO.bbe], [13, 1, 14, 15, 78, 89, 90]);
   ['res', 'bt', 'gp', 'bc', 'tbr', 'bbe'].forEach(k => assert(new RegExp('\\[' + Tm3.TB_NO[k] + '\\]').test(Tm3.TB_LABEL[k]), k));
   console.log('+/=/- ve SM numara testleri tamam');
