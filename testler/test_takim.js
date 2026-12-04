@@ -270,7 +270,7 @@ console.log('çok takımlı okul ve ana turnuva grubu tamam');
   const tn = Tm.newTournament({ name: 'x' });
   const m = Tm.addTeam(tn, { name: 'A Okulu' }), t = tn.teams[0];
   ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].forEach((n, i) => Tm.addPlayer(tn, t.id, { name: n, ukd: [1500, 1400, 1300, 1200, 1100, 1000][i], birth: '01.01.2012' }));
-  assert(Tm.ratingSorted(t)); Tm.setCaptain(tn, t.id, t.players[2].id); assert.strictEqual(Tm.captainName(t), 'p3');
+  Tm.setCaptain(tn, t.id, t.players[2].id); assert.strictEqual(Tm.captainName(t), 'p3');
   // yedeğe al: ana listeden silinmez, alttakiler yukarı kayar
   const r = 1, ids = (x) => x.map(id => id && t.players.find(p => p.id === id).name);
   assert.deepStrictEqual(ids(Tm.defaultSlots(tn, r, t.id)), ['p1', 'p2', 'p3', 'p4']);
@@ -279,9 +279,10 @@ console.log('çok takımlı okul ve ana turnuva grubu tamam');
   assert.deepStrictEqual(Tm.roundOrder(tn, r, t.id).map(p => p.name), ['p1', 'p3', 'p4', 'p5', 'p6', 'p2']);
   Tm.promotePlayer(tn, r, t.id, t.players[1].id); assert.deepStrictEqual(ids(Tm.defaultSlots(tn, r, t.id)), ['p1', 'p2', 'p3', 'p4']);
   assert.deepStrictEqual(Tm.fix(JSON.parse(JSON.stringify(tn))).plan, tn.plan);
-  // rating sırası
-  t.players[0].ukd = 900; assert(!Tm.ratingSorted(t)); assert.strictEqual(Tm.startRank(t, t.players[0]), 6); assert(Tm.validate(tn).some(w => /büyükten küçüğe/.test(w)));
-  Tm.sortByRating(tn, t.id); assert(Tm.ratingSorted(t)); assert.strictEqual(t.players[0].name, 'p2');
+  // ana liste sırası ratinge göre değişmez (kayıt sırası)
+  t.players[0].ukd = 900; Tm.editPlayer(tn, t.id, t.players[0].id, 'ukd', 800); assert.strictEqual(Tm.startRank(t, t.players[0]), 1); assert.strictEqual(t.players[0].name, 'p1');
+  assert(!Tm.validate(tn).some(w => /büyükten küçüğe/.test(w)));
+  Tm.removePlayer(tn, t.id, t.players[5].id); Tm.addPlayer(tn, t.id, { name: 'zz', ukd: 2500, birth: '01.01.2012' }); assert.strictEqual(t.players[5].name, 'zz');
   // yeni eşitlik bozma anahtarları
   ['wins', 'bh', 'bh1', 'bhgp', 'gsb'].forEach(k => assert(E.TB_KEYS.includes(k) && Tm.TB_LABEL[k] && Tm.TB_SHORT[k]));
   const R = [{ pairings: [{ w: 1, b: 2, gw: 3, gb: 1 }, { w: 3, b: 4, gw: 2, gb: 2 }] }, { pairings: [{ w: 1, b: 3, gw: 2.5, gb: 1.5 }, { w: 2, b: 4, gw: 3, gb: 1 }] }];
@@ -330,8 +331,8 @@ console.log('geç ekleme testi tamam');
   // B.No sırası bozuk plan
   tn.plan[1][a.id] = [a.players[2].id, a.players[0].id, a.players[3].id, a.players[4].id]; assert(T.checkLineup(tn, 1, a.id).errors.length >= 1);
   tn.plan[1][a.id] = [a.players[0].id, a.players[2].id, a.players[3].id, null]; const ck = T.checkLineup(tn, 1, a.id); assert.deepStrictEqual(ck.errors, []); assert(ck.warnings.length);
-  // ana liste ratinge göre sıralı değilse hata
-  a.players.reverse(); assert(T.checkLineup(tn, 1, a.id).errors.some(x => /ratinge göre/.test(x)));
+  // ana liste ters rating sırasında olsa da hata verilmez (kayıt sırası esas)
+  a.players.reverse(); assert(!T.checkLineup(tn, 1, a.id).errors.some(x => /ratinge göre/.test(x)));
 }
 console.log('v129 testleri tamam');
 {

@@ -129,7 +129,7 @@
       t.players.push({ id: uid(), name: p.name, tc: p.tc, ukd: p.ukd, elo: p.elo, birth: p.birth, birthYear: p.birthYear, female: p.female, club: p.club, fideno: p.fideno, license: p.license });
     });
     if (lost) warn.push(`${lost} sporcu listede olmayan bir takım numarasına (Mno) bağlı; atlandı.`);
-    tn.teams.forEach(t => { t.players = ratedSorted(t); t.players.forEach((p, i) => { p.order = i + 1; }); });
+    tn.teams.forEach(t => { t.players.forEach((p, i) => { p.order = i + 1; }); });
     seed(tn);
     return { tn, warn: warn.concat(validate(tn)) };
   }
@@ -178,7 +178,6 @@
       const n = t.players.length;
       if (n < s.minPlayers) w.push(`${t.name}: ${n} sporcu var, en az ${s.minPlayers} gerekir.`);
       if (n > s.maxPlayers) w.push(`${t.name}: ${n} sporcu var, en çok ${s.maxPlayers} olabilir (4 asıl + 2 yedek).`);
-      if (!ratingSorted(t)) w.push(`${t.name}: ana liste ratingi büyükten küçüğe sıralı değil (yönerge: UKD/ELO en yüksek olan en üstte; ratingsizler sonda, form sırasıyla).`);
       for (const p of t.players) {
         if (inf.femaleOnly && !p.female) w.push(`${t.name} / ${p.name}: kız takımı turnuvasında erkek sporcu.`);
         if (!p.birth && !p.birthYear) w.push(`${t.name} / ${p.name}: doğum tarihi yok.`);
@@ -193,15 +192,9 @@
   }
 
 
-  /* ---- Ana liste sırası: rating büyükten küçüğe (ratingsizler sonda, form sırasıyla) ---- */
-  const ratedSorted = (team) => team.players.map((p, i) => ({ p, i, r: rating(p) })).sort((a, b) => (b.r > 0) - (a.r > 0) || (a.r > 0 ? b.r - a.r : 0) || a.i - b.i).map(x => x.p);
-  const ratingSorted = (team) => ratedSorted(team).every((p, i) => p === team.players[i]);
-  /** Başlangıç sıra no: sporcunun rating'e göre olması gereken sırası (1..n). */
-  const startRank = (team, p) => ratedSorted(team).indexOf(p) + 1;
-  function sortByRating(tn, tid) {
-    guard(tn); const { t } = find(tn, tid); if (ratingSorted(t)) return false;
-    t.players = ratedSorted(t); renum(t); log(tn, t, 'ana liste ratinge göre büyükten küçüğe sıralandı'); return true;
-  }
+  /* ---- Ana liste sırası: kayıt (Excel 'Masa') sırası; rating'e göre sıralama YOK (yönerge 8.1.1/8.1.4) ---- */
+  /** Başlangıç sıra no (B.No): sporcunun ana listedeki sırası (1..n). */
+  const startRank = (team, p) => team.players.indexOf(p) + 1;
   /** Tur kilidi: tur tamamlandıysa tamamı, aksi halde sonucu girilmiş maçın takımları için maça çıkış listesi değiştirilemez. */
   const hasRes = (p) => (p.bres || []).some(x => x !== '' && x != null);
   function roundLocked(tn, round, tid) {
@@ -240,13 +233,13 @@
     const old = p[f]; v = (f === 'ukd' || f === 'elo') ? Math.max(0, Math.round(+v) || 0) : (f === 'birth' ? toISO(v) : clean(v));
     if (f === 'birth') { if (!v) throw new Error('Doğum tarihi okunamadı (gg.aa.yyyy).'); p.birthYear = +v.slice(0, 4); p.ageOk = null; }
     if (old === v) return false; p[f] = v; log(tn, t, `${p.name}: ${FIELDS[f]} ${old || '-'} → ${v || '-'}`);
-    if (f === 'ukd' || f === 'elo') { t.players = ratedSorted(t); renum(t); } return true;
+    return true;
   }
   function addPlayer(tn, tid, o) {
     const { t } = find(tn, tid); if (t.players.length >= tn.settings.maxPlayers) throw new Error('Ana listede en fazla ' + tn.settings.maxPlayers + ' sporcu olabilir.');
     const name = clean(o && o.name); if (!name) throw new Error('Ad soyad gerekli.');
     const p = { id: uid(), name, tc: clean(o.tc), ukd: Math.max(0, +o.ukd || 0), elo: Math.max(0, +o.elo || 0), birth: toISO(o.birth), birthYear: yearOf(o.birth), female: !!o.female, club: t.name, fideno: '', license: null, order: t.players.length + 1, ageOk: null };
-    t.players.push(p); t.players = ratedSorted(t); renum(t); log(tn, t, `${name}: listeye eklendi (${t.players.indexOf(p) + 1}. sıra)`); return p;
+    t.players.push(p); renum(t); log(tn, t, `${name}: listeye eklendi (${t.players.indexOf(p) + 1}. sıra)`); return p;
   }
   function removePlayer(tn, tid, pid, why) {
     guard(tn); const { t, p } = find(tn, tid, pid); t.players.splice(t.players.indexOf(p), 1); renum(t); if (t.captainId === p.id) { t.captainId = ''; }
@@ -284,7 +277,7 @@
     other.teams.forEach(t => { const dup = tn.teams.find(x => sameName(x.name, t.name));
       if (dup && tcKey(dup) === tcKey(t)) { warn.push(`${t.name}: aynı takım zaten var (aynı sporcular), atlandı.`); return; }
       if (dup) { const nn = uniqueName(tn, t.name); warn.push(`${t.name}: aynı okulun başka bir takımı olarak "${nn}" adıyla eklendi.`); t.name = nn; t.players.forEach(p => { p.club = nn; }); }
-      if (tn.teams.some(x => x.mno === t.mno)) t.mno = nextMno(tn); t.tpn = tn.started ? Math.max(0, ...tn.teams.map(x => x.tpn || 0)) + 1 : tn.teams.length + 1; t.tpnManual = !!tn.started; t.players = ratedSorted(t); renum(t); tn.teams.push(t); n++; });
+      if (tn.teams.some(x => x.mno === t.mno)) t.mno = nextMno(tn); t.tpn = tn.started ? Math.max(0, ...tn.teams.map(x => x.tpn || 0)) + 1 : tn.teams.length + 1; t.tpnManual = !!tn.started; renum(t); tn.teams.push(t); n++; });
     return { n, warn };
   }
   function movePlayer(tn, tid, pid, dir) {
@@ -442,7 +435,6 @@
     const t = tn.teams.find(x => x.id === tid), R = tn.rounds[round - 1], errors = [], warnings = [];
     if (!t) return { errors: ['Takım bulunamadı.'], warnings };
     const slots = ((R && R.lineups && R.lineups[tid]) || defaultSlots(tn, round, tid)).slice(), bar = barredSet(tn, round);
-    if (!ratingSorted(t)) errors.push('Ana liste ratinge göre büyükten küçüğe sıralı değil (B.No ≠ Sıra); önce "Ratinge göre sırala" yapın.');
     const e = checkSlots(t, slots, bar); if (e) errors.push(e);
     const ranks = slots.filter(Boolean).map(id => { const p = t.players.find(x => x.id === id); return p ? startRank(t, p) : 0; });
     for (let i = 1; i < ranks.length; i++) if (ranks[i] < ranks[i - 1]) { errors.push(`Kadro başlangıç sıra no (B.No) küçükten büyüğe sıralı olmalı (şu an: ${ranks.join('-')}).`); break; }
@@ -574,6 +566,6 @@
     return o;
   }
 
-  const API = { roundDone: (tn, round) => { const r = tn.rounds[round - 1]; return !!(r && r.pairings.length && resultsComplete(r)); }, roundLocked, fullName, checkLineup, resetLineup, captainIdFor, captainNameFor, roundOrder, ratedSorted, ratingSorted, startRank, sortByRating, setCaptain, captainOf, captainName, benchPlayer, promotePlayer, TB_LABEL, TB_SHORT, tbOrder, setTieOrder, editTeam, fixInfo, addTeam, removeTeam, mergeTeams, compactTpn, awardInfo, setAwardOk, podium, noShowCount, eligible, setNoShow, autoWithdraw, defaultSlots, ensureLineups, checkSlots, setLineup, boardPlan, recompute, setBoard, setAbsentNext, forfeitInfo, setWithdrawn, start, pairNext, setResult, removeLastRound, standings, activeTeams, resultsComplete, toISO, trDate, preset, ageIssue, ageIssues, editPlayer, addPlayer, removePlayer, movePlayer, ageDecision, lineup, fold, parseTeams, parsePlayers, build, strength, rating, seed, moveTpn, resetTpn, validate, newTournament, fix, uid };
+  const API = { roundDone: (tn, round) => { const r = tn.rounds[round - 1]; return !!(r && r.pairings.length && resultsComplete(r)); }, roundLocked, fullName, checkLineup, resetLineup, captainIdFor, captainNameFor, roundOrder, startRank, setCaptain, captainOf, captainName, benchPlayer, promotePlayer, TB_LABEL, TB_SHORT, tbOrder, setTieOrder, editTeam, fixInfo, addTeam, removeTeam, mergeTeams, compactTpn, awardInfo, setAwardOk, podium, noShowCount, eligible, setNoShow, autoWithdraw, defaultSlots, ensureLineups, checkSlots, setLineup, boardPlan, recompute, setBoard, setAbsentNext, forfeitInfo, setWithdrawn, start, pairNext, setResult, removeLastRound, standings, activeTeams, resultsComplete, toISO, trDate, preset, ageIssue, ageIssues, editPlayer, addPlayer, removePlayer, movePlayer, ageDecision, lineup, fold, parseTeams, parsePlayers, build, strength, rating, seed, moveTpn, resetTpn, validate, newTournament, fix, uid };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Team = API;
 })(typeof window !== 'undefined' ? window : globalThis);
