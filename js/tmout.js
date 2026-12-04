@@ -52,8 +52,8 @@
   function standingsTable(t, Tm, upto) {
     const st = Tm.standings(t), ai = Tm.awardInfo(t), ord = Tm.tbOrder(t), cols = ord.concat(ord.includes('gp') ? [] : ['gp']);
     return PAGE(head(t, 'Sıralama ve Eşitlik Bozma Tablosu' + (upto ? ' – ' + upto + '. tur sonu' : '')) + `<table style="${TBL}"><tr><th>Sıra</th><th>No</th><th>Takım</th><th>MP</th>${cols.map(k => `<th>${Tm.TB_SHORT[k]}</th>`).join('')}<th>Not</th></tr>` +
-      st.map(x => `<tr><td>${x.rank}</td><td>${x.team.tpn}</td><td>${esc(x.team.name)}</td><td>${x.mp}</td>${cols.map(k => `<td>${k === 'bt' ? Math.round(x.bt) : k === 'gp' || k === 'sb' ? gp(x[k]) : x[k]}</td>`).join('')}<td>${ai[x.id] ? 'ödül dışı: ' + esc(ai[x.id]) : ''}</td></tr>`).join('') +
-      `</table><p style="font-size:10px">Eşitlik bozma sırası: Maç Puanı → ${ord.map(k => Tm.TB_SHORT[k]).join(' → ')} → kura. Res.: kendi aralarındaki maç; MPSum: Olympiad maç puanları; BT: masa ağırlıklı 100/94/90/88; OP: masa puanı; SB: Sonneborn-Berger. Yönerge 5.2: çıkarılan veya son turda hükmen yenik takım ödül iddia edemez (başhakem aksi karar vermedikçe).</p>`);
+      st.map(x => `<tr><td>${x.rank}</td><td>${x.team.tpn}</td><td>${esc(x.team.name)}</td><td>${x.mp}</td>${cols.map(k => `<td>${k === 'gp' || k === 'sb' ? gp(x[k]) : Tm.tbFmt(k, x)}</td>`).join('')}<td>${ai[x.id] ? 'ödül dışı: ' + esc(ai[x.id]) : ''}</td></tr>`).join('') +
+      `</table><p style="font-size:10px">Eşitlik bozma sırası: Maç Puanı → ${ord.map(k => Tm.TB_SHORT[k]).join(' → ')} → kura. Res.: kendi aralarındaki maç; MPSum: Olympiad maç puanları; BT: masa ağırlıklı 100/94/90/88; OP: masa puanı; SB: Sonneborn-Berger; BC: masa sayısı (düşük iyi); TBR: üst masa sonuçları; BBE: alt masa eleme. Yönerge 5.2: çıkarılan veya son turda hükmen yenik takım ödül iddia edemez (başhakem aksi karar vermedikçe).</p>`);
   }
   /** Kaptan yaka kartları: A4'te 2x5 = 10 kart (95x55 mm), kesim çizgili, askı deliği işaretli. teams: takım listesi. */
   function captainCards(t, teams, Tm, round) {

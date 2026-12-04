@@ -1,1 +1,1 @@
-{"no": 114, "date": "04.12.2026", "notes": "Takım turnuvası: ana liste sırası Excel'deki Masa (kayıt) sırasında kalır, ratinge göre sıralama kaldırıldı (rating sırası uyarısı ve düğmesi de). Yalnızca web.", "platform": "web", "web": 131}
+{"no": 114, "date": "04.12.2026", "notes": "Takım turnuvası: eşitlik bozma ekranı Swiss-Manager gibi Kullanılabilir/Kullanılan iki liste (Ekle, geri al, satır ±1, tümünü sil); yeni ölçütler BC (masa sayısı), TBR (üst masa sonuçları), BBE (alt masa eleme); Rtg-Ø için en düşük ELO/UKD ayarı. Yalnızca web.", "platform": "web", "web": 132}
