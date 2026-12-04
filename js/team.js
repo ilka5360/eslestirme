@@ -135,6 +135,13 @@
     return { tn, warn: warn.concat(validate(tn)) };
   }
 
+  /** Silme: ilk eşleme yapılana kadar serbest; sonrasında takım yalnız (İsviçre'de) turnuvadan çekilebilir. */
+  const guardDel = (tn, what) => { if (tn.started) throw new Error(what + ' silinemez: eşleme yapıldıktan sonra silme kapalıdır. İsviçre sisteminde takım "Turnuvadan çek" ile sonraki turlardan çıkarılabilir.'); };
+  /** Silinen sporcu/takıma bağlı tur kadro planı, yedek ve kaptan kayıtlarını temizler (kadro varsayılana döner). */
+  function purgePlan(tn, tid, pid) {
+    [tn.plan, tn.bench].forEach(m => { if (m) Object.values(m).forEach(r => { if (r && r[tid]) delete r[tid]; }); });
+    if (tn.captains) Object.values(tn.captains).forEach(r => { if (r && r[tid] && (!pid || r[tid] === pid)) delete r[tid]; });
+  }
   const guard = (tn) => { if (tn.started) throw new Error('Turnuva başladıktan sonra ana liste ve başlangıç sırası değiştirilemez (yönerge 8.1.4).'); };
   /** Başlangıç sırası (yalnız ilk turdan önce, kayıt/esame bittikten sonra hesaplanır; esame değişiklikleri otomatik yeniden sıralamaz): güç (azalan), eşitte alfabetik (Türkçe). Elle verilen TPN'ler (tpnManual) korunur. */
   function seed(tn) {
@@ -243,7 +250,8 @@
     t.players.push(p); renum(t); log(tn, t, `${name}: listeye eklendi (${t.players.indexOf(p) + 1}. sıra)`); return p;
   }
   function removePlayer(tn, tid, pid, why) {
-    guard(tn); const { t, p } = find(tn, tid, pid); t.players.splice(t.players.indexOf(p), 1); renum(t); if (t.captainId === p.id) { t.captainId = ''; }
+    guardDel(tn, 'Sporcu'); const { t, p } = find(tn, tid, pid); t.players.splice(t.players.indexOf(p), 1); renum(t); if (t.captainId === p.id) { t.captainId = ''; }   // altındaki sporcular bir yukarı kayar (B.No yeniden numaralanır)
+    purgePlan(tn, tid, p.id);
     log(tn, t, `${p.name}: listeden çıkarıldı${why ? ' (' + why + ')' : ''}`); return true;
   }
   /** Takım numaralarını (TPN) sırayı bozmadan 1..N yapar (takım eklenip silindikten sonra). */
@@ -269,7 +277,7 @@
   }
   /** Takımı ve ona bağlı tüm sporcuları turnuvadan çıkarır (yalnız ilk turdan önce). */
   function removeTeam(tn, tid) {
-    guard(tn); const { t } = find(tn, tid); tn.teams.splice(tn.teams.indexOf(t), 1); compactTpn(tn);
+    guardDel(tn, 'Takım'); const { t } = find(tn, tid); tn.teams.splice(tn.teams.indexOf(t), 1); compactTpn(tn); purgePlan(tn, tid, null);
     tn.esame.push({ at: Date.now(), team: t.name, text: `Takım ve ${t.players.length} sporcusu turnuvadan çıkarıldı` }); return t;
   }
   /** Excel'den gelen takımları (build sonucu) mevcut taslağa ekler; aynı adlı takım atlanır, Mno çakışırsa yeniden numaralanır. Eklenen takım sayısı döner. */
@@ -517,7 +525,7 @@
   /** Yönerge 5.2: yarışmadan çıkartılan veya son turda hükmen kaybeden takım ödül hakkı iddia edemez (başhakem aksi karar verirse geçerli: team.awardOk). Dönen: {takımId: neden|''} */
   function awardInfo(tn) {
     const o = {}, last = tn.rounds.length; tn.teams.forEach(t => { o[t.id] = ''; });
-    tn.teams.forEach(t => { if (t.withdrawn) o[t.id] = 'turnuvadan çıkarıldı'; });
+    tn.teams.forEach(t => { if (t.withdrawn) o[t.id] = t.wdWhy === 'cekildi' ? 'turnuvadan çekildi' : 'turnuvadan çıkarıldı'; });
     if (last && tn.settings.rounds && last >= tn.settings.rounds) tn.rounds[last - 1].pairings.forEach((p, i) => { if (!p.ff) return; const plan = boardPlan(tn, last, i);
       if (plan.filter(b => !b.white).length >= 2) o[p.w] = o[p.w] || 'son turda hükmen yenik'; if (plan.filter(b => !b.black).length >= 2) o[p.b] = o[p.b] || 'son turda hükmen yenik'; });
     tn.teams.forEach(t => { if (t.awardOk === true) o[t.id] = ''; });
@@ -526,7 +534,24 @@
   const setAwardOk = (tn, teamId, v) => { const t = tn.teams.find(x => x.id === teamId); if (!t) throw new Error('Takım bulunamadı.'); t.awardOk = !!v; };
   /** İlk dört derece: ödül dışı kalan takımlar atlanır. */
   function podium(tn, n) { const ai = awardInfo(tn); return standings(tn).filter(x => !ai[x.id]).slice(0, n || 4); }
-  const setWithdrawn = (tn, teamId, v) => { const t = tn.teams.find(x => x.id === teamId); if (!t) throw new Error('Takım bulunamadı.'); t.withdrawn = !!v; };
+  const setWithdrawn = (tn, teamId, v) => { const t = tn.teams.find(x => x.id === teamId); if (!t) throw new Error('Takım bulunamadı.'); t.withdrawn = !!v; t.wdRound = v ? tn.rounds.length : 0; t.wdWhy = v ? 'cikarildi' : ''; };
+  /** Turnuvadan çekilme (yalnız İsviçre, eşleme başladıktan sonra): oynanmış/eşlenmiş maçlara dokunulmaz, sonraki turlarda eşlenmez, sıralamada kalır. */
+  function withdrawTeam(tn, teamId) {
+    const t = tn.teams.find(x => x.id === teamId); if (!t) throw new Error('Takım bulunamadı.');
+    if (!tn.started) throw new Error('Turnuva başlamadan takım silinir; çekilme eşleme başladıktan sonra yapılır.');
+    if (tn.settings.system !== 'isvicre') throw new Error('Yalnız İsviçre sistemi turnuvalarda takım çekilebilir (Berger tablosu bozulur).');
+    if (t.withdrawn) throw new Error('Takım zaten turnuvada değil.');
+    t.withdrawn = true; t.wdRound = tn.rounds.length; t.wdWhy = 'cekildi'; tn.nextAbsent = (tn.nextAbsent || []).filter(id => id !== t.id);
+    tn.esame.push({ at: Date.now(), team: t.name, text: `Turnuvadan çekildi (${t.wdRound}. turdan sonra; sonraki turlarda eşlenmeyecek)` }); return t;
+  }
+  /** Çekilmeyi geri al: yalnız çekildiği turdan sonra yeni eşleme yapılmadıysa. */
+  const canReinstate = (tn, t) => !!(t && t.withdrawn && t.wdWhy === 'cekildi' && tn.rounds.length === t.wdRound);
+  function reinstateTeam(tn, teamId) {
+    const t = tn.teams.find(x => x.id === teamId); if (!t) throw new Error('Takım bulunamadı.');
+    if (!canReinstate(tn, t)) throw new Error('Çekilme geri alınamaz: sonraki tur eşlemesi yapıldı ya da takım çekilmedi.');
+    t.withdrawn = false; t.wdRound = 0; t.wdWhy = '';
+    tn.esame.push({ at: Date.now(), team: t.name, text: 'Turnuvadan çekilme geri alındı' }); return t;
+  }
   function removeLastRound(tn) { if (!tn.rounds.length) throw new Error('Silinecek tur yok.'); tn.rounds.pop(); return tn; }
   /** Sıralama: MP → Res. → MPSum → BT (SM ile doğrulandı). Masa sonuçları (bd) girilmediyse BT 0 olur. */
   const TB_LABEL = { res: 'Aralarındaki maç (Res.) [14]', mpsum: 'Olympiad maç puanları toplamı (MPSum)', bt: 'Masa eşitlik bozma (BT, 100/94/90/88) [15]', gp: 'Masa puanı (OP) [1]', sb: 'Sonneborn-Berger (SB, maç puanı)', wins: 'Kazanılan maç sayısı', bh: 'Buchholz (rakip maç puanları toplamı)', bh1: 'Buchholz -1 (en düşük rakip hariç)', bhgp: 'Buchholz masa puanı (rakiplerin OP toplamı)', gsb: 'Sonneborn-Berger (masa puanı)', bc: 'Masa sayısı (BC) [78]: masa no × masada alınan puan toplamı, düşük olan üstte', tbr: 'Üst masa sonuçları (TBR) [89]: 1. masa puanı, eşitse 2., 3., 4. masa', bbe: 'Alt masa eleme (BBE) [90]: alt masa çıkarılarak toplam (1-3, sonra 1-2, sonra 1. masa)' };
@@ -552,7 +577,7 @@
     o.groupId = ID_RE.test(String(raw && raw.groupId)) ? String(raw.groupId) : ''; o.created = +raw.created || base.created; o.status = ['aktif', 'tamamlandi', 'arsiv'].includes(raw.status) ? raw.status : 'aktif';
     o.settings = Object.assign(base.settings, raw.settings || {}); o.settings.tieOrder = eng().cleanOrder(o.settings.tieOrder); o.settings.minRating = Math.max(0, Math.round(+o.settings.minRating) || 0); o.started = !!raw.started; o.plan = (raw.plan && typeof raw.plan === 'object') ? raw.plan : {}; o.captains = (raw.captains && typeof raw.captains === 'object') ? raw.captains : {}; o.bench = (raw.bench && typeof raw.bench === 'object') ? raw.bench : {}; o.esame = (Array.isArray(raw.esame) ? raw.esame : []).slice(-500).map(e => ({ at: +e.at || 0, team: clean(e.team), text: clean(e.text) })); o.rounds = [];
     o.teams = (Array.isArray(raw.teams) ? raw.teams : []).map(t => ({ id: ID_RE.test(String(t.id)) ? String(t.id) : uid(), mno: +t.mno || 0, name: clean(t.name), captain: clean(t.captain), coach: clean(t.coach),
-      district: clean(t.district), tel: clean(t.tel), group: clean(t.group), tpn: +t.tpn || 0, tpnManual: !!t.tpnManual, withdrawn: !!t.withdrawn, awardOk: t.awardOk === true, captainId: ID_RE.test(String(t.captainId || '')) ? String(t.captainId) : '',
+      district: clean(t.district), tel: clean(t.tel), group: clean(t.group), tpn: +t.tpn || 0, tpnManual: !!t.tpnManual, withdrawn: !!t.withdrawn, wdRound: +t.wdRound || 0, wdWhy: ['cekildi', 'cikarildi'].includes(t.wdWhy) ? t.wdWhy : '', awardOk: t.awardOk === true, captainId: ID_RE.test(String(t.captainId || '')) ? String(t.captainId) : '',
       players: (Array.isArray(t.players) ? t.players : []).map((p, i) => ({ id: ID_RE.test(String(p.id)) ? String(p.id) : uid(), name: clean(p.name), tc: clean(p.tc), ukd: +p.ukd || 0, elo: +p.elo || 0,
         birth: toISO(p.birth), birthYear: +p.birthYear || 0, ageOk: p.ageOk === true ? true : null, female: !!p.female, club: clean(p.club), fideno: clean(p.fideno), license: p.license === true ? true : (p.license === false ? false : null), order: +p.order || i + 1 })) }));
     const ok = new Set(o.teams.map(t => t.id)), g = (v) => (v == null || v === '' ? null : (isFinite(+v) ? Math.max(0, Math.min(4, +v)) : null));
@@ -573,6 +598,6 @@
     return o;
   }
 
-  const API = { roundDone: (tn, round) => { const r = tn.rounds[round - 1]; return !!(r && r.pairings.length && resultsComplete(r)); }, roundLocked, fullName, checkLineup, resetLineup, captainIdFor, captainNameFor, roundOrder, startRank, setCaptain, captainOf, captainName, benchPlayer, promotePlayer, TB_LABEL, TB_SHORT, tbOrder, setTieOrder, setMinRating, tbFmt, TB_NO, editTeam, fixInfo, addTeam, removeTeam, mergeTeams, compactTpn, awardInfo, setAwardOk, podium, noShowCount, eligible, setNoShow, autoWithdraw, defaultSlots, ensureLineups, checkSlots, setLineup, boardPlan, recompute, setBoard, setAbsentNext, forfeitInfo, setWithdrawn, start, pairNext, setResult, removeLastRound, standings, activeTeams, resultsComplete, toISO, trDate, preset, ageIssue, ageIssues, editPlayer, addPlayer, removePlayer, movePlayer, ageDecision, lineup, fold, parseTeams, parsePlayers, build, strength, rating, seed, moveTpn, resetTpn, validate, newTournament, fix, uid };
+  const API = { roundDone: (tn, round) => { const r = tn.rounds[round - 1]; return !!(r && r.pairings.length && resultsComplete(r)); }, roundLocked, fullName, checkLineup, resetLineup, captainIdFor, captainNameFor, roundOrder, startRank, setCaptain, captainOf, captainName, benchPlayer, promotePlayer, TB_LABEL, TB_SHORT, tbOrder, setTieOrder, setMinRating, tbFmt, TB_NO, withdrawTeam, reinstateTeam, canReinstate, editTeam, fixInfo, addTeam, removeTeam, mergeTeams, compactTpn, awardInfo, setAwardOk, podium, noShowCount, eligible, setNoShow, autoWithdraw, defaultSlots, ensureLineups, checkSlots, setLineup, boardPlan, recompute, setBoard, setAbsentNext, forfeitInfo, setWithdrawn, start, pairNext, setResult, removeLastRound, standings, activeTeams, resultsComplete, toISO, trDate, preset, ageIssue, ageIssues, editPlayer, addPlayer, removePlayer, movePlayer, ageDecision, lineup, fold, parseTeams, parsePlayers, build, strength, rating, seed, moveTpn, resetTpn, validate, newTournament, fix, uid };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Team = API;
 })(typeof window !== 'undefined' ? window : globalThis);

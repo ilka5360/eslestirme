@@ -360,3 +360,34 @@ console.log('v129 testleri tamam');
   tn.teams.forEach(t => assert.strictEqual(T.roundLocked(tn, 1, t.id), true));
 }
 console.log('v130 testleri tamam');
+
+// v133: silme (eşleme öncesi), turnuvadan çekilme (İsviçre, eşleme sonrası)
+{
+  const mk = () => { const x = T.build(fx.takim, fx.sporcu, { name: 'S', refYear: 2025 }).tn; return x; };
+  const a = mk(), t0 = a.teams[0], names = t0.players.map(p => p.name), cnt = a.teams.length;
+  // sporcu sil: altındakiler yukarı kayar, B.No yeniden numaralanır
+  T.removePlayer(a, t0.id, t0.players[0].id);
+  assert.deepStrictEqual(t0.players.map(p => p.name), names.slice(1)); assert.deepStrictEqual(t0.players.map(p => p.order), t0.players.map((_, i) => i + 1));
+  // takım sil: sporcular da gider, TPN 1..N
+  const victim = a.teams[1]; T.removeTeam(a, victim.id); assert.strictEqual(a.teams.length, cnt - 1); assert(!a.teams.includes(victim));
+  assert.deepStrictEqual(a.teams.map(t => t.tpn).sort((x, y) => x - y), a.teams.map((_, i) => i + 1));
+  // eşleme öncesi çekilme yok
+  assert.throws(() => T.withdrawTeam(a, a.teams[0].id), /başlamadan/);
+  T.start(a, {}); T.pairNext(a);
+  // eşleme sonrası silme yok, çekilme var
+  assert.throws(() => T.removePlayer(a, a.teams[0].id, a.teams[0].players[0].id), /silinemez/); assert.throws(() => T.removeTeam(a, a.teams[0].id), /silinemez/);
+  const w = a.teams[3], r1 = JSON.stringify(a.rounds[0]);
+  T.withdrawTeam(a, w.id); assert(w.withdrawn && w.wdWhy === 'cekildi' && w.wdRound === 1); assert.strictEqual(JSON.stringify(a.rounds[0]), r1, 'oynanmış tura dokunulmaz');
+  assert(T.canReinstate(a, w)); assert.throws(() => T.withdrawTeam(a, w.id), /zaten/);
+  T.reinstateTeam(a, w.id); assert(!w.withdrawn); T.withdrawTeam(a, w.id);
+  assert.strictEqual(T.awardInfo(a)[w.id], 'turnuvadan çekildi');
+  // sonraki tur: çekilen takım eşlenmez, 1. tur maçı sıralamada kalır
+  a.rounds[0].pairings.forEach((p, i) => T.setResult(a, 1, i, 2));
+  const R2 = T.pairNext(a); assert(![].concat(...R2.pairings.map(p => [p.w, p.b]), R2.byes).includes(w.id));
+  assert(T.standings(a).some(x => x.id === w.id)); assert(!T.canReinstate(a, w)); assert.throws(() => T.reinstateTeam(a, w.id), /geri alınamaz/);
+  // kayıttan yükleme çekilme bilgisini korur
+  const b = T.fix(JSON.parse(JSON.stringify(a))); const wb = b.teams.find(x => x.id === w.id); assert(wb.withdrawn && wb.wdWhy === 'cekildi' && wb.wdRound === 1);
+  // Berger'de çekilme yok
+  const c = mk(); c.teams = c.teams.slice(0, 6); T.compactTpn(c); T.start(c, {}); assert.strictEqual(c.settings.system, 'berger'); assert.throws(() => T.withdrawTeam(c, c.teams[0].id), /İsviçre/);
+  console.log('v133 silme/çekilme testleri tamam');
+}
