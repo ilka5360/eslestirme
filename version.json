@@ -1,1 +1,1 @@
-{"no": 114, "date": "03.12.2026", "notes": "Takım turnuvası: ilk 4 sıradaki sporcu otomatik asil (\"Asile al\" kaldırıldı); başlıklarda Ad Soyad biçimi; maç kartında imza altında tur kaptanı adı; tur bitince \"sona erdi\" mesajı; sonuçları girilen turun maça çıkış listesi kilitlenir. Yalnızca web.", "platform": "web", "web": 130}
+{"no": 114, "date": "04.12.2026", "notes": "Takım turnuvası: ana liste sırası Excel'deki Masa (kayıt) sırasında kalır, ratinge göre sıralama kaldırıldı (rating sırası uyarısı ve düğmesi de). Yalnızca web.", "platform": "web", "web": 131}
