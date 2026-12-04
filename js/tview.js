@@ -728,6 +728,24 @@
     <li>Berger’de hükmenli oyunun eşitlik bozması: ‘FIDE 2026’da hükmen normal oyun sayılır (C.07, md.15.2); Swiss-Manager modunda eski uygulama geçerlidir.</li></ol>
     <h3>Eşlendirme gerekçesi, oyunsuz kalanlar, default time</h3><p>Her eşleşmenin gerekçesi Turlar sekmesinde “ⓘ Neden bu eşleşme?” ile gösterilir (C.04.1:9; yazdırmada gizlidir). Oyunsuz kalan iki sporcu, hakemin ve sporcuların onayıyla, daha önce oynamadılarsa aynı turda eşlendirilebilir (C.05, md.6.7(3)). Yarım puanlık bye bir sporcuya turnuva boyunca en çok bir kez verilir (md.6.7(4); Ayar’dan değiştirilebilir). Default time (md.6.7): boş bırakılırsa 0 kabul edilir; sporcu saat başladığında masada bulunmalıdır (6.7.1), süre girilirse bu süre sonunda gelmeyen sporcu oyunu kaybeder (6.7.2). PAB puanı eşlendirme başladıktan sonra değiştirilemez (C.04.1:3). TPN düzeltmesi 4. tur eşlendirilene kadar yapılabilir (C.04.2:2.3).</p>
     <h3>Yaş kategorileri</h3><p>“N yaş ve altı” kategorisi, turnuva yılı − doğum yılı ≤ N koşuluyla belirlenir. Sporcu varsayılan olarak tek kategoride yer alır (en küçük yaş kategorisine alınır); sihirbazda “birden çok kategoride oynayabilsin” seçilirse sporcu kopyalanır.</p>
+    <h2 id="takim-kurallari" style="margin-top:24px">Takım turnuvası kuralları</h2>
+    <p class="muted" style="margin-top:0">Okul sporları takım turnuvaları için (Satranç Uygulama Esasları ve turnuva yönergesi). Bireysel kurallardan ayrıdır; Takım sayfasında uygulanır.</p>
+    <h3>Takım ve kadro</h3><ul>
+    <li>Takım listesinde en az <b>4</b>, en fazla <b>6</b> sporcu bulunur (2 yedek). Listedeki sıra <b>ana liste sırasıdır</b>; ilk 4 sporcu varsayılan maça çıkış listesidir.</li>
+    <li><b>Maça çıkış listesi:</b> ana liste sırası bozulmadan herhangi 4 sporcu seçilir; masa sırası, seçilenlerin ana listedeki sırasıdır. Bir sporcunun masası, sonuç girildikten sonra değiştirilemez.</li>
+    <li>Takım kategorisinin doğum aralığı dışında sporcu uyarı verir; kategoriden 1 yaş küçük sporcu ancak terfi lisansı ve veli izniyle oynayabilir.</li>
+    <li>Aynı okuldan takımların eşlenmesine kısıt yoktur.</li></ul>
+    <h3>Puanlama</h3><ul>
+    <li><b>Maç puanı (MP): 2-1-0</b> (galibiyet 2, beraberlik 1, yenilgi 0). Masa puanı (OP) her masada 1 / ½ / 0’dır.</li>
+    <li><b>Bye:</b> 1 maç puanı + 2 masa puanı (Ayarlanabilir). <b>Hükmenle kazanan takım:</b> 2 MP, masa puanı 4-0. Eksik sporcunun bulunduğu masa hükmen (+/-) sayılır.</li>
+    <li>Masa sonucu seçenekleri: <b>1-0</b>, <b>1/2-1/2</b>, <b>0-1</b>; hükmen için +/-, -/+, -/-.</li>
+    <li>İki maçı hükmenle sonuçlanan takım turnuvadan çıkarılır (yönerge md.8.5).</li></ul>
+    <h3>Eşlendirme</h3><ul>
+    <li>Bireysel İsviçre (FIDE Dutch) motoru takım eşlendirmesinde de kullanılır; Swiss-Manager’a yakın sonuç verir. İstenirse “FIDE C.04.6 saf” motor seçilebilir.</li>
+    <li>Takım sayısına göre sistem ve tur sayısı yönergedeki çizelgeye göre önerilir; küçük takım sayılarında Berger uygulanır.</li>
+    <li>Başlangıç sırası (TPN): takımlardaki sporcuların güç puanına göre; eşitlikte Türkçe alfabetik sıra. TPN elle de düzenlenebilir.</li>
+    <li>Aynı takımlar tekrar eşlenmez; bye en düşük puanlı, daha önce bye/hükmen kazanmamış takıma verilir. Masa numaraları eşlendirme sırasına göre verilir.</li></ul>
+    <h3>Sıralama (eşitlik bozma)</h3><p>Önce <b>maç puanı</b>; eşitlikte varsayılan sıra: <b>MP toplamı (rakiplerin MP’si, en düşük hariç)</b> → <b>masa puanı (OP)</b> → <b>aralarındaki maç</b> (yalnızca hâlâ eşit olan takımlar arasında; hepsi birbiriyle oynamışsa). Ölçütler Takım › Eşitlik bozma bölümünden değiştirilebilir.</p>
     <h3>Kaynaklar</h3><ul>
     <li>FIDE Arbiter Manual 2026: C.04.1 (Swiss sistemleri temel kuralları), C.04.2 (genel işleyiş), C.04.3 (FIDE Dutch Sistemi), C.05 (Berger tabloları), C.07 (eşitlik bozma).</li>
     <li>Türkiye Satranç Federasyonu: Satranç Yarışmaları Prosedürü ve Talimatı; “Eşitlik bozma yöntemleri” belgesi.</li>

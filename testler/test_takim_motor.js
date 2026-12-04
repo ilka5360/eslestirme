@@ -28,7 +28,7 @@ assert.deepStrictEqual([9, 16, 17, 64, 65].map(n => E.plan(n).rounds), [5, 5, 6,
 }
 
 // --- SM'nin oynanmış 6 turu: 1. tur ve bye birebir; sonraki turlarda uyum oranı geriye düşmesin
-for (const [mode, min] of [['fide', 29], ['sm', 33]]) {
+for (const [mode, min] of [['fide', 45], ['sm', 45]]) {
   const teams = Array.from({ length: fx.n }, (_, i) => ({ id: i + 1, tpn: i + 1 })); let same = 0;
   fx.rounds.forEach((R, ri) => {
     const act = new Set(); R.pairings.forEach(p => { act.add(p.w); act.add(p.b); }); R.byes.forEach(t => act.add(t));
@@ -108,4 +108,34 @@ console.log('SM final sıralaması tamam');
   assert.strictEqual(r.pairings.map(p => p.w + '-' + p.b).join(' '), '1-3 5-7 6-2 9-4 11-10 14-12');
   assert.strictEqual(r.bye, 8);
   console.log('SM 3. tur renk testi tamam');
+}
+
+// Res. (aralarındaki maç) yalnız önceki ölçütlerde eşit kalan takımlar arasında uygulanır (SM final ayarı: MP, MPSum, Pts., Res.)
+{
+  const fk = require('./fix_takim_tf_gencler_kizlar.json'), nm = fk.teams.map(t => t.name || t);
+  const id = (s) => nm.findIndex(n => n.startsWith(s)) + 1, ids = Array.from({ length: fk.n }, (_, i) => i + 1), tp = {}; ids.forEach(i => { tp[i] = i; });
+  const rk = E.rank(ids, fk.rounds, tp, { order: ['mpsum', 'gp', 'res'] }), pos = (i) => rk.findIndex(x => x.id === i) + 1;
+  assert(pos(id('HAYME')) < pos(id('CAĞALOĞLU')), 'Hayme (aralarındaki maçı kazandı) Cağaloğlu’nun önünde olmalı');
+  assert.strictEqual(rk.find(x => x.id === id('HAYME')).res, 2);
+  const fy = require('./fix_takim_tf_yildizlar_genel.json'), i2 = Array.from({ length: fy.n }, (_, i) => i + 1), t2 = {}; i2.forEach(i => { t2[i] = i; });
+  E.rank(i2, fy.rounds, t2, { order: ['mpsum', 'gp', 'res'] }).forEach(x => { if (x.rank === 1 || x.rank > 1) assert(x.res >= 0); });
+  console.log('Res kademeli sıralama testi tamam');
+}
+
+// SM'in 7 gerçek takım turnuvasında (6 TUMX paketi + Küçükler Genel 18) eşleşme uyumu: bireysel Dutch motoru uyarlaması
+{
+  const sets = ['yildizlar_genel', 'yildizlar_kizlar', 'gencler_genel', 'gencler_kizlar', 'kucukler_genel', 'kucukler_kizlar'].map(k => require('./fix_takim_tf_' + k + '.json'));
+  let tot = 0, all = 0;
+  sets.forEach(f => {
+    const teams = Array.from({ length: f.n }, (_, i) => ({ id: i + 1, tpn: i + 1 }));
+    f.rounds.forEach((R, ri) => {
+      const act = new Set(); R.pairings.forEach(p => { act.add(p.w); act.add(p.b); }); (R.byes || []).forEach(t => act.add(t));
+      const init = f.rounds[0].pairings.some(p => p.w === 1);
+      const out = E.pairSwiss(teams.filter(t => act.has(t.id)), f.rounds.slice(0, ri), { mode: 'sm', totalRounds: f.rounds.length, initialWhite: init });
+      const k = (p) => Math.min(p.w, p.b) + '-' + Math.max(p.w, p.b), ref = new Set(R.pairings.map(k));
+      tot += out.pairings.filter(p => ref.has(k(p))).length; all += R.pairings.length;
+    });
+  });
+  assert(tot >= 0.95 * all, 'SM uyumu ' + tot + '/' + all);
+  console.log('SM 6 turnuva eşleşme uyumu ' + tot + '/' + all);
 }

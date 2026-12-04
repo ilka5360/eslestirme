@@ -233,7 +233,7 @@ console.log('yaş/terfi ve kategori ön ayarları tamam');
   assert.deepStrictEqual(a.slice(0, 3), [3, 1, 2]);       // BT 1'i 2'nin önüne koyar
   assert.deepStrictEqual(b.slice(0, 3), [3, 2, 1]);       // ölçüt yok: kura (başlangıç sırası, 2 numaralı takım TPN 1)
   assert.deepStrictEqual(E.cleanOrder(['gp', 'x', 'gp', 'sb']), ['gp', 'sb']); assert.deepStrictEqual(E.cleanOrder(null), E.TB_DEFAULT);
-  const tn = Tm.newTournament({ name: 'x' }); assert.deepStrictEqual(Tm.tbOrder(tn), ['res', 'mpsum', 'bt']);
+  const tn = Tm.newTournament({ name: 'x' }); assert.deepStrictEqual(Tm.tbOrder(tn), ['mpsum', 'gp', 'res']);
   Tm.setTieOrder(tn, ['sb', 'res']); assert.deepStrictEqual(Tm.fix(JSON.parse(JSON.stringify(tn))).settings.tieOrder, ['sb', 'res']);
   const sb = E.tieBreaks([1, 2, 3, 4], R, {}); assert(sb[1].sb >= 0 && typeof sb[3].sb === 'number');
 }
@@ -412,4 +412,18 @@ console.log('v130 testleri tamam');
   T.setRoundsPref(c, 4); T.start(c, {}); assert.deepStrictEqual([c.settings.system, c.settings.rounds], ['isvicre', 4]);
   const d = T.fix(JSON.parse(JSON.stringify(c))); assert.deepStrictEqual([d.settings.sysPref, d.settings.roundsPref, d.settings.initialWhite], ['isvicre', 4, true]);
   console.log('v134 başlatma ekranı testleri tamam');
+}
+
+/* v136: durum/arşiv, görsel/kart ayarı ve UKD/ELO kaydı yedekten dönünce korunur; yedek paketi yalnız takım turnuvası içerir */
+{
+  const M = require('../js/model.js');
+  const t = T.newTournament({ name: 'Yedek', kategori: 'K' }); T.addTeam(t, { name: 'A' }); T.addPlayer(t, t.teams[0].id, { name: 'Ali Veli', ukd: 900 });
+  t.status = 'arsiv'; t.assets = { header: true }; t.card = { masa: { dashZero: true } }; t.teams[0].players[0].ratingLog = [{ at: 1, ukd: [900, 1500], elo: [0, 0], src: 'x', batch: 'b1' }]; t.lastRatingBatch = 'b1';
+  const db = M.emptyDB(); db.teams[t.id] = t;
+  const b = M.exportBundle(db, { includePII: true, tids: [t.id] });
+  assert.deepStrictEqual([Object.keys(b.tournaments).length, Object.keys(b.teams)], [0, [t.id]]);
+  const back = M.migrate(JSON.parse(JSON.stringify(b))).teams[t.id];
+  assert.strictEqual(back.status, 'arsiv'); assert.deepStrictEqual(back.assets, { header: true }); assert.strictEqual(back.card.masa.dashZero, true);
+  assert.strictEqual(back.teams[0].players[0].ratingLog[0].batch, 'b1'); assert.strictEqual(back.lastRatingBatch, 'b1');
+  console.log('v136 yedek/arşiv testleri tamam');
 }

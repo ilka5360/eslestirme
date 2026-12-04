@@ -140,6 +140,7 @@
     MASA.cuts.forEach(y => sh.appendChild(el('div', 'abs', { left: '0', top: mm(y), width: mm(210), height: '0', borderTop: '0.2mm solid #888' })));
     items.forEach((it, i) => {
       const top = MASA.top + i * MASA.pitch, d = masaData(it.p, it.cat, o);
+      if (it.right) { d.elo = it.right[0] || ''; d.ukd = it.right[1] || ''; }
       box(sh, 7.2, top + 5.7, 196, 55.6, { border: '0.8mm solid #000', borderRadius: '8mm' });
       img(sh, imgs.logoL || LOGO_BAK, 13, top + 9, 22, 21);   // varsayılan: Gençlik ve Spor Bakanlığı
       const hx = 36, hw = 131 - hx;

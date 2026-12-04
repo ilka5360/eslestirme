@@ -56,6 +56,17 @@
       <li>Turnuva bitince <b>Arşive taşı</b>: salt okunur olur; “Arşivden çıkar” ile geri açılır.</li></ul>`)}
     ${S('9. Güncelleme', `
       <p>Anasayfada sürüm numarası görünür. “Güncellemeyi denetle” yeni sürüm olup olmadığına bakar; yeni sürüm varsa üstte bildirim çıkar ve tek dokunuşla güncellenir. Turnuva verileriniz korunur. Android ve Windows’ta güncelleme için yeni <code>Esle.apk</code> / <code>Esle-Windows.zip</code> dosyasını indirip aynı şekilde kurun (Windows’ta eski klasörün üzerine ayıklayın; veriler silinmez).</p>`)}
+    ${S('Takım turnuvası', `
+      <p>Üstteki <b>Takım</b> menüsü okul sporları takım turnuvaları içindir (yönerge: 4+2 sporcu, 4 masa).</p>
+      <ol><li><b>Yeni takım turnuvası:</b> yönerge PDF’sinden bilgi ve kategorileri alın ya da elle girin; takım ve sporcuları Excel’den (TSF takım listesi) ya da elle ekleyin.</li>
+      <li><b>Takımlar:</b> takım/sporcu düzenleme, yaş kontrolü ve terfi onayı, başlangıç sırası (TPN) ve eşitlik bozma ölçütleri.</li>
+      <li><b>Maça çıkış listesi:</b> her tur için masa sırasıyla 4 sporcu seçilir; kaptan kartı ve form çıktıları buradan alınır.</li>
+      <li><b>Turlar:</b> turu eşleyin; her eşleşmenin solunda <b>masa numarası</b> görünür. Karşılaşmanın başındaki [+] ile masa sonuçları açılır ve <b>1-0, 1/2-1/2, 0-1</b> seçilir; hükmen için +/-, -/+, -/-.</li>
+      <li><b>Çıktılar:</b> eşlendirme, sonuç ve sıralama listeleri; SM (.TUMx) dosyası.</li>
+      <li><b>Kartlar:</b> Takım turnuvası sayfasındaki “Kartlar” düğmesi veya menüdeki Kartlar: <b>sporcu kartı</b> (yaka), <b>sporcu masa kartı</b> ve <b>okul masa kartı</b> (takım adı, takım no, seçilen turdaki masa numarası).</li>
+      <li><b>UKD/ELO:</b> takım sporcularının UKD ve ELO değerlerini TSF listesi ve FIDE listesiyle günceller; turnuva başladıktan sonra değer değiştirilemez.</li>
+      <li><b>Yedek ve arşiv:</b> Takım sayfasında “Yedek indir (JSON)”; “Yedekten yükle” takım turnuvalarını da geri getirir. “Arşive taşı” turnuvayı salt okunur yapar ve Arşiv sayfasında listeler.</li></ol>
+      <p>Kurallar sayfasının “Takım turnuvası kuralları” bölümünde puanlama ve eşlendirme ayrıntıları vardır.</p>`)}
     ${S('10. Lisans', `
       <ul><li>Program kurulunca istediğiniz kadar turnuva başlatabilirsiniz. Lisanssız kullanımda her kategoride <b>ilk 3 tur</b> eşlendirilip sonuçları girilebilir; <b>4. tur ve sonrası için lisans anahtarı</b> gerekir. Bu kural web, Android ve Windows sürümlerinde aynıdır.</li>
       <li>Lisans <b>yıllıktır ve cihaz başınadır</b> (1, 2 veya 3 cihaz paketi). Her cihaz için ayrı anahtar gerekir.</li>

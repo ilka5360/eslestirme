@@ -15,11 +15,12 @@
 
   function toolHead(ctx, title, sub) {
     const db = A.db(), list = Object.values(db.tournaments).sort((a, b) => (b.info.date || '').localeCompare(a.info.date || '') || b.created - a.created);
+    const tlist = ['sorgu', 'kart'].includes(A.route().name) ? Object.values(db.teams || {}).sort((a, b) => (b.created || 0) - (a.created || 0)) : [];
     const name = A.route().name;
     let h = `<h2>${title}</h2>`;
-    if (!list.length) return h + '<div class="empty board"><div><h3>Önce bir turnuva oluşturun</h3><a class="b big" href="#/yeni">Yeni turnuva</a></div></div>';
-    h += `<div class="card noprint"><div class="row" style="align-items:flex-end"><div style="flex:2 1 260px"><label>Turnuva</label><select data-act="goTool" aria-label="Turnuva seç">${ctx.tn ? '' : '<option value="">— seçin —</option>'}${list.map(t => `<option value="${t.id}" ${ctx.tn && t.id === ctx.tn.id ? 'selected' : ''}>${esc(t.info.name)} (${esc(fmtDate(t.info.date))})</option>`).join('')}</select></div>
-      ${ctx.tn ? `<div style="flex:0 0 auto"><a class="b sec" href="#/t/${ctx.tn.id}">← Turnuvaya dön</a></div>` : ''}</div>${sub || ''}</div>`;
+    if (!list.length && !tlist.length) return h + '<div class="empty board"><div><h3>Önce bir turnuva oluşturun</h3><a class="b big" href="#/yeni">Yeni turnuva</a></div></div>';
+    h += `<div class="card noprint"><div class="row" style="align-items:flex-end"><div style="flex:2 1 260px"><label>Turnuva</label><select data-act="goTool" aria-label="Turnuva seç">${ctx.tn ? '' : '<option value="">— seçin —</option>'}${list.map(t => `<option value="${t.id}" ${ctx.tn && t.id === ctx.tn.id ? 'selected' : ''}>${esc(t.info.name)} (${esc(fmtDate(t.info.date))})</option>`).join('')}${tlist.length ? `<optgroup label="Takım turnuvaları">${tlist.map(t => `<option value="${t.id}" ${ctx.tn && t.id === ctx.tn.id ? 'selected' : ''}>${esc(t.info.name)}${t.info.kategori && t.info.kategori !== t.info.name ? ' · ' + esc(t.info.kategori) : ''}</option>`).join('')}</optgroup>` : ''}</select></div>
+      ${ctx.tn ? `<div style="flex:0 0 auto"><a class="b sec" href="#/${ctx.tn.isTeam ? 'takim' : 't'}/${ctx.tn.id}">← Turnuvaya dön</a></div>` : ''}</div>${sub || ''}</div>`;
     return ctx.tn ? h : h + '<div class="note">Bir turnuva seçin.</div>';
   }
   ACT.goTool = (el) => { if (el.value) A.go(A.route().name + '/' + el.value); };
@@ -89,17 +90,25 @@
   const kc = (tn) => {
     if (!kcS[tn.id]) kcS[tn.id] = { tab: 'yaka', cats: null, ex: new Set(), sort: 'no', withdrawn: false, merge: false, page: 0,
       layout: (tn.card.yaka && tn.card.yaka.layout) || 'center', dx: (tn.card.yaka && +tn.card.yaka.dx) || 0, dy: (tn.card.yaka && +tn.card.yaka.dy) || 0, marks: !!(tn.card.yaka && tn.card.yaka.marks), bg: (tn.card.yaka && +tn.card.yaka.bg) || 25, ty: { yaka: tyOf(tn.card.yaka && (tn.card.yaka.ty || tn.card.yaka)), masa: tyOf(tn.card.masa && tn.card.masa.ty) }, dashZero: !!(tn.card.masa && tn.card.masa.dashZero) };
+    kcS[tn.id].ty.okul = kcS[tn.id].ty.masa;
     return kcS[tn.id];
   };
   const SLOTS_BY = {
     yaka: [['yHeader', 'Yaka başlık görseli', 'Kartın üst alanı · 90×120 mm kart, alan 72×36 mm', '850 × 425 px (2:1, 300 dpi)'], ['footer', 'Yaka alt logo şeridi', 'Kartın alt kısmı · alan 72×17 mm', '850 × 200 px (≈4,2:1, 300 dpi)'], ['cardBg', 'Yaka arka planı', 'İsteğe bağlı filigran (netlik ayarlanabilir); yoksa federasyon logosu filigran olur; yoksa satranç deseni · 90×120 mm', '1063 × 1417 px (3:4, 300 dpi)']],
     masa: [['header', 'Masa başlık görseli', 'Masa kartı ortası · iki logo varsa alan 95×19,5 mm, logo yoksa 139×19,5 mm', '1120 × 230 px (≈5:1, 300 dpi); logosuzsa 1640 × 230 px'], ['logoL', 'Masa sol logo', 'İsteğe bağlı · alan 22×21 mm', '260 × 250 px (300 dpi)'], ['logoR', 'Masa sağ logo (federasyon)', 'İsteğe bağlı · alan 19×21 mm', '225 × 250 px (300 dpi)']]
   };
+  SLOTS_BY.okul = SLOTS_BY.masa;
   /* Yüklenen görsel bu piksele otomatik ayarlanır (300 dpi). cover: kırparak doldurur; diğerleri oranı koruyup sığdırır (şeffaf boşluk). */
   const PX = { yHeader: { w: 850, h: 425 }, footer: { w: 850, h: 200 }, cardBg: { w: 1063, h: 1417, cover: true }, header: { w: 1120, h: 230 }, logoL: { w: 260, h: 250 }, logoR: { w: 225, h: 250 } };
   const SLOTS = [].concat(SLOTS_BY.yaka, SLOTS_BY.masa);
   function cardItems(tn, st) {
     const sel = st.cats || new Set(tn.cats.map(c => c.id));
+    if (tn.isTeam && st.tab === 'okul') {   // okul (takım) masa kartı: takım adı, takım no, seçili turdaki masa
+      const c = tn.cats[0], tt = A.db().teams[tn.id], R = st.round > 0 && tt.rounds[st.round - 1];
+      const tbl = (m) => { if (!R) return ''; const i = R.pairings.findIndex(x => x.w === m.id || x.b === m.id); return i >= 0 ? 'Masa: ' + (i + 1) : (R.byes || []).includes(m.id) ? 'Bye' : ''; };
+      const ps = tt.teams.filter(m => st.withdrawn || !m.withdrawn).sort((a, b) => (a.tpn || 999) - (b.tpn || 999)).filter(m => !st.ex.has(m.id)).map(m => ({ p: { firstname: m.name, surname: '', club: m.district || '' }, cat: c.name, right: ['Takım No: ' + (m.tpn || '-'), tbl(m)], id: m.id }));
+      return { cats: [c], groups: ps.length ? [ps] : [], items: [{ c: { id: c.id, name: c.name, players: tt.teams.map(m => ({ id: m.id, no: m.tpn, surname: m.name, firstname: '', rating: 0, elo: 0, club: '' })) }, ps: ps.map(x => ({ id: x.id })) }] };
+    }
     const cats = tn.cats.filter(c => sel.has(c.id)); const out = [];
     const srt = (a, b) => (st.sort === 'alfa' ? collator.compare(a.firstname, b.firstname) || collator.compare(a.surname, b.surname) : (a.no || 9999) - (b.no || 9999));
     const items = cats.map(c => ({ c, ps: c.players.filter(p => (st.withdrawn || p.status !== 'withdrawn') && !st.ex.has(p.id)).sort(srt) }));
@@ -114,7 +123,7 @@
     if (st.page >= pages) st.page = Math.max(0, pages - 1);
     const sel = st.cats || new Set(tn.cats.map(c => c.id));
     const noClub = st.tab === 'masa' ? 0 : 0;
-    let h = r.h + `<div class="subtabs noprint"><button class="${st.tab === 'yaka' ? 'on' : ''}" data-act="kcTab" data-a="yaka">Yaka kartı (90×120 mm, 4/sayfa)</button><button class="${st.tab === 'masa' ? 'on' : ''}" data-act="kcTab" data-a="masa">Masa kartı (A4’te 4 yatay kart)</button></div>
+    let h = r.h + `<div class="subtabs noprint"><button class="${st.tab === 'yaka' ? 'on' : ''}" data-act="kcTab" data-a="yaka">${tn.isTeam ? 'Sporcu kartı' : 'Yaka kartı'} (90×120 mm, 4/sayfa)</button><button class="${st.tab === 'masa' ? 'on' : ''}" data-act="kcTab" data-a="masa">${tn.isTeam ? 'Sporcu masa kartı' : 'Masa kartı'} (A4’te 4 yatay kart)</button>${tn.isTeam ? `<button class="${st.tab === 'okul' ? 'on' : ''}" data-act="kcTab" data-a="okul">Okul masa kartı (takım adı)</button>` : ''}</div>
       <div class="card noprint"><h3>${st.tab === 'yaka' ? 'Yaka kartı görselleri' : 'Masa kartı görselleri'}</h3><p class="muted" style="margin-top:0">PNG/JPG/WEBP · en çok 2 MB. Görseller yalnızca bu cihazda saklanır. Yüklenen görsel önerilen piksele otomatik ayarlanır (oran korunur; arka plan görseli kırpılarak doldurulur). Yüklenmeyen alan boş bırakılır.</p>
       <div class="slots">${SLOTS_BY[st.tab].map(([k, l, d, px]) => `<div class="slot"><div class="thumb" data-thumb="${k}">${tn.assets[k] ? '' : '<span class="muted">yok</span>'}</div><div><b>${l}</b><br><small class="muted">${d}</small><br><small><b>Önerilen boyut:</b> ${px}</small><div class="row tight" style="margin-top:6px"><label class="b sm sec" style="cursor:pointer">Yükle<input type="file" data-act="imgUp" data-a="${k}" accept="image/png,image/jpeg,image/webp" hidden></label>${tn.assets[k] ? `<button class="b sm red" data-act="imgDel" data-a="${k}">Kaldır</button>` : ''}</div></div></div>`).join('')}</div></div>
       <div class="card noprint"><h3>Kategori ve sporcular</h3><div class="chips">${tn.cats.map(c => `<label class="chk chip2"><input type="checkbox" data-act="kcCat" data-a="${c.id}" ${sel.has(c.id) ? 'checked' : ''}> ${esc(c.name)} <span class="muted">${c.players.length}</span></label>`).join('')}</div>
@@ -129,8 +138,9 @@
         <div style="flex:0 1 130px"><label>Kaydır X (mm)</label><input type="number" step="0.5" min="-20" max="20" value="${st.dx}" data-act="kcOpt" data-a="dx"></div><div style="flex:0 1 130px"><label>Kaydır Y (mm)</label><input type="number" step="0.5" min="-20" max="20" value="${st.dy}" data-act="kcOpt" data-a="dy"></div>
         <div style="flex:1 1 220px"><label>Arka plan netliği: %${st.bg}</label><input type="range" min="5" max="100" step="1" value="${st.bg}" data-act="kcOpt" data-a="bg" aria-label="Arka plan netliği"><small class="muted">%25 varsayılan · %100 tam net (yazılar okunmayabilir)</small></div>
         <label class="chk"><input type="checkbox" data-act="kcOptC" data-a="marks" ${st.marks ? 'checked' : ''}> Kesim işaretleri</label></div>` : ''}
-      <div class="row tight" style="margin-top:10px"><button class="b sm sec" data-act="clubPaste">Kulüp adlarını toplu yapıştır</button><button class="b sm sec" data-act="kcAll">Tümünü seç / kaldır</button></div>
-      <details style="margin-top:10px"><summary>Sporcu seçimi (${items.reduce((s, x) => s + x.ps.length, 0)} basılacak)</summary>${tn.cats.filter(c => sel.has(c.id)).map(c => `<h4 style="margin:8px 0 4px">${esc(c.name)}</h4><div class="tblw" style="max-height:260px"><table><tr><th></th><th class="n">No</th><th>Soyad Ad</th><th>Kulüp</th></tr>${c.players.map(p => `<tr class="${p.status === 'withdrawn' ? 'out' : ''}"><td><input type="checkbox" data-act="kcPl" data-a="${p.id}" ${st.ex.has(p.id) ? '' : 'checked'} aria-label="Seç"></td><td class="n">${p.no}</td><td>${esc(nm(p))}</td><td>${esc(p.club)}</td></tr>`).join('')}</table></div>`).join('')}</details></div>
+      ${tn.isTeam && st.tab === 'okul' ? `<div class="row" style="margin-top:8px"><div style="flex:0 1 240px"><label>Masa numarası (tur)</label><select data-act="kcOpt" data-a="round"><option value="0">Yok (yalnız takım adı ve takım no)</option>${A.db().teams[tn.id].rounds.map((x, i) => `<option value="${i + 1}" ${+st.round === i + 1 ? 'selected' : ''}>${i + 1}. tur masa numarası</option>`).join('')}</select></div></div>` : ''}
+      <div class="row tight" style="margin-top:10px">${tn.isTeam ? '' : '<button class="b sm sec" data-act="clubPaste">Kulüp adlarını toplu yapıştır</button>'}<button class="b sm sec" data-act="kcAll">Tümünü seç / kaldır</button></div>
+      <details style="margin-top:10px"><summary>${tn.isTeam && st.tab === 'okul' ? 'Takım' : 'Sporcu'} seçimi (${items.reduce((s, x) => s + x.ps.length, 0)} basılacak)</summary>${(tn.isTeam && st.tab === 'okul' ? items.map(x => x.c) : tn.cats.filter(c => sel.has(c.id))).map(c => `<h4 style="margin:8px 0 4px">${esc(c.name)}</h4><div class="tblw" style="max-height:260px"><table><tr><th></th><th class="n">No</th><th>Soyad Ad</th><th>Kulüp</th></tr>${c.players.map(p => `<tr class="${p.status === 'withdrawn' ? 'out' : ''}"><td><input type="checkbox" data-act="kcPl" data-a="${p.id}" ${st.ex.has(p.id) ? '' : 'checked'} aria-label="Seç"></td><td class="n">${p.no}</td><td>${esc(nm(p))}</td><td>${esc(p.club)}</td></tr>`).join('')}</table></div>`).join('')}</details></div>
       <div class="card"><div class="row tight noprint" style="align-items:center"><b>${pages} sayfa</b><span class="muted">(${groups.map(g => g.length + ' kart → ' + C.sheetCount(g.length)).join(' + ') || '—'})</span>
         <span style="flex:1"></span><button class="b sm sec" data-act="kcPg" data-a="-1" ${st.page <= 0 ? 'disabled' : ''}>◀</button><span>${pages ? st.page + 1 : 0} / ${pages}</span><button class="b sm sec" data-act="kcPg" data-a="1" ${st.page >= pages - 1 ? 'disabled' : ''}>▶</button>
         <button class="b big" data-act="kcPrint" ${pages ? '' : 'disabled'}>🖨 Yazdır / PDF olarak kaydet</button></div>
@@ -173,7 +183,7 @@
   const cardsSave = (tn, st) => { tn.card.yaka = { ty: st.ty.yaka, bg: st.bg, layout: st.layout, dx: st.dx, dy: st.dy, marks: st.marks }; tn.card.masa = { dashZero: st.dashZero, ty: st.ty.masa }; A.save({ clean: true }); };
   ACT.kcTab = (el) => { const { tn } = A.ctx(); const st = kc(tn); st.tab = el.dataset.a; st.page = 0; A.render(); };
   ACT.kcCat = (el) => { const { tn } = A.ctx(), st = kc(tn); const s = st.cats || new Set(tn.cats.map(c => c.id)); if (el.checked) s.add(el.dataset.a); else s.delete(el.dataset.a); st.cats = s; st.page = 0; A.render(); };
-  ACT.kcOpt = (el) => { const { tn } = A.ctx(), st = kc(tn), k = el.dataset.a; st[k] = k === 'bg' ? Math.max(5, Math.min(100, Math.round(+el.value) || 18)) : (k === 'dx' || k === 'dy') ? Math.max(-20, Math.min(20, +el.value || 0)) : el.value; st.page = 0; cardsSave(tn, st); A.render(); };
+  ACT.kcOpt = (el) => { const { tn } = A.ctx(), st = kc(tn), k = el.dataset.a; st[k] = k === 'round' ? Math.max(0, Math.round(+el.value) || 0) : k === 'bg' ? Math.max(5, Math.min(100, Math.round(+el.value) || 18)) : (k === 'dx' || k === 'dy') ? Math.max(-20, Math.min(20, +el.value || 0)) : el.value; st.page = 0; cardsSave(tn, st); A.render(); };
   ACT.kcTy = (el) => { const { tn } = A.ctx(), st = kc(tn), k = el.dataset.a; st.ty[st.tab][k] = k === 'scale' ? Math.max(60, Math.min(160, +el.value || 100)) : el.value; cardsSave(tn, st); A.render(); };
   ACT.kcTyC = (el) => { const { tn } = A.ctx(), st = kc(tn); st.ty[st.tab][el.dataset.a] = el.checked; cardsSave(tn, st); A.render(); };
   ACT.kcOptC = (el) => { const { tn } = A.ctx(), st = kc(tn); st[el.dataset.a] = el.checked; st.page = 0; cardsSave(tn, st); A.render(); };
@@ -259,7 +269,7 @@
     }
     return h + '</div>';
   }
-  const wantedIds = () => { const w = new Set(); Object.values(A.db().tournaments).forEach(t => t.cats.forEach(c => c.players.forEach(p => { const id = String(p.fideNo || '').replace(/\D/g, '').replace(/^0+/, ''); if (id) w.add(id); }))); return w; };
+  const wantedIds = () => { const w = new Set(); Object.values(A.db().teams || {}).forEach(t => t.teams.forEach(m => m.players.forEach(p => { const id = String(p.fideno || '').replace(/\D/g, '').replace(/^0+/, ''); if (id) w.add(id); }))); Object.values(A.db().tournaments).forEach(t => t.cats.forEach(c => c.players.forEach(p => { const id = String(p.fideNo || '').replace(/\D/g, '').replace(/^0+/, ''); if (id) w.add(id); }))); return w; };
   ACT.fdFile = guard(async (el) => {
     const file = el.files && el.files[0]; if (!file) return; const { tn } = A.ctx(), st = rk(tn);
     A.toast('Liste okunuyor… (birkaç saniye sürebilir)', 4000);
@@ -280,6 +290,7 @@
     await A.snap('fide-elo');
     const res = RM.applyMatches(tn.cats, st.fr, { src: 'fide:' + st.fide.month });
     if (res.updated) { tn.lastRatingBatch = res.batch; tn.lastRatingAt = Date.now(); }
+    if (tn.isTeam) A.tmAfterRating(tn.id);
     A.save(); st.fr = RM.fideRows(tn.cats, st.fide);
     A.toast(`${res.updated} kayıt güncellendi` + (res.blocked.length ? `; ${res.blocked.join(', ')} kategorisinde turnuva başladığı için engellendi` : ''), 6000); A.render();
   });
@@ -318,11 +329,12 @@
     await A.snap('ukd-uygulama');
     const res = RM.applyMatches(tn.cats, st.rows, { saveTC: $('#rk_tc') && $('#rk_tc').checked, src: 'liste:' + st.file.slice(0, 60) });
     if (res.updated) { tn.lastRatingBatch = res.batch; tn.lastRatingAt = Date.now(); }
+    if (tn.isTeam) A.tmAfterRating(tn.id);
     A.save(); st.rows = RM.matchPlayers(tn.cats, st.nat);
     A.toast(`${res.updated} kayıt güncellendi` + (res.blocked.length ? `; ${res.blocked.join(', ')} kategorisinde turnuva başladığı için engellendi` : ''), 6000); A.render();
   });
   ACT.rkUndo = guard(async () => {
     const { tn } = A.ctx(); if (!(await A.ask('Son UKD/ELO uygulaması geri alınsın mı?', { ok: 'Geri al' }))) return;
-    const n = RM.undoBatch(tn.cats, tn.lastRatingBatch); delete tn.lastRatingBatch; A.save(); const st = rk(tn); if (st.nat) st.rows = RM.matchPlayers(tn.cats, st.nat); A.toast(n + ' kayıt geri alındı'); A.render();
+    const n = RM.undoBatch(tn.cats, tn.lastRatingBatch); delete tn.lastRatingBatch; if (tn.isTeam) A.tmAfterRating(tn.id); A.save(); const st = rk(tn); if (st.nat) st.rows = RM.matchPlayers(tn.cats, st.nat); A.toast(n + ' kayıt geri alındı'); A.render();
   });
 })();
