@@ -261,7 +261,7 @@
           <details style="margin-top:4px"><summary>Kadro bildirimi</summary>${lineup(tw)}${lineup(tb)}</details></div></details>`; }).join('')}
         ${R.byes.length ? `<p class="muted">Bye: ${R.byes.map(id => tp(id) + '. ' + esc(name(id))).join(', ')}</p>` : ''}${(R.absent || []).length ? `<p class="muted">Oynamayan: ${R.absent.map(id => tp(id) + '. ' + esc(name(id))).join(', ')}</p>` : ''}</div>`;
     }
-    if (done) h += `<div class="card"><h3>Sıralama</h3><p class="muted">MP → ${Tm.tbOrder(t).map(k => Tm.TB_SHORT[k]).join(' → ') || 'kura'}.</p><div class="tblw"><table><tr><th>#</th><th>Takım</th><th>MP</th>${tbCols(t).map(k => `<th>${Tm.TB_SHORT[k]}</th>`).join('')}</tr>${Tm.standings(t).map(x => `<tr><td>${x.rank}</td><td>${esc(x.team.name)}${x.team.withdrawn ? ' <span class="muted">(çıktı)</span>' : ''}${Tm.awardInfo(t)[x.id] ? ' <span class="muted">(ödül dışı)</span>' : ''}</td><td>${x.mp}</td>${tbCols(t).map(k => `<td>${tbVal(k, x)}</td>`).join('')}</tr>`).join('')}</table></div></div>`;
+    if (done) h += `<div class="card"><h3>Sıralama</h3><p class="muted">MP [13] → ${Tm.tbOrder(t).map(k => Tm.TB_SHORT[k] + (Tm.TB_NO[k] ? ' [' + Tm.TB_NO[k] + ']' : '')).join(' → ') || 'kura'}.</p><div class="tblw"><table><tr><th>#</th><th>Takım</th><th>MP</th>${tbCols(t).map(k => `<th>${Tm.TB_SHORT[k]}</th>`).join('')}</tr>${Tm.standings(t).map(x => `<tr><td>${x.rank}</td><td>${esc(x.team.name)}${x.team.withdrawn ? ' <span class="muted">(çıktı)</span>' : ''}${Tm.awardInfo(t)[x.id] ? ' <span class="muted">(ödül dışı)</span>' : ''}</td><td>${x.mp}</td>${tbCols(t).map(k => `<td>${tbVal(k, x)}</td>`).join('')}</tr>`).join('')}</table></div></div>`;
     return h;
   }
 

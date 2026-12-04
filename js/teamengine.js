@@ -181,12 +181,13 @@
    *  BT = masa sonucu × ağırlık (100/94/90/88). Pairing'de bd: [[beyazın, siyahın masa puanı], ...] varsa BT hesaplanır. */
   function tieBreaks(ids, rounds, opt) {
     const o = Object.assign({ byeMP: 1, byeGP: 2, weights: [100, 94, 90, 88] }, opt || {}), S = stateOf(ids, rounds, o), nR = rounds.length;
-    const bt = {}, mm = {}, byeN = {}, sbl = {}, gsl = {}, wins = {}, brd = {}; ids.forEach(t => { brd[t] = [0, 0, 0, 0]; bt[t] = 0; byeN[t] = 0; sbl[t] = []; gsl[t] = []; wins[t] = 0; });
+    const bt = {}, mm = {}, byeN = {}, sbl = {}, gsl = {}, wins = {}, draws = {}, brd = {}; ids.forEach(t => { brd[t] = [0, 0, 0, 0]; bt[t] = 0; byeN[t] = 0; sbl[t] = []; gsl[t] = []; wins[t] = 0; draws[t] = 0; });
     rounds.forEach(r => {
       (r.pairings || []).forEach(p => {
         if (!S[p.w] || !S[p.b]) return; const gw = +p.gw || 0, gb = +p.gb || 0;
         mm[p.w + '|' + p.b] = mpOf(gw, gb, p.ff); mm[p.b + '|' + p.w] = mpOf(gb, gw, p.ff);
         gsl[p.w].push([p.b, gw]); gsl[p.b].push([p.w, gb]); if (mpOf(gw, gb, p.ff) === 2) wins[p.w]++; if (mpOf(gb, gw, p.ff) === 2) wins[p.b]++;
+        if (mpOf(gw, gb, p.ff) === 1) { draws[p.w]++; draws[p.b]++; }
         sbl[p.w].push([p.b, mpOf(gw, gb, p.ff)]); sbl[p.b].push([p.w, mpOf(gb, gw, p.ff)]);
         (p.bd || []).forEach((x, i) => { bt[p.w] += (o.weights[i] || 0) * x[0]; bt[p.b] += (o.weights[i] || 0) * x[1]; if (i < 4) { brd[p.w][i] += +x[0] || 0; brd[p.b][i] += +x[1] || 0; } });
       });
@@ -200,7 +201,7 @@
       const unplayed = nR - S[t].n - byeN[t]; for (let i = 0; i < unplayed; i++) v.push(0);
       // aynı rakibe iki kez karşı oynama (çift Berger) için played kümesi yetmez: maç sayısı kadar girdi
       while (v.length < nR) v.push(0);
-      v.sort((a, b) => a - b); out[t] = { mp: S[t].mp, gp: S[t].gp, n: S[t].n, mpsum: v.slice(1).reduce((a, b) => a + b, 0), bt: bt[t], res: 0, wins: wins[t], bh: opps(t).reduce((a, x) => a + x, 0), bh1: opps(t).slice().sort((a, b) => a - b).slice(1).reduce((a, x) => a + x, 0), bhgp: gsl[t].reduce((a, [u]) => a + (S[u] ? S[u].gp : 0), 0), gsb: gsl[t].reduce((a, [u, g]) => a + (S[u] ? S[u].mp : 0) * g, 0), sb: sbl[t].reduce((a, [u, m]) => a + (S[u] ? S[u].mp : 0) * m / 2, 0),   // sb: Sonneborn-Berger (rakip MP × alınan MP/2)
+      v.sort((a, b) => a - b); out[t] = { mp: S[t].mp, gp: S[t].gp, n: S[t].n, mpsum: v.slice(1).reduce((a, b) => a + b, 0), bt: bt[t], res: 0, wins: wins[t], draws: draws[t], losses: S[t].n - wins[t] - draws[t], bh: opps(t).reduce((a, x) => a + x, 0), bh1: opps(t).slice().sort((a, b) => a - b).slice(1).reduce((a, x) => a + x, 0), bhgp: gsl[t].reduce((a, [u]) => a + (S[u] ? S[u].gp : 0), 0), gsb: gsl[t].reduce((a, [u, g]) => a + (S[u] ? S[u].mp : 0) * g, 0), sb: sbl[t].reduce((a, [u, m]) => a + (S[u] ? S[u].mp : 0) * m / 2, 0),   // sb: Sonneborn-Berger (rakip MP × alınan MP/2)
         bc: brd[t].reduce((a, x, i) => a + (i + 1) * x, 0),   // BC (C.07 12.1): masa no × o masada alınan oyun puanı toplamı; DÜŞÜK iyi
         tbr: brd[t].slice(),   // TBR (12.2): 1., 2., 3., 4. masada alınan toplam puan; sırayla karşılaştırılır
         bbe: [brd[t][0] + brd[t][1] + brd[t][2], brd[t][0] + brd[t][1], brd[t][0]] };   // BBE (12.3): alt masa çıkarılarak toplam: 1-3, 1-2, 1. masa
