@@ -17,6 +17,19 @@ for (const [dosya, ad, n, tur, tempo, sistem] of [['sm_kiz.TUNx', 'YURTLİG SATR
     assert.equal(st.length || (st.rows || []).length, n);
   });
 }
+t('soyadında (2019) gibi ek olan sporcular (8 yaş): 34 sporcu, ad/soyad ve UKD doğru', () => {
+  const px = T.parse(new Uint8Array(fs.readFileSync(path.join(__dirname, 'sm_8yas.TUNx'))));
+  assert.equal(px.players.length, 34);
+  const a = px.players[15], b = px.players[33];
+  assert.deepEqual([a.surname, a.firstname, a.elo, a.rating, a.birthDate], ['UZUN (2019)', 'GÜNALP', 0, 1004, '2019-06-04']);
+  assert.deepEqual([b.surname, b.firstname, b.elo, b.rating], ['UZUN (2020)', 'GÜNALP', 0, 0]);
+});
+t('turnuva bilgileri (yer, düzenleyen, hakemler, e-posta, web, tarih) içe aktarılır', () => {
+  const px = T.parse(new Uint8Array(fs.readFileSync(path.join(__dirname, 'sm_8yas.TUNx'))));
+  const inf = T.toCategory(M, px).info;
+  assert.equal(inf.place, 'Gençlik Merkezi'); assert.equal(inf.organizer, 'Rize GSİM, Rize Satranç İl Temsilciliği'); assert.equal(inf.email, 'rize@tsf.org.tr');
+  assert.equal(inf.web, 'rize.tsf.org.tr'); assert.equal(inf.federation, 'TUR'); assert.equal(inf.date, '2026-12-05'); assert.equal(inf.dateEnd, '2026-12-06'); assert(/Derya/.test(inf.referees));
+});
 const O = require('../js/tunxout.js');
 for (const dosya of ['sm_kiz.TUNx', 'sm_acik.TUNx']) {
   const px = T.parse(new Uint8Array(fs.readFileSync(path.join(__dirname, dosya)))), c = T.toCategory(M, px).cat;
