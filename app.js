@@ -380,7 +380,7 @@
       <div class="row tight" style="margin-top:12px"><button class="b" id="sm_ok">İçe aktar</button><button class="b sec" data-close>Vazgeç</button></div>`, d => {
       $('#sm_ok', d).onclick = async () => {
         await A.snap('sm-ice-aktarma-oncesi');
-        const tn = M.newTournament(Object.assign({ name: ($('#sm_name', d).value || '').trim() || first.px.meta.name || first.f.name.replace(/\.tunx$/i, '') }, first.r.info.tempo ? { tempo: first.r.info.tempo } : {}));
+        const tn = M.newTournament(Object.assign({}, first.r.info, { name: ($('#sm_name', d).value || '').trim() || first.px.meta.name || first.f.name.replace(/\.tunx$/i, '') }));
         const cats = addTunxCats(tn, ok);
         DB.tournaments[tn.id] = tn; DB.cur = tn.id; DB.curCat = cats[0].id; A.save(); d.close();
         A.toast(ok.length > 1 ? `SM turnuvası içe aktarıldı (${ok.length} kategori)` : 'SM turnuvası içe aktarıldı'); A.go(A.tnPath(tn, cats[0].id, 'rounds'));

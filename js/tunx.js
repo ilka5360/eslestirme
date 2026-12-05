@@ -88,6 +88,16 @@
     const hs = strs(s93.a + 100, s93.b);
     const fi = hs.findIndex(s => /\.tunx$/i.test(s));
     const meta = { name: hs[0] || '', strings: hs, file: fi >= 0 ? hs[fi] : '', ageGroup: fi >= 0 ? hs[fi + 1] || '' : '', tempo: fi >= 0 ? hs[fi + 2] || '' : '' };
+    /* Başlık alanları (dışa aktarmadaki sıra): ad, kategori, başhakem, düzenleyen, yer, hakemler, … dosya adı, yaş, tempo, …, federasyon, yardımcı, e-posta, web */
+    const pre = hs.slice(2, fi >= 0 ? fi : 2), post = fi >= 0 ? hs.slice(fi + 3) : [];
+    const dstr = (v) => { const y = Math.floor(v / 10000), m = Math.floor(v / 100) % 100, dd = v % 100; return y > 2000 && y < 2100 && m >= 1 && m <= 12 && dd >= 1 && dd <= 31 ? y + '-' + String(m).padStart(2, '0') + '-' + String(dd).padStart(2, '0') : ''; };
+    const s95 = sec(0x95), u32 = (o) => (o >= 0 && o + 4 <= d.length ? dv.getUint32(o, true) : 0);
+    meta.date = dstr(s95 ? u32(s95.a + 71) : 0) || dstr(u32(s93.a + 24)); meta.dateEnd = dstr(s95 ? u32(s95.a + 75) : 0) || meta.date;   // oynanan tur günleri; yoksa başlık tarihi
+    if (pre.length >= 4) { meta.arbiter = pre[0]; meta.organizer = pre[1]; meta.place = pre[2]; meta.referees = pre[3]; }
+    meta.federation = post.find(x => /^[A-Z]{3}$/.test(x)) || '';
+    meta.email = post.find(x => /@/.test(x)) || '';
+    meta.web = post.find(x => !/@/.test(x) && /^[\w.\-\/:]+\.[a-z]{2,}/i.test(x)) || '';
+    meta.deputy = post.find(x => x !== meta.federation && x !== meta.email && x !== meta.web) || '';
     const times = sA3 ? strs(sA3.a, sA3.b).filter(s => /^\d{1,2}:\d{2}$/.test(s)) : [];
     return { meta, players, rounds, times };
   }
@@ -127,7 +137,9 @@
       });
       return { pairings, byes, notes: [] };
     });
-    return { cat: c, info: { name: px.meta.name, tempo: px.meta.tempo }, warnings };
+    const mt = px.meta, info = { name: mt.name, tempo: mt.tempo };
+    ['date', 'dateEnd', 'place', 'organizer', 'arbiter', 'deputy', 'referees', 'email', 'web', 'federation'].forEach(k => { if (mt[k]) info[k] = mt[k]; });
+    return { cat: c, info, warnings };
   }
 
   const api = { parse, toCategory, RES };
