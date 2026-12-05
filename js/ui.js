@@ -12,7 +12,7 @@
     if (dec) return (Math.round(x * 10) / 10).toFixed(1).replace('.', ',');
     const w = Math.floor(x + 1e-9), f = x - w;
     if (Math.abs(f) < 1e-6) return String(w);
-    if (Math.abs(f - 0.5) < 1e-6) return (w ? w : '') + '½';
+    if (Math.abs(f - 0.5) < 1e-6) return w + ',5';   // 0,5 / 3,5 (½ yerine ondalık virgül)
     return (Math.round(x * 100) / 100).toString().replace('.', ',');
   };
   A.fmtDate = (d) => { if (!d) return ''; const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); return m ? `${m[3]}.${m[2]}.${m[1]}` : String(d); };
@@ -108,7 +108,7 @@ document.addEventListener('change', (e) => { const c = e.target; if (c && c.data
     if (dec) return (Math.round(x * 10) / 10).toFixed(1).replace('.', ',');
     const w = Math.floor(x + 1e-9), f = x - w;
     if (Math.abs(f) < 1e-6) return String(w);
-    if (Math.abs(f - 0.5) < 1e-6) return (w ? w : '') + '½';
+    if (Math.abs(f - 0.5) < 1e-6) return w + ',5';   // 0,5 / 3,5 (½ yerine ondalık virgül)
     return (Math.round(x * 100) / 100).toString().replace('.', ',');
   };
   A.fmtDate = (d) => { if (!d) return ''; const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); return m ? `${m[3]}.${m[2]}.${m[1]}` : String(d); };
