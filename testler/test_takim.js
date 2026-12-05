@@ -233,7 +233,7 @@ console.log('yaş/terfi ve kategori ön ayarları tamam');
   assert.deepStrictEqual(a.slice(0, 3), [3, 1, 2]);       // BT 1'i 2'nin önüne koyar
   assert.deepStrictEqual(b.slice(0, 3), [3, 2, 1]);       // ölçüt yok: kura (başlangıç sırası, 2 numaralı takım TPN 1)
   assert.deepStrictEqual(E.cleanOrder(['gp', 'x', 'gp', 'sb']), ['gp', 'sb']); assert.deepStrictEqual(E.cleanOrder(null), E.TB_DEFAULT);
-  const tn = Tm.newTournament({ name: 'x' }); assert.deepStrictEqual(Tm.tbOrder(tn), ['mpsum', 'gp', 'res']);
+  const tn = Tm.newTournament({ name: 'x' }); assert.deepStrictEqual(Tm.tbOrder(tn), ['res', 'mpsum', 'bt', 'gp']);
   Tm.setTieOrder(tn, ['sb', 'res']); assert.deepStrictEqual(Tm.fix(JSON.parse(JSON.stringify(tn))).settings.tieOrder, ['sb', 'res']);
   const sb = E.tieBreaks([1, 2, 3, 4], R, {}); assert(sb[1].sb >= 0 && typeof sb[3].sb === 'number');
 }

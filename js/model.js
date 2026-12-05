@@ -499,8 +499,8 @@
     o.id = ID_RE.test(String(c.id)) ? String(c.id) : uid();
     o.settings = Object.assign(newSettings(), c.settings || {});
     ['tbSwiss', 'tbBerger'].forEach(k => { if (!Array.isArray(o.settings[k])) o.settings[k] = E.DEFAULT_TB[k === 'tbSwiss' ? 'swiss' : 'berger'].slice(); });
-    // Eski varsayılan (direct) Swiss-Manager ile uyuşmuyordu: yalnız eski varsayılan sırayı olduğu gibi taşıyoruz, hakemin özelleştirdiği sıraya dokunmuyoruz.
-    if (!c.started && o.settings.tbSwiss.join() === 'buch') o.settings.tbSwiss = E.DEFAULT_TB.swiss.slice();   // henüz başlamamış kategoriler yeni SM varsayılanını alır; başlamış olanlar kendi sırasını korur
+    // TSF belgesi (26/11/2026): eski varsayılan sıra ([11] vb.) olduğu gibi duruyorsa yeni varsayılana taşınır; hakemin elle değiştirdiği sıraya dokunulmaz.
+    if (E.OLD_DEFAULT_TB.swiss.some(d => d.join() === o.settings.tbSwiss.join())) o.settings.tbSwiss = E.DEFAULT_TB.swiss.slice();
     ['tbSwiss', 'tbBerger'].forEach(k => { o.settings[k] = o.settings[k].filter(x => E.TB_DEFS[x]); });
     if (!Array.isArray(c.players) || !Array.isArray(c.rounds || [])) throw new Error('Kategori verisi bozuk.');
     const idMap = new Map();

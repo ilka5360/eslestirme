@@ -254,7 +254,7 @@
     return out;
   }
   /** Sıralama: MP, Res., MPSum, BT; tümü eşitse ortak sıra (rank) verilir. tpn: {id: sıra no}. */
-  const TB_KEYS = ['res', 'mpsum', 'bt', 'gp', 'sb', 'wins', 'bh', 'bh1', 'bhgp', 'gsb', 'bc', 'tbr', 'bbe'], TB_LOWER = ['bc'], TB_DEFAULT = ['res', 'mpsum', 'bt'], TB_BERGER = ['res', 'bt'];
+  const TB_KEYS = ['res', 'mpsum', 'bt', 'gp', 'sb', 'wins', 'bh', 'bh1', 'bhgp', 'gsb', 'bc', 'tbr', 'bbe'], TB_LOWER = ['bc'], TB_DEFAULT = ['res', 'mpsum', 'bt', 'gp'], TB_BERGER = ['res', 'gp', 'bt'];   // TSF "Eşitlik Bozma ve Sıralama Yöntemleri" (26/11/2026'dan itibaren): İsviçre MP[13] → Res.[14] → MPSum[56] → BT[15] → OP[1] → kura; Berger MP[13] → Res.[14] → OP[1] → BT[15] → kura
   const cleanOrder = (o) => { const r = []; (Array.isArray(o) ? o : TB_DEFAULT).forEach(k => { if (TB_KEYS.includes(k) && !r.includes(k)) r.push(k); }); return r; };
   /** opt.order: MP'den sonra uygulanacak eşitlik bozma ölçütleri (sıralı); en sonda kura = başlangıç sırası. */
   function rank(ids, rounds, tpn, opt) {
