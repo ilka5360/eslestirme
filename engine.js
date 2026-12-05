@@ -811,26 +811,26 @@
   // FIDE dp tablosu (puan yüzdesi 50'den uzaklık → Elo farkı), B.02 Ek-1
   const DP = [0, 7, 14, 21, 29, 36, 43, 50, 57, 65, 72, 80, 87, 95, 102, 110, 117, 125, 133, 141, 149, 158, 166, 175, 184, 193, 202, 211, 220, 230, 240, 251, 262, 273, 284, 296, 309, 322, 336, 351, 366, 383, 401, 422, 444, 470, 501, 538, 589, 677, 800];
   const TB_DEFS = {
-    pts:      { name: 'Puanlar (masa puanı) [1]', short: 'Pu', desc: 'Sporcunun turnuvada topladığı puan (galibiyet 1, beraberlik ½, mağlubiyet 0). Sıralamanın ana ölçütüdür; ayrıca ölçüt olarak eklendiğinde yalnızca puanı kullanır.' },
+    pts:      { name: 'puanlar (masa puanı) [1]', short: 'Pu', desc: 'Sporcunun turnuvada topladığı puan (galibiyet 1, beraberlik ½, mağlubiyet 0). Sıralamanın ana ölçütüdür; ayrıca ölçüt olarak eklendiğinde yalnızca puanı kullanır.' },
     manual:   { name: 'Sporcu diyaloğunda sıra doğrulamak için elle giriş [5]', short: 'Elle', desc: 'Hakemin sporcu kartına yazdığı değer (kura, hakem kararı, play-off sonucu vb.). Büyük değer öndedir; girilmemişse 0 sayılır.' },
     direct:   { name: 'Eş puan grubundaki sporcuların sonuçları [11] (yerine [81] kullanılır)', short: 'DK', desc: 'Eş puanlı sporcuların birbirleriyle oynadıkları oyunlardan aldıkları puan (eski ölçüt; Swiss-Manager’da yerini [81] almıştır). Yalnızca eş puan grubunun TÜMÜ birbiriyle oynamışsa uygulanır (sıralamadaki Res. sütunu); oynamamışlarsa uygulanmaz ve sonraki ölçüte geçilir.' },
-    sumopp1:  { name: 'Rakiplerin ratinglerinin toplamı (bir sonuç çıkartılarak) [23]', short: 'ΣRtg-1', desc: 'Oynanan oyunlardaki rakiplerin başlangıç ratinglerinin toplamı; en düşük rating bir kez çıkarılır. Büyük değer öndedir.' },
+    sumopp1:  { name: 'rakiplerin ratinglerinin toplamı (bir sonuç çıkartılarak) [23]', short: 'ΣRtg-1', desc: 'Oynanan oyunlardaki rakiplerin başlangıç ratinglerinin toplamı; en düşük rating bir kez çıkarılır. Büyük değer öndedir.' },
     mp:       { name: 'Matchpoints (değişken) [44]', short: 'MP', desc: 'Maç puanı: galibiyet 2, beraberlik 1, mağlubiyet 0 (oynamadan alınan galibiyet/bye dahil). Puanın iki katıdır; farklı puanlama kullanan turnuvalarda ayrı ölçüt olarak eklenir.' },
     rrp:      { name: 'Recursive Ratingperformance [54]', short: 'RRP', desc: 'Özyinelemeli rating performansı: sporcunun performansı = rakiplerin performanslarının ortalaması + dp(puan yüzdesi). Başlangıçta rakiplerin ratingleri kullanılır, hesap birkaç kez yinelenir.' },
     perf:     { name: 'Performans (parametreyle değişken) [60]', short: 'Perf', desc: 'Turnuva performansı: rakip ratinglerinin ortalaması + FIDE dp tablosundan puan yüzdesine karşılık gelen fark (TPR ile aynı hesap; parametre ayarı yoktur).' },
-    arranz:   { name: 'Arranz System (Win:1 / Draw: 0.6 black, 0.4 white / lost: 0) [61]', short: 'Arz', desc: 'Arranz sistemi: galibiyet 1, mağlubiyet 0; beraberlikte siyahla oynayan 0,6, beyazla oynayan 0,4 puan sayar. Oynamadan alınan puan olduğu gibi sayılır. Toplam büyük olan öndedir.' },
+    arranz:   { name: 'Arranz System (Win:1 / Draw: 0.6 black, 0.4 white, lost: 0) [61]', short: 'Arz', desc: 'Arranz sistemi: galibiyet 1, mağlubiyet 0; beraberlikte siyahla oynayan 0,6, beyazla oynayan 0,4 puan sayar. Oynamadan alınan puan olduğu gibi sayılır. Toplam büyük olan öndedir.' },
     gp:       { name: 'Maçlar azalan (Fazlası daha iyi) [65]', short: 'Oyn', desc: 'Gerçekten oynanan oyun sayısı (hükmen ve bye hariç). Daha çok oyun oynayan öndedir.' },
-    wins:     { name: 'Galibiyet sayısı (WIN – hükmen galibiyet ve puanlı bye dahil) [68]', short: 'Gal', desc: 'Galibiyet sayısı (WIN): oynanarak kazanılan oyunlar, hükmen galibiyetler ve 1 puanlı bye dahildir. Büyük değer öndedir.' },
+    wins:     { name: 'Galibiyet sayısı (WIN,WON,BPG,BWG) [68]', short: 'Gal', desc: 'Galibiyet sayısı (WIN): oynanarak kazanılan oyunlar, hükmen galibiyetler ve 1 puanlı bye dahildir. Büyük değer öndedir.' },
     mpbw:     { name: 'Siyah ve beyaz için masa puanları [76]', short: 'SyhP', desc: 'Siyah taşlarla oynanan oyunlardan alınan puan toplamı. Büyük değer öndedir.' },
     aob:      { name: 'Rakiplerin Buchholz Ortalaması (AOB) [77]', short: 'AOB', desc: 'Oynanan oyunlardaki rakiplerin Buchholz değerlerinin ortalaması. Büyük değer öndedir.' },
     rep:      { name: 'Rounds Oynamak İçin Seçildi (REP) [79]', short: 'REP', desc: 'Eşlendirmeye katıldığı tur sayısı (oynanan oyun, hükmen ve bye dahil; tamamen dinlenilen/çekilinen turlar hariç). Büyük değer öndedir.' },
     avgr:     { name: 'Rakiplerin Rating ortalaması (ARO) [80]', short: 'ARO', desc: 'Oynanan oyunlardaki rakiplerin başlangıç rating ortalaması. Büyük değer öndedir.' },
     directfide: { name: 'Doğrudan karşılaşma (DE) [81]', short: 'DE', desc: 'Doğrudan karşılaşma: eş puanlıların TÜMÜ birbiriyle oynamışsa aralarındaki sonuç; oynamamışlarsa uygulanmaz.' },
-    buchc1:   { name: 'Buchholz eşitlik bozma değişkeni (2023) – alttan −1 [84]', short: 'Bh-1', desc: 'Buchholz: rakiplerin puanları toplamı. Alttan −1: en düşük rakip puanı çıkarılır (FIDE 2023). Oynanmayan oyunlar sanal rakipli (SM) hesaplanır.' },
-    sb:       { name: 'Sonneborn-Berger eşitlik bozma değişkeni (2023) [85]', short: 'SB', desc: 'Sonneborn-Berger: yenilen rakiplerin puanları + berabere kalınanların puanlarının yarısı. Oynanmayan oyunlar sanal rakipli hesaplanır.' },
-    fide86:   { name: 'FIDE eşitlik bozma [86]', short: 'F86', desc: 'FIDE eşitlik bozma dizisi: Buchholz alttan −1 → Buchholz → Sonneborn-Berger sırasıyla tek ölçüt olarak uygulanır.' },
+    buchc1:   { name: 'Buchholz Eşitlik Bozma Değişken (2023) [84]', short: 'Bh-1', desc: 'Buchholz: rakiplerin puanları toplamı. Alttan −1: en düşük rakip puanı çıkarılır (FIDE 2023). Oynanmayan oyunlar sanal rakipli (SM) hesaplanır.' },
+    sb:       { name: 'Sonneborn Berger Eşitlik Bozma Değişken (2023) [85]', short: 'SB', desc: 'Sonneborn-Berger: yenilen rakiplerin puanları + berabere kalınanların puanlarının yarısı. Oynanmayan oyunlar sanal rakipli hesaplanır.' },
+    fide86:   { name: 'FIDE eşitlik bozma dizisi (eski) [86]', short: 'F86', desc: 'FIDE eşitlik bozma dizisi: Buchholz alttan −1 → Buchholz → Sonneborn-Berger sırasıyla tek ölçüt olarak uygulanır.' },
     koya:     { name: 'Koya System (KS) [87]', short: 'Koya', desc: 'Koya: toplam puanın %50’si ve üzerini alan rakiplere karşı alınan puanların toplamı.' },
-    tpr:      { name: 'Performans eşitlik bozma ölçütleri – TPR [88]', short: 'TPR', desc: 'TPR (turnuva performans ratingi): rakip rating ortalaması + dp tablosu (puan yüzdesine göre). [88] ailesinden PTP, APRO, APPO ayrı satır olarak da eklenebilir. Not: ARO yuvarlaması yalnız ‘FIDE 2026’ modunda (0,5 yukarı) yapılır.' },
+    tpr:      { name: 'Performans Eşitlik Bozma Kriterleri (TPR, PTP, APRO, APPO) [88]', short: 'TPR', desc: 'TPR (turnuva performans ratingi): rakip rating ortalaması + dp tablosu (puan yüzdesine göre). [88] ailesinden PTP, APRO, APPO ayrı satır olarak da eklenebilir. Not: ARO yuvarlaması yalnız ‘FIDE 2026’ modunda (0,5 yukarı) yapılır.' },
     ptp:      { name: 'Performans eşitlik bozma ölçütleri – PTP [88]', short: 'PTP', desc: 'PTP (mükemmel turnuva performansı): rakiplere karşı beklenen toplam puanı gerçek puana eşitleyen/aşan en küçük rating. Sıfır puanda (manual 10.3): en düşük rakip ratingi − 800.' },
     apro:     { name: 'Performans eşitlik bozma ölçütleri – APRO [88]', short: 'APRO', desc: 'APRO (manual 10.4): rakiplerin TPR (performans) değerlerinin ortalaması.' },
     appo:     { name: 'Performans eşitlik bozma ölçütleri – APPO [88]', short: 'APPO', desc: 'APPO (manual 10.5): rakiplerin PTP değerlerinin ortalaması.' },
@@ -840,7 +840,7 @@
     buchmed:  { name: 'Buchholz Medyan -1 (en düşük ve en yüksek hariç)', short: 'BhM-1', desc: 'Buchholz: en düşük ve en yüksek rakip puanı çıkarılır.' },
     buchmed2: { name: 'Buchholz Medyan -2', short: 'BhM-2', desc: 'Buchholz: en düşük 2 ve en yüksek 2 rakip puanı çıkarılır.' },
     bb:       { name: 'Buchholz’un Buchholzu', short: 'BB', desc: 'Oynanan rakiplerin Buchholz değerlerinin toplamı.' },
-    prog:     { name: 'Kademeli Puan Toplamı (Progressive)', short: 'Kad', desc: 'Her turdan sonraki toplam puanların toplamı; erken kazanılan puanlar daha değerlidir.' },
+    prog:     { name: 'Fide eşitlik-bozma [86]', short: 'Kad', desc: 'Progressive Score (PS): her turdan sonraki toplam puanların toplamı; erken kazanılan puanlar daha değerlidir. Parametre: hesaba alınmayan en kötü sonuç sayısı (0–2; en düşük ara toplamlar, yani ilk turlar çıkarılır).' },
     avgrc1:   { name: 'Azaltarak Rating Ortalaması (en düşük rakip hariç)', short: 'ARO-1', desc: 'ARO hesabında en düşük ratingli rakip çıkarılır.' },
     blackwin: { name: 'Siyahla Kazanılan Oyun Sayısı', short: 'SyhG', desc: 'Siyah taşlarla oynanarak kazanılan oyun sayısı.' },
     progc1:   { name: 'Eksiltilmiş Kademeli – ilk 1 tur hariç', short: 'Kad-1', desc: 'Kademeli toplamda ilk tur sayılmaz.' },
@@ -866,7 +866,17 @@
    * aob               : fore → /F (rakiplerin Fore Buchholz ortalaması)
    * wins              : variant WIN | WON | BWG | BPG; forfWin → hükmen galibiyetler sayılır
    * "1 Mart 2026'dan geçerli" kutusu settings.tbUnplayed ('fide2026' ↔ 'sm') ile aynıdır; ağırlık = masa puanları (sabit). */
+  /** Eşitlik bozma ekranında görünen liste (Swiss-Manager “Kullanılabilir eşitlik bozmalar” ile aynı sıra). Listede olmayan anahtarlar eski kayıtlar için hesaplanır ama ekranda önerilmez. */
+  const TB_LIST = ['pts', 'manual', 'sumopp1', 'mp', 'rrp', 'perf', 'arranz', 'gp', 'wins', 'mpbw', 'aob', 'rep', 'avgr', 'directfide', 'buchc1', 'sb', 'prog', 'koya', 'tpr'];
   const TB_PARAM_DEFS = {
+    mp:         { def: { win: 3, draw: 1, loss: 0, forfLoss: 0, unplayed: false } },
+    rrp:        { def: { minRating: 1400 } },
+    perf:       { def: { mode: 1, def: 1400, limit400: false, special: false } },
+    mpbw:       { def: { winW: 3, winB: 4, drawW: 1, drawB: 1, loss: 0 } },
+    avgr:       { def: { best: 0, worst: 0, minRating: 1400 } },
+    prog:       { def: { worst: 0 } },
+    koya:       { def: { pct: 50 } },
+    tpr:        { def: { type: 'TPR', minRating: 1400 } },
     directfide: { def: { forfP: true } },
     buchc1:     { def: { best: 0, worst: 1, forfP: false, fore: false } },
     sb:         { def: { best: 0, worst: 0, forfP: false } },
@@ -884,6 +894,14 @@
     if (key === 'sb') return '(' + q.best + ',' + q.worst + (q.forfP ? ',P' : '') + ')';
     if (key === 'aob') return q.fore ? '(F)' : '(-)';
     if (key === 'wins') return '(' + q.variant + (q.forfWin ? ',P' : '') + ')';
+    if (key === 'mp') return '(' + [q.win, q.draw, q.loss, q.forfLoss].join(',') + (q.unplayed ? ',+' : '') + ')';
+    if (key === 'rrp') return '(' + q.minRating + ')';
+    if (key === 'perf') return '(' + q.mode + ',' + q.def + (q.limit400 ? ',400' : '') + (q.special ? ',S' : '') + ')';
+    if (key === 'mpbw') return '(' + [q.winW, q.winB, q.drawW, q.drawB, q.loss].join(',') + ')';
+    if (key === 'avgr') return '(' + q.best + ',' + q.worst + ',' + q.minRating + ')';
+    if (key === 'prog') return '(' + q.worst + ')';
+    if (key === 'koya') return '(%' + q.pct + ')';
+    if (key === 'tpr') return '(' + q.type + ',' + q.minRating + ')';
     return '';
   }
 
@@ -1138,6 +1156,29 @@
     {
       const forf = (x) => x.kind === 'fwin' || x.kind === 'floss';
       const F26b = F26 || f26build((id) => pts.get(id));
+      /* Performans ailesi (TPR/PTP/APRO/APPO/RRP) için verilen rating fonksiyonuyla yeniden hesap; rf(q) = 0 ise o rakiple oyun sayılmaz */
+      const perfFam = (rf, lim) => {
+        const G = new Map(), R = new Map(), out = new Map();
+        for (const p of state.players) {
+          const own = rf(p) || 0;
+          G.set(p.id, hist.get(p.id).filter(x => x.played && x.opp != null && rf(byId.get(x.opp)) > 0).map(x => { let r = rf(byId.get(x.opp)); if (lim && own > 0) r = Math.max(own - 400, Math.min(own + 400, r)); return { r, pts: x.pts, opp: x.opp }; }));
+        }
+        for (const p of state.players) {
+          const g = G.get(p.id), n = g.length, sc = sumv(g.map(x => x.pts)), pr0 = n ? sc / n : 0, avg = n ? sumv(g.map(x => x.r)) / n : 0;
+          let ptp = 0;
+          if (n && sc === 0) ptp = Math.max(0, Math.min(...g.map(x => x.r)) - 800);
+          else if (n) { let lo = 0, hi = 4000; while (lo < hi) { const mid = (lo + hi) >> 1; const e = g.reduce((a, x) => a + pctOf(mid - x.r), 0); if (e >= sc) hi = mid; else lo = mid + 1; } ptp = lo; }
+          R.set(p.id, { perf: n ? avg + dpOf(pr0) : 0, ptp, pr: pr0 });
+        }
+        let cur = new Map(state.players.map(p => [p.id, rf(p) || 0]));
+        for (let it = 0; it < 10; it++) { const nx = new Map(); for (const p of state.players) { const g = G.get(p.id); nx.set(p.id, g.length ? sumv(g.map(x => cur.get(x.opp))) / g.length + dpOf(R.get(p.id).pr) : cur.get(p.id)); } cur = nx; }
+        const rnd = (v) => (f26 ? Math.round(v) : v);
+        for (const p of state.players) {
+          const g = G.get(p.id), r = R.get(p.id);
+          out.set(p.id, { perf: r.perf, ptp: r.ptp, rrp: Math.round(cur.get(p.id)), apro: g.length ? rnd(sumv(g.map(x => R.get(x.opp).perf)) / g.length) : 0, appo: g.length ? rnd(sumv(g.map(x => R.get(x.opp).ptp)) / g.length) : 0 });
+        }
+        return out;
+      };
       const adjOf = (src, id) => (src ? src.get(id).adj : oppPts(id));
       const base = (p, pr) => {                          // katkı listesi: Madde 16 / Swiss-Manager (oyun durumuna göre) ya da Fore (son tur ½-½)
         let src = pr.fore ? FBm : (f26 ? F26b : null), items = pr.fore ? FBm.get(p.id).items : oppVals.get(p.id);
@@ -1160,6 +1201,50 @@
               if (w === 1 && bst === 0 && b.c26) t.sb = full - sbCut26(it);
               else { const a = asc(it.map(o => o.res * o.v)); t.sb = sumv(a.slice(w, a.length - bst)); }
             }
+          }
+        } else if (key === 'mp') {
+          for (const p of state.players) {
+            TB.get(p.id).mp = hist.get(p.id).reduce((a, x) => {
+              if (x.kind === 'game') return a + (x.pts === 1 ? pr.win : x.pts === 0.5 ? pr.draw : pr.loss);
+              if (x.kind === 'fwin') return a + pr.win;
+              if (x.kind === 'floss') return a + pr.forfLoss;
+              if (x.kind === 'bye' && pr.unplayed) return a + (x.pts === 1 ? pr.win : x.pts === 0.5 ? pr.draw : 0);
+              return a;
+            }, 0);
+          }
+        } else if (key === 'mpbw') {
+          for (const p of state.players) {
+            TB.get(p.id).mpbw = hist.get(p.id).reduce((a, x) => {
+              if (!x.played) return a;
+              const b = x.color === 'B';
+              return a + (x.pts === 1 ? (b ? pr.winB : pr.winW) : x.pts === 0.5 ? (b ? pr.drawB : pr.drawW) : pr.loss);
+            }, 0);
+          }
+        } else if (key === 'prog') {
+          const k = Math.max(0, Math.min(2, +pr.worst || 0));
+          for (const p of state.players) { let c2 = 0; const cums = hist.get(p.id).map(x => (c2 += x.pts)); TB.get(p.id).prog = sumv(cums.slice(k)); }
+        } else if (key === 'koya') {
+          const maxR = Math.max(...[...state.players.map(q => hist.get(q.id).length), 1]), thr = maxR * (+pr.pct || 0) / 100;
+          for (const p of state.players) {
+            TB.get(p.id).koya = hist.get(p.id).reduce((s2, x) => ((!(x.played || (b26 && isForf(x))) || x.opp == null) ? s2 : s2 + (pts.get(x.opp) >= thr - 1e-9 ? x.pts : 0)), 0);
+          }
+        } else if (key === 'avgr') {
+          const rf = (q) => startRating(q) || (+pr.minRating || 0);
+          const w = Math.max(0, Math.min(2, +pr.worst || 0)), bs = Math.max(0, Math.min(2, +pr.best || 0));
+          for (const p of state.players) {
+            const a = asc(hist.get(p.id).filter(x => x.played && x.opp != null).map(x => rf(byId.get(x.opp)))), r = a.slice(w, a.length - bs);
+            const av = r.length ? sumv(r) / r.length : 0;
+            TB.get(p.id).avgr = f26 ? Math.round(av) : av;
+          }
+        } else if (key === 'perf' || key === 'rrp' || key === 'tpr') {
+          const rf = key === 'perf'
+            ? (q) => { const fi = +q.elo || 0, na = +q.rating || 0; return pr.mode === 3 ? fi : pr.mode === 2 ? (fi || (+pr.def || 0)) : (fi || na || (+pr.def || 0)); }
+            : (q) => startRating(q) || (+pr.minRating || 0);
+          const F = perfFam(rf, key === 'perf' && !!pr.limit400);
+          for (const p of state.players) {
+            const t = TB.get(p.id), f = F.get(p.id);
+            if (key === 'perf') t.perf = f.perf; else if (key === 'rrp') t.rrp = f.rrp;
+            else t.tpr = pr.type === 'APRO' ? f.apro : pr.type === 'MTP' ? f.ptp : pr.type === 'APPO' ? f.appo : Math.round(f.perf);
           }
         } else if (key === 'aob') {
           if (!pr.fore) continue;
@@ -1293,7 +1378,7 @@
 
   const API = {
     sortStartingList, startRating, buildHistory, colorInfo, pairSwiss, assignColors,
-    bergerTable, computeStandings, resultPoints, colorFor, explainNot, TB_DEFS, TB_PARAM_DEFS, tbParamsOf, defaultTbParams, tbParamLabel, DEFAULT_TB, OLD_DEFAULT_TB, totalPoints, isForfeit,
+    bergerTable, computeStandings, resultPoints, colorFor, explainNot, TB_DEFS, TB_LIST, TB_PARAM_DEFS, tbParamsOf, defaultTbParams, tbParamLabel, DEFAULT_TB, OLD_DEFAULT_TB, totalPoints, isForfeit,
     _t: { tableCmp, floatMark, floatMarks, f26Records, f26Contribs, cutLeast, dropMax, sbCut26 },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
