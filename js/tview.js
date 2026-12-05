@@ -18,7 +18,7 @@
   const guard = A.mut;
 
   A.views.kurallar = () => vHelp();
-  A.views.cat = (tab, tn, c) => ({ ayar: vAyar, spor: vSpor, rounds: vRounds, stand: vStand, cross: vCross, help: vHelp }[tab] || vSpor)(tn, c);
+  A.views.cat = (tab, tn, c) => ({ ayar: vAyar, spor: vSpor, rounds: vRounds, stand: vStand, cross: vCross, help: vHelp, kayit: (t, k) => A.views.kayit({ tn: t, cat: k, tid: t.id, embed: true }) }[tab] || vSpor)(tn, c);
   const onlyDone = () => { const { tn } = CT(); return tn; };
   ACT.goR = (el) => { rv[CAT().id] = +el.dataset.a; if (+el.dataset.a >= 1) sr[CAT().id] = +el.dataset.a; A.render(); };
   ACT.goAyar = () => { const { tn, cat } = CT(); A.go(A.tnPath(tn, cat.id, 'ayar')); };
@@ -43,14 +43,10 @@
     autoSched(tn, c);
     let h = `<h2>${esc(c.name)} – kategori ve tur başlat</h2><div class="card">
       <div class="kv"><div><small>Sporcu sayısı</small><b>${n}</b></div><div><small>Sistem</small><b style="font-size:16px">${n >= 3 ? sysName(sys) : '—'}</b></div>
-      <div><small>Tur sayısı</small><b>${tr || '—'}</b></div><div><small>Durum</small><b style="font-size:16px">${started ? 'Başladı' : 'Kayıt / hazırlık'}</b></div></div>
-      <div class="note info">Prosedür md.17(4): Sistem ve tur sayısı <b>teknik toplantıda</b> duyurulur, “Kategoriyi başlat” ile kilitlenir. ${esc(sug.note)}</div>`;
-    if (n >= 129 && !s.roundsManual && !started) h += `<div class="note err">${n} sporcu için otomatik öneri yoktur (kuralda 128’e kadar tanımlı). Tur sayısını hakem olarak siz girin (bilgi: ceil(log₂ ${n}) = ${sug.log2}).</div>`;
+      <div><small>Tur sayısı</small><b>${tr || '—'}</b></div><div><small>Durum</small><b style="font-size:16px">${started ? 'Başladı' : 'Kayıt / hazırlık'}</b></div></div>`;
     h += '<div class="row frm">';
-    h += `<div><label>Eşlendirme sistemi</label><select data-act="setSys" ${started || n < 3 ? 'disabled' : ''}><option value="swiss" ${sys === 'swiss' ? 'selected' : ''}>İsviçre</option><option value="berger" ${sys === 'berger' ? 'selected' : ''}>Berger (döner)</option></select>
-      <small class="muted">${c.sysPref ? 'Elle seçildi' : 'Öneri: ' + (n > R.BERGER_MAX ? 'İsviçre (9 ve üzeri)' : 'Berger (8 ve altı)')}</small></div>`;
-    if (sys === 'swiss') h += `<div><label>İsviçre tur sayısı ${label}</label><input type="number" max="30" data-act="setRounds" value="${s.rounds == null ? '' : s.rounds}" placeholder="girin" min="${Math.max(1, c.rounds.length)}" title="${c.rounds.length ? 'Oynanırken de değiştirilebilir; eşlendirilmiş ' + c.rounds.length + ' turdan az olamaz' : ''}">
-      ${c.rounds.length ? `<small class="muted">Turlar oynanırken değiştirebilirsiniz (en az ${c.rounds.length}).</small>` : ''}${s.roundsManual ? '<button class="b sm sec" data-act="resetRounds" style="margin-top:4px">Öneriye dön</button>' : ''}</div>`;
+    h += `<div><label>Eşlendirme sistemi</label><select data-act="setSys" ${started || n < 3 ? 'disabled' : ''}><option value="swiss" ${sys === 'swiss' ? 'selected' : ''}>İsviçre</option><option value="berger" ${sys === 'berger' ? 'selected' : ''}>Berger (döner)</option></select></div>`;
+    if (sys === 'swiss') h += `<div><label>İsviçre tur sayısı ${label}</label><input type="number" max="30" data-act="setRounds" value="${s.rounds == null ? '' : s.rounds}" placeholder="girin" min="${Math.max(1, c.rounds.length)}" title="${c.rounds.length ? 'Oynanırken de değiştirilebilir; eşlendirilmiş ' + c.rounds.length + ' turdan az olamaz' : ''}">${s.roundsManual ? '<button class="b sm sec" data-act="resetRounds" style="margin-top:4px">Öneriye dön</button>' : ''}</div>`;
     else h += `<div><label>Berger devre sayısı</label><select data-act="setDouble" ${started ? 'disabled' : ''}><option value="0" ${!M.effDouble(c) ? 'selected' : ''}>Tek devre (${R.bergerRounds(n, false)} tur)</option><option value="1" ${M.effDouble(c) ? 'selected' : ''}>Çift devre (${R.bergerRounds(n, true)} tur)</option></select></div>`;
     h += `<div><label>1. tur renk kurası (1 nolu sporcu)</label><select data-act="setInitW" ${c.rounds.length && sys === 'swiss' ? 'disabled' : ''}><option value="1" ${s.initialWhite ? 'selected' : ''}>Beyaz ile başlar</option><option value="0" ${!s.initialWhite ? 'selected' : ''}>Siyah ile başlar</option></select></div>
       <div><label>Bye (tur atlama) puanı</label>${sys === 'berger' ? '<select disabled><option>0 puan</option></select><small class="muted">Berger’de dinlenen tur puan almaz.</small>' : `<select data-act="setBye" ${c.rounds.length ? 'disabled title="PAB puanı eşlendirme başladıktan sonra değiştirilemez (C.04.1:3)"' : ''}><option value="1" ${s.byePoints == 1 ? 'selected' : ''}>1 puan (galibiyet)</option><option value="0.5" ${s.byePoints == 0.5 ? 'selected' : ''}>½ puan</option><option value="0" ${s.byePoints == 0 ? 'selected' : ''}>0 puan</option></select>`}</div></div>`;
@@ -59,7 +55,8 @@
     if (sys === 'berger' && n > R.BERGER_MAX && !started) h += `<div class="note err">Berger sistemi en çok ${R.BERGER_MAX} sporcu için kullanılır; ${n} sporcu için İsviçre seçin.</div>`;
     h += '</div>';
     const startRow = `<div class="card startcard"><div class="note info">Aşağıdaki sistem, tur sayısı ve tur programı tamamsa kategoriyi başlatın; ardından eşlendirme yapılır.</div><div class="row tight" style="margin-top:12px">${!started ? `<button class="b big" data-act="start" ${n < 3 || (sys === 'swiss' && !(tr >= 1)) ? 'disabled title="Önce tur sayısını girin"' : ''}>▶ Kategoriyi / turları başlat</button>` : `<button class="b sec" data-act="unstart" ${c.rounds.some(r => r.pairings.some(p => p.result)) ? 'disabled' : ''}>Başlatmayı geri al</button> <a class="b" href="#/t/${tn.id}/${c.id}/rounds">Eşlendirmeye git →</a>`}</div></div>`;
-        return startRow + h + schedCard(tn, c) + pairCard(c) + tbSettings(c);
+        const delRow = `<div class="card"><div class="row tight" style="align-items:center"><button class="b red" data-act="delCat" data-a="${c.id}" ${M.canDelete(c) ? '' : 'disabled title="Eşleştirmesi yapılmış kategori silinemez"'}>🗑 Bu kategoriyi sil</button>${M.canDelete(c) ? '' : '<small class="muted">Eşleştirmesi yapılmış kategori silinemez.</small>'}</div></div>`;
+    return startRow + h + schedCard(tn, c) + pairCard(c) + tbSettings(c) + delRow;
   }
   ACT.setSys = guard((el) => { try { M.setSystem(CAT(), el.value); A.save(); } catch (e) { A.toast(e.message); } A.render(); });
   ACT.setRounds = guard((el) => { try { const c = CAT(), old = c.settings.rounds; M.setRounds(c, el.value); A.save(); if (c.rounds.length && c.settings.rounds !== old) A.toast('Tur sayısı ' + old + ' → ' + c.settings.rounds + ' olarak değiştirildi', 4000); } catch (e) { A.toast(e.message); } A.render(); });
@@ -102,6 +99,12 @@
     const Rn = M.totalRounds(c) || 6, S = sched(c);
     const perDay = {}; for (let i = 0; i < Rn; i++) { const d = (S.rounds[i] || {}).d; if (d) perDay[d] = (perDay[d] || 0) + 1; }
     const over = Object.entries(perDay).filter(([d, k]) => k > 4);
+    const tempoWarn = [], tmin = R.tempoGap(tn.info.tempo), tmax = { '90+30': 2, '60+30': 3 }[String(tn.info.tempo || '').replace(/\s/g, '')];
+    if (tmin) {
+      const hm2 = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
+      for (let i = 1; i < Rn; i++) { const a = S.rounds[i - 1] || {}, b = S.rounds[i] || {}, ta = hm2(a.t), tb = hm2(b.t); if (a.d && a.d === b.d && ta != null && tb != null && tb - ta < tmin) tempoWarn.push(`${i}. ve ${i + 1}. tur başlangıcı arası ${tb - ta} dk; ${tn.info.tempo} tempoda en az ${tmin} dk olmalı (TSF yönerge eki).`); }
+    }
+    if (tmax) Object.entries(perDay).filter(([d, k]) => k > tmax).forEach(([d, k]) => tempoWarn.push(`${fmtDT(d)}: ${k} tur; ${tn.info.tempo} tempoda günde en çok ${tmax} tur oynanır (TSF yönerge eki).`));
     const inp = (k, type, v) => `<input type="${type}" data-act="sch" data-a="${k}" value="${esc(v || '')}" style="padding:6px">`;
     return `<h2>Tur programı</h2><div class="card"><div class="row frm noprint"><div><label>1. tur saati</label><input type="time" data-act="schT1" value="${esc(S.t1 || '10:00')}"></div>
       <div><label>Turlar arası (dk)</label><input type="number" min="30" max="300" data-act="schIv" value="${S.iv || 150}"></div>
@@ -113,8 +116,9 @@
       <tr><td>Teknik toplantı</td><td>${inp('teknik|d', 'date', S.teknik.d)}</td><td>${inp('teknik|t', 'time', S.teknik.t)}</td><td></td></tr>
       ${Array.from({ length: Rn }, (_, i) => { const x = S.rounds[i] || {}; return `<tr><td><b>${i + 1}. Tur</b></td><td>${inp('r|' + i + '|d', 'date', x.d)}</td><td>${inp('r|' + i + '|t', 'time', x.t)}</td><td></td></tr>`; }).join('')}
       <tr><td>Ödül töreni</td><td>${inp('odul|d', 'date', S.odul.d)}</td><td>${inp('odul|t', 'time', S.odul.t)}</td><td class="muted">son turdan sonra</td></tr></table></div>
+      ${tempoWarn.map(w => `<div class="note warn">${esc(w)}</div>`).join('')}
       ${over.length ? `<div class="note">Prosedür md.15/6: UKD hesaplamalarına dâhil etkinliklerde bir günde dörtten fazla tur oynatılamaz (${over.map(([d, k]) => fmtDT(d) + ': ' + k + ' tur').join('; ')}).</div>` : ''}
-      <div class="note info">Kayıt kontrol 30–60 dakika olmalıdır (md.15/4): varsayılan, 1. turdan 1 saat önce başlar, teknik toplantı 1. turdan yarım saat önce yapılır.</div></div>`;
+      </div>`;
   }
   ACT.sch = guard((el) => {
     const S = sched(CAT()), p = el.dataset.a.split('|'); S.manual = true;
@@ -149,16 +153,14 @@
     if (order.some(k => RATE.includes(k)) && c.players.some(p => E.startRating(p) <= 0)) warn.push('Puansız (rating 0) sporcu var: rating tabanlı ölçütler (ARO, TPR, PTP, APRO, APPO, RTNG…) puansız sporcularda güvenilir değildir; manual Madde 10 puansız sporcuda bu ölçütlerin bırakılmasını ister.');
     const warnHtml = warn.length ? `<div class="note warn">${warn.map(esc).join('<br>')}</div>` : '';
     return `<h2>Eşitlik bozma sırası <small class="muted">(${sys === 'swiss' ? 'İsviçre' : 'Berger'})</small></h2><div class="card">
-      <div class="note info">Prosedür md.19: Eş puanlı sporcular, Teknik Kurulca ilan edilen yöntemler ve sıra esas alınarak sıralanır. Sıra “Eşitlik bozma yöntemleri” belgesindeki önerilere göre hazırlanmıştır — <b>yönergenizde farklı bir sıra varsa buradan değiştirin.</b></div>
-      ${warnHtml}<div class="note info">Sporcular önce <b>puana [1]</b> göre sıralanır. Eşitlikte sağdaki <b>Kullanılan</b> listesi yukarıdan aşağıya uygulanır; hepsi eşitse kura geçerlidir. Soldan bir ölçüt seçip <b>Ekle</b>’ye basın; sağdan seçip geri alın ya da sırasını değiştirin.</div>
+      ${warnHtml}
       <div class="row" style="align-items:flex-start;gap:10px;flex-wrap:wrap">
         <div style="flex:1 1 300px"><label><b>Kullanılabilir eşitlik bozmalar</b></label><select id="tb_av" size="19" style="width:100%">${rest.map(k => opt(k, tbUI.av)).join('')}</select></div>
         <div style="flex:0 0 190px;padding-top:22px">${btn('add', 'Ekle →', false)}${btn('del', '← Eşitlik bozmayı geri al', !order.length)}${btn('up', 'Satır −1 (yukarı)', !order.length)}${btn('down', 'Satır +1 (aşağı)', !order.length)}${btn('clear', 'Tüm eşitlik bozmaları sil', !order.length)}<button class="b sm" style="display:block;width:100%;margin:6px 0 0" data-act="tbParam" ${order.some(k => E.TB_PARAM_DEFS[k]) ? '' : 'disabled'} title="Soldaki listeden seçili ölçütün parametreleri (Swiss-Manager’daki “Parametre değiştir” gibi)">Parametre değiştir</button></div>
         <div style="flex:1 1 300px"><label><b>Kullanılan (sıralama buna göre alınır)</b></label><select id="tb_us" size="12" style="width:100%"><option disabled>Puanlar (masa puanı) [1]</option>${order.map((k, i) => `<option value="${k}" ${tbUI.us === k ? 'selected' : ''}>${i + 1}. ${esc(tbName(k, c))}${tbLab(k, c)}</option>`).join('')}</select></div>
       </div>
       <div class="row tight" style="margin-top:8px"><button class="b sm sec" data-act="tbReset">Yönerge sırası (${sys === 'swiss' ? 'İsviçre' : 'Berger'})</button><span class="muted">Yönerge: ${E.DEFAULT_TB[sys].map(k => (/\[(\d+)\]/.exec(E.TB_DEFS[k].name) || [0, k])[1]).map(n => '[' + n + ']').join(' → ')} → kura. Değişiklik yalnız sıralamayı etkiler.</span></div>
-      <div style="margin-top:12px"><label>Oynanmamış oyunlar (hükmen, bye, gelmeyen) Buchholz/SB hesabında</label><select data-act="tbUnp"><option value="sm" ${c.settings.tbUnplayed === 'sm' ? 'selected' : ''}>Swiss-Manager gibi</option><option value="fide2026" ${c.settings.tbUnplayed === 'fide2026' ? 'selected' : ''}>FIDE 2026 (manual Madde 16, varsayılan)</option></select><small class="muted">Swiss-Manager: rakibin gerçek puanı (eşlenmediği tur ½); hükmen galibiyet/bye oyuncunun kendi puanı, puansız oynanmamış oyun 0. FIDE 2026: oynanmamış tur için min(kendi puanı, tavan) ve VUR kuralı (Madde 16; manual başlığı “Until 28th February 2026” der, örnekleri yeni davranışı gösterir — resmî Handbook ile hakem teyit etmelidir)${sys === 'berger' ? '; Berger’de hükmenli oyun normal oyun sayılır (C.07 15.2)' : ''}.</small></div>
-      <div style="margin-top:12px"><label>Koya limiti (14.5): %50 eşiğine eklenen yarım puanlık adım</label><input type="number" min="0" max="10" data-act="koyaLim" value="${+c.settings.tbKoyaLimit || 0}" style="width:90px"><small class="muted">0 = standart (toplam turların %50’si).</small></div></div>`;
+      <div style="margin-top:12px"><label>Oynanmamış oyunlar (hükmen, bye, gelmeyen) Buchholz/SB hesabında</label><select data-act="tbUnp"><option value="sm" ${c.settings.tbUnplayed === 'sm' ? 'selected' : ''}>Swiss-Manager gibi</option><option value="fide2026" ${c.settings.tbUnplayed === 'fide2026' ? 'selected' : ''}>FIDE 2026 (manual Madde 16, varsayılan)</option></select><small class="muted">Swiss-Manager: rakibin gerçek puanı (eşlenmediği tur ½); hükmen galibiyet/bye oyuncunun kendi puanı, puansız oynanmamış oyun 0. FIDE 2026: oynanmamış tur için min(kendi puanı, tavan) ve VUR kuralı (Madde 16; manual başlığı “Until 28th February 2026” der, örnekleri yeni davranışı gösterir — resmî Handbook ile hakem teyit etmelidir)${sys === 'berger' ? '; Berger’de hükmenli oyun normal oyun sayılır (C.07 15.2)' : ''}.</small></div>`;
   }
   const tbKey = (c) => (M.sysOf(c) === 'swiss' ? 'tbSwiss' : 'tbBerger');
   /** Ölçüt adının yanında parametre özeti: kayıtlı parametre yoksa (eski kayıt) boş. */
@@ -166,7 +168,6 @@
   const tbName = (k, c) => ((k === 'buchc1' || k === 'sb') && E.tbParamsOf(c.settings, k) && c.settings.tbUnplayed === 'fide2026') ? E.TB_DEFS[k].name.replace('(2023)', '(2026)') : E.TB_DEFS[k].name;
   const tbLab = (k, c) => { const pr = E.tbParamsOf(c.settings, k); return pr ? ' ' + E.tbParamLabel(k, pr) : ''; };
   ACT.tbUnp = guard((el) => { const c = CAT(); c.settings.tbUnplayed = el.value === 'fide2026' ? 'fide2026' : 'sm'; A.save(); A.render(); });
-  ACT.koyaLim = guard((el) => { const c = CAT(); c.settings.tbKoyaLimit = Math.max(0, Math.min(10, Math.floor(+el.value) || 0)); A.save(); A.render(); });
   const tbUI = { av: '', us: '' };
   ACT.tbOp = guard((el) => {
     const c = CAT(), a = c.settings[tbKey(c)], op = el.dataset.a, ka = ($('#tb_av') || {}).value || '', ku = ($('#tb_us') || {}).value || '';
@@ -654,7 +655,6 @@
       ${done && round === Rn ? '<button class="b sm" data-act="goStand">Sonuçlar →</button>' : ''}</div>
       ${done && round === Rn ? `<div class="note info noprint">🏁 <b>${allFinished(tn) ? 'Turnuva bitmiştir' : esc(c.name) + ' kategorisi tamamlandı'}.</b> Son tur sonuçları girildi. ${allFinished(tn) && tn.status !== 'arsiv' ? `<button class="b sm" data-act="setSt" data-a="${tn.id}|arsiv">Turnuvayı arşive taşı</button>` : (tn.status === 'arsiv' ? '(arşivde)' : 'Diğer kategoriler sürüyor.')}</div>` : ''}
       <div class="printonly"><b>${esc(tn.info.name)} – ${esc(c.name)}</b> – ${round}. Tur Eşlendirmesi ${esc(roundWhen(c, round) || A.fmtDate(tn.info.date))} – ${esc(defTimeTxt(c))}</div>
-      <div class="muted noprint" style="margin-bottom:6px">${esc(defTimeTxt(c))}</div>
       ${roundWhen(c, round) ? `<div class="pill noprint" style="margin-bottom:8px">🕘 ${esc(roundWhen(c, round))}</div>` : ''}`;
     (rd.notes || []).forEach(n => { h += `<div class="note">${esc(n)}</div>`; });
     h += `<div class="bd hd" style="font-size:12px;color:var(--mut);border-bottom:2px solid var(--line)"><div class="bn">Masa</div><div>Beyaz</div><div style="text-align:center">Sonuç</div><div>Siyah</div><div class="noprint">Sonuç gir</div></div>`;
@@ -829,7 +829,12 @@
     const tb = tbTables();
     return `<div class="card help"><h2>Uygulanan kurallar</h2>
     <h3>Sistem ve tur sayısı</h3><p>Her kategori kendi sistemi ve tur sayısıyla oynanır. <b>Berger en çok 8 sporcu</b> ile oynanır; 9 ve üzeri sporcuda İsviçre sistemi kullanılır. Öneri tablosu:</p>
-    <div class="tblw"><table><tr><th>Sporcu sayısı</th><th>Sistem</th><th class="n">Tur sayısı</th></tr>${R.RULE_TABLE.map(r => `<tr><td>${r.from} – ${r.to}</td><td>${r.label}</td><td class="n"><b>${r.rounds}</b></td></tr>`).join('')}<tr><td>129 ve üzeri</td><td>İsviçre</td><td class="n">hakem belirler</td></tr></table></div>
+    <div class="tblw"><table><tr><th>Sporcu sayısı</th><th>Sistem</th><th class="n">Tur sayısı</th></tr>${R.RULE_TABLE.map(r => `<tr><td>${r.to == null ? r.from + ' ve üzeri' : r.from + ' – ' + r.to}</td><td>${r.label}</td><td class="n"><b>${r.rounds}</b></td></tr>`).join('')}</table></div>
+    <h3>TSF Yarışma Yönergeleri Eki (yaş grupları, tempo, tur sayısı)</h3>
+    <p>Yaş hesabı <b>sezon yılına</b> göredir: yaş = sezon bitiş yılı − doğum yılı (2026-2027 sezonu için 2027; “14 yaş ve altı” = 2013 ve sonrası doğumlular). Turnuva ayarlarındaki “Yaş hesabı yılı” alanı bu değeri verir. Emektar ≤1977, Kıdemli Emektar ≤1962 doğumlu; Açık kategori herkese açıktır; kız kategorileri yalnız kızlara ayrılabilir. Elo kategorilerinde A: Elo’su olan ya da UKD ≥1400; B: Elo’su olmayan ve UKD ≤1399 (ya da UKD’siz). A kategorisi, aralarında en az 400 Elo fark varsa bölünebilir. UKD kategorilerinde iki kategori arası en az 200 puan olmalı, son kategori derecelisi ve derecesizi birlikte alır.</p>
+    <p>Zaman: 2400 ve üzeri Elo’lu sporcu varsa 90+30 (günde en çok 2 tur), yoksa 60+30 (günde en çok 3 tur). İki tur başlangıcı arasındaki en az süre:</p>
+    <div class="tblw"><table><tr><th>Tempo</th>${R.TEMPO_GAP.map(g => `<td>${g.tempo}</td>`).join('')}</tr><tr><th>En az (dk)</th>${R.TEMPO_GAP.map(g => `<td class="n"><b>${g.min}</b></td>`).join('')}</tr></table></div>
+    <p>Takım turnuvalarında tur sayısı: 3-4 takım çift tur, 5-8 takım tek tur, 9-16 takım 5, 17-24 takım 7, 25 ve üzeri 9 (İsviçre). Okullar arası takım: 9-16 takım 5, 17-64 takım 6, 65-128 takım 7.</p>
     <p>Berger tur sayısı: sporcu sayısı çiftse n−1, tekse n (tek sayıda her turda biri dinlenir, puan almaz); çift devrede ×2 (3-4 sporcu: 6 tur). Öneriyi hakem değiştirebilir (etiket “Elle”); “Öneriye dön” ile geri alınır. Sistem ve tur sayısı teknik toplantıda belirlenir ve kategori başlatıldıktan sonra değişmez (Prosedür md.17/4). Kayıt kontrolünden sonra 3’ten az sporcusu olan kategori oluşmamış sayılır (md.13/7).</p>
     <h3>Sporcu silme ve çekilme</h3><p><b>İlk tur eşlendirmesinden önce:</b> sporcu listeden silinebilir; yeni sporcu eklenebilir.</p>
     <p><b>İlk tur eşlendirmesinden sonra:</b> sporcu silinemez, yalnızca <b>çekilir</b>. Çekilen sporcu listede ve sıralamada kalır, kalan turlarda eşlendirilmez ve ödül sıralamasına alınmaz (Prosedür md.19/3). Çekilme, <b>Sporcular</b> sekmesindeki <b>“Çekilme”</b> düğmesiyle yapılır; önceki turun sonuçları tamamlanmış, sıradaki tur henüz eşlendirilmemiş olmalıdır. İki seçenek vardır:</p>

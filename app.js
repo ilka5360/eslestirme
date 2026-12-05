@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 143, date: '05.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 144, date: '05.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -55,12 +55,15 @@
 
   A.after = [];
 
-  const NAV = [['home', 'Anasayfa', 'p-knight'], ['t', 'Turnuva', 'p-rook'], ['takim', 'Takım', 'p-rook'], ['arsiv', 'Arşiv', 'p-bishop'], ['sorgu', 'UKD/ELO', 'p-queen'], ['kayit', 'Kayıt', 'p-pawn'], ['kart', 'Kartlar', 'p-king'], ['kurallar', 'Kurallar', 'p-bishop'], ['yardim', 'Yardım', 'p-queen']];
+  const NAV = [['home', 'Anasayfa', 'p-knight'], ['t', 'Turnuva', 'p-rook'], ['takim', 'Takım', 'p-rook'], ['arsiv', 'Arşiv', 'p-bishop'], ['sorgu', 'UKD/ELO', 'p-queen'], ['kart', 'Kartlar', 'p-king'], ['kurallar', 'Kurallar', 'p-bishop'], ['yardim', 'Yardım', 'p-queen']];
   function chrome() {
     const { tn } = A.ctx();
     const cur = DB.tournaments[DB.cur] ? DB.cur : null;
     const hrefs = { lisans: '#/lisans', kurallar: '#/kurallar', yardim: '#/yardim', home: '#/', t: cur ? '#/t/' + cur : '#/', arsiv: '#/arsiv', takim: '#/takim', sorgu: '#/sorgu' + (cur ? '/' + cur : ''), kayit: '#/kayit' + (cur ? '/' + cur : ''), kart: '#/kart' + (cur ? '/' + cur : '') };
-    $('#nav').innerHTML = NAV.map(([k, l, ic]) => `<a href="${hrefs[k]}" class="${(R_.name === k || (k === 'home' && R_.name === 'yeni')) ? 'on' : ''}" ${R_.name === k ? 'aria-current="page"' : ''}><svg class="ic"><use href="#${ic}"/></svg><span>${l}</span></a>`).join('');
+    const TOPM = ['sorgu', 'kurallar', 'yardim'];   // mobilde üst menüde görünür
+    const navA = ([k, l, ic]) => `<a href="${hrefs[k]}" class="${(R_.name === k || (k === 'home' && R_.name === 'yeni')) ? 'on' : ''}${TOPM.includes(k) ? ' tp' : ''}" ${R_.name === k ? 'aria-current="page"' : ''}><svg class="ic"><use href="#${ic}"/></svg><span>${l}</span></a>`;
+    $('#nav').innerHTML = NAV.map(navA).join('');
+    $('#nav2').innerHTML = NAV.filter(x => TOPM.includes(x[0])).map(navA).join('');
     document.title = (tn ? tn.info.name + ' – ' : '') + 'Eşle';
     const bb = $('#banner');
     const parts = [];
@@ -169,7 +172,7 @@
   const today = () => new Date().toISOString().slice(0, 10);
   /** Yedek dosya adı: <turnuva adı>_yedek_<yıl-ay-gün>_<saat-dakika> (yerel saat; dosya adında ':' olmaz). */
   const backupName = (nm) => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); return `${nm}_yedek_${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}.json`; };
-  const yearOf = (d) => +String(d || '').slice(0, 4) || new Date().getFullYear();
+  const yearOf = (d) => R.seasonYear(d);   // yaş hesabı yılı: sezon bitiş yılı (TSF yönerge eki)
   const sorted = () => Object.values(DB.tournaments).sort((a, b) => (b.info.date || '').localeCompare(a.info.date || '') || b.created - a.created);
   const catLine = (c) => { const tr = M.totalRounds(c); return `<span class="chip" title="${esc(c.name)}"><b>${esc(c.short || c.name)}</b> ${c.players.length}${tr ? ' · ' + tr + ' tur' : ''}${c.started ? ' · ' + M.completedRounds(c) + '/' + tr : ''}</span>`; };
   /* v54: simge düğmeleri — metin yerine simge, üzerine gelince/odaklanınca açıklama (data-tip) */
@@ -721,7 +724,7 @@
   };
 
   /* ============================================================= TURNUVA ÇERÇEVESİ */
-  const TABS = [['spor', 'Sporcular'], ['ayar', 'Kategori ve tur başlat'], ['rounds', 'Eşlendirme ve sonuç'], ['stand', 'Sıralama'], ['cross', 'Çapraz Tablo']];
+  const TABS = [['spor', 'Sporcular'], ['ayar', 'Kategori ve tur başlat'], ['rounds', 'Eşlendirme ve sonuç'], ['stand', 'Sıralama'], ['cross', 'Çapraz Tablo'], ['kayit', 'Kayıt kontrol']];
   function vTournament(ctx) {
     const { tn, cat } = ctx;
     if (!tn) return '<div class="note">Turnuva bulunamadı.</div>';
@@ -729,13 +732,13 @@
     const ro = tn.status === 'arsiv';
     let h = `${ro ? `<div class="note bn"><span><b>Arşivdeki turnuva:</b> salt okunur görünüm.</span><button class="b sm" data-act="unarchive">Arşivden çıkar</button></div>` : ''}
       <div class="thead noprint"><div><h2 style="margin:0">${esc(tn.info.name)} ${statusPill(tn)}</h2><div class="muted">${esc(fmtDate(tn.info.date))}${tn.info.place ? ' · ' + esc(tn.info.place) : ''}</div></div>
-      <div class="row tight"><button class="b sm" data-act="backupFull" title="Bu turnuvanın tam yedeğini (TC/telefon ve görseller dahil) indirir">💾 Yedekle</button>${cat && R_.cid !== 'ayarlar' ? `<button class="b sec sm" data-act="expSM" title="Seçili kategorinin o anki durumunu (eşleşmeler ve girilmiş sonuçlar) Swiss-Manager .TUNx yedeği olarak indirir. Turnuvanın herhangi bir anında alınabilir; kategori başlatılmış olmalıdır.">📦 Kategori yedeği (.TUNx)</button>` : ''}<a class="b sec sm" href="#/kayit/${tn.id}">Kayıt Kontrol</a><a class="b sec sm" href="#/kart/${tn.id}">Kartlar</a><a class="b sec sm" href="#/sorgu/${tn.id}">UKD/ELO</a></div></div>`;
+      <div class="row tight"><button class="b sm" data-act="backupFull" title="Bu turnuvanın tam yedeğini (TC/telefon ve görseller dahil) indirir">💾 Yedekle</button>${cat && R_.cid !== 'ayarlar' ? `<button class="b sec sm" data-act="expSM" title="Seçili kategorinin o anki durumunu (eşleşmeler ve girilmiş sonuçlar) Swiss-Manager .TUNx yedeği olarak indirir. Turnuvanın herhangi bir anında alınabilir; kategori başlatılmış olmalıdır.">📦 Kategori yedeği (.TUNx)</button>` : ''}<a class="b sec sm" href="#/kart/${tn.id}">Kartlar</a><a class="b sec sm" href="#/sorgu/${tn.id}">UKD/ELO</a></div></div>`;
     const base = `#/t/${tn.id}`, home = R_.cid === 'ayarlar', c0 = cat || tn.cats.find(c => c.id === DB.curCat) || tn.cats[0], cb = c0 ? `${base}/${c0.id}` : base;
     const mainTabs = [['home', 'Ana sayfa', 'ti-home', `${base}/ayarlar`, home], ['spor', 'Sporcular', 'ti-users', c0 ? `${cb}/spor` : '', !home && R_.tab === 'spor'], ['ayar', 'Kategori ve tur başlat', 'ti-player-play', c0 ? `${cb}/ayar` : '', !home && R_.tab === 'ayar']];
     h += `<nav class="maintabs noprint" aria-label="Turnuva bölümleri">${mainTabs.map(([k, l, ic, href, on]) => href ? `<a class="${on ? 'on' : ''}" href="${href}" ${on ? 'aria-current="page"' : ''}>${l.replace('Kategori ve tur başlat', '<span class="lg">Kategori ve tur başlat</span><span class="sm">Tur başlat</span>')}</a>` : `<span class="dis" title="Önce kategori ekleyin">${l}</span>`).join('')}</nav>`;
     h += `<div class="cattabs noprint" role="tablist" aria-label="Kategoriler">${tn.cats.map(c => `<a role="tab" class="ctab ${cat && c.id === cat.id && !home ? 'on' : ''}" href="#/t/${tn.id}/${c.id}/${!home && R_.tab ? R_.tab : 'spor'}">${esc(c.name)} <span>${c.players.length}</span></a>`).join('')}
         <button class="ctab add" data-act="addCat">+ Kategori</button></div>`;
-    h += `<div class="subtabs noprint">${TABS.filter(t => ['rounds', 'stand', 'cross'].includes(t[0])).map(([k, l]) => c0 ? `<a class="${!home && R_.tab === k ? 'on' : ''}" href="${cb}/${k}">${l}</a>` : `<span class="dis">${l}</span>`).join('')}</div>`;
+    h += `<div class="subtabs noprint">${TABS.filter(t => ['rounds', 'stand', 'cross', 'kayit'].includes(t[0])).map(([k, l]) => c0 ? `<a class="${!home && R_.tab === k ? 'on' : ''}" href="${cb}/${k}">${l}</a>` : `<span class="dis">${l}</span>`).join('')}</div>`;
     if (home) return h + vTnSettings(tn);
     if (!cat) return h + '<div class="note">Bu turnuvada henüz kategori yok. “+ Kategori” ile ekleyin.</div>';
     const v = A.views.cat;
