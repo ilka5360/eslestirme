@@ -1209,13 +1209,18 @@
 
   /** Varsayılan eşitlik bozma sıraları (TSF "Eşitlik bozma yöntemleri" belgesindeki öneriye göre). */
   const DEFAULT_TB = {
-    swiss:  ['direct', 'buchc1', 'sb', 'aob', 'wins'],   // Swiss-Manager İsviçre varsayılanı: [11] → Bh-1 [84] → SB [85] → AOB [77] → WIN [68]
-    berger: ['directfide', 'sb', 'wins'],   // SM: DE [81] → SB [85] → WIN [68]
+    swiss:  ['directfide', 'buchc1', 'sb', 'aob', 'wins'],   // TSF "Eşitlik Bozma ve Sıralama Yöntemleri" (26/11/2026~): [81] → Bh-1 [84] → SB [85] → AOB [77] → WIN [68] → kura
+    berger: ['directfide', 'sb', 'wins'],   // [81] → SB [85] → WIN [68] → kura
+  };
+  /** Eski sürümlerin varsayılan sıraları: kayıtlı turnuvada AYNEN bunlardan biri duruyorsa (hakem elle değiştirmemişse) yeni varsayılana taşınır. */
+  const OLD_DEFAULT_TB = {
+    swiss: [['buch'], ['direct', 'buchc1', 'sb', 'aob', 'wins']],
+    berger: [],
   };
 
   const API = {
     sortStartingList, startRating, buildHistory, colorInfo, pairSwiss, assignColors,
-    bergerTable, computeStandings, resultPoints, colorFor, explainNot, TB_DEFS, DEFAULT_TB, totalPoints, isForfeit,
+    bergerTable, computeStandings, resultPoints, colorFor, explainNot, TB_DEFS, DEFAULT_TB, OLD_DEFAULT_TB, totalPoints, isForfeit,
     _t: { tableCmp, floatMark, floatMarks, f26Records, f26Contribs, cutLeast, dropMax, sbCut26 },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

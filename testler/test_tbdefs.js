@@ -1,7 +1,7 @@
 /* Eşitlik bozma listesi: SM İsviçre varsayılanı ve görseldeki tüm ölçütler tanımlı, hesaplanıyor */
 const { assert, t, done, M } = require('./_h');
 const E = require('../engine.js');
-t('İsviçre varsayılanı SM sırası: [11] → [84] → [85] → [77] → [68]', () => { assert.deepEqual(E.DEFAULT_TB.swiss, ['direct', 'buchc1', 'sb', 'aob', 'wins']); });
+t('İsviçre varsayılanı TSF sırası: [81] → [84] → [85] → [77] → [68]', () => { assert.deepEqual(E.DEFAULT_TB.swiss, ['directfide', 'buchc1', 'sb', 'aob', 'wins']); assert.deepEqual(E.DEFAULT_TB.berger, ['directfide', 'sb', 'wins']); });
 t('görseldeki tüm eşitlik bozmalar tanımlı ve açıklamalı', () => {
   for (const k of ['pts', 'manual', 'direct', 'sumopp1', 'mp', 'rrp', 'perf', 'arranz', 'gp', 'wins', 'mpbw', 'aob', 'rep', 'avgr', 'directfide', 'buchc1', 'sb', 'fide86', 'koya', 'tpr', 'ptp', 'apro', 'appo'])
     assert.ok(E.TB_DEFS[k] && E.TB_DEFS[k].name && E.TB_DEFS[k].desc && E.TB_DEFS[k].short, k);
@@ -24,5 +24,11 @@ t('[11] yalnız tüm grup birbiriyle oynadıysa uygulanır; değilse sonraki öl
   const rounds = [{ pairings: [{ w: 'A', b: 'B', result: '1-0' }, { w: 'C', b: 'D', result: '1-0' }], byes: [] }, { pairings: [{ w: 'A', b: 'C', result: '1/2' }, { w: 'D', b: 'B', result: '1/2' }], byes: [] }];
   const st = E.computeStandings({ players, rounds, settings: { byePoints: 1 }, system: 'swiss' }, { order: ['direct', 'buchc1', 'sb'] });
   for (let i = 1; i < st.length; i++) if (st[i - 1].pts === st[i].pts) assert.ok(st[i - 1].tb.buchc1 > st[i].tb.buchc1 || (st[i - 1].tb.buchc1 === st[i].tb.buchc1 && st[i - 1].tb.sb >= st[i].tb.sb), 'sıra bozuk: ' + st.map(r => r.p.id + r.tb.buchc1).join());
+});
+t('eski varsayılan sıra yeni TSF varsayılanına taşınır; elle değiştirilen korunur', () => {
+  const run = (tb) => { const tn = M.newTournament({ name: 'T' }), c = M.newCategory('K', {}); c.settings.tbSwiss = tb; tn.cats.push(c); const db = M.emptyDB(); db.tournaments[tn.id] = tn; const d2 = M.migrate(JSON.parse(JSON.stringify(db))); return Object.values(d2.tournaments)[0].cats[0].settings.tbSwiss; };
+  assert.deepEqual(run(['direct', 'buchc1', 'sb', 'aob', 'wins']), E.DEFAULT_TB.swiss);
+  assert.deepEqual(run(['buch']), E.DEFAULT_TB.swiss);
+  assert.deepEqual(run(['sb', 'wins']), ['sb', 'wins']);
 });
 done('test_tbdefs');

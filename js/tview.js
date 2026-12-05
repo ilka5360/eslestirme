@@ -136,8 +136,8 @@
   function tbSettings(c) {
     const sys = M.sysOf(c), key = sys === 'swiss' ? 'tbSwiss' : 'tbBerger', order = c.settings[key];
     const rest = Object.keys(E.TB_DEFS).filter(k => !order.includes(k));
-    const li = (k, i, on) => `<li class="${on ? '' : 'off'}"><input type="checkbox" style="width:auto" data-act="tbOn" data-a="${k}" ${on ? 'checked' : ''} aria-label="${esc(E.TB_DEFS[k].name)}"><span><b>${on ? (i + 1) + '. ' : ''}</b>${esc(E.TB_DEFS[k].name)}</span>
-      ${on ? `<button class="b sm sec" data-act="tbUp" data-a="${k}">↑</button><button class="b sm sec" data-act="tbDn" data-a="${k}">↓</button>` : ''}</li>`;
+    const opt = (k, sel) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(E.TB_DEFS[k].name)}</option>`;
+    const btn = (op, lab, dis) => `<button class="b sm sec" style="display:block;width:100%;margin:0 0 6px" data-act="tbOp" data-a="${op}" ${dis ? 'disabled' : ''}>${lab}</button>`;
     const warn = [];
     const pos = (k) => order.indexOf(k);
     if (pos('buchc2') >= 0 && (pos('buchc1') < 0 || pos('buchc1') > pos('buchc2'))) warn.push('Buchholz Alttan -2, Alttan -1’den önce uygulanmamalı (TSF: alt bileşenler sırasıyla kullanılır).');
@@ -150,17 +150,28 @@
     const warnHtml = warn.length ? `<div class="note warn">${warn.map(esc).join('<br>')}</div>` : '';
     return `<h2>Eşitlik bozma sırası <small class="muted">(${sys === 'swiss' ? 'İsviçre' : 'Berger'})</small></h2><div class="card">
       <div class="note info">Prosedür md.19: Eş puanlı sporcular, Teknik Kurulca ilan edilen yöntemler ve sıra esas alınarak sıralanır. Sıra “Eşitlik bozma yöntemleri” belgesindeki önerilere göre hazırlanmıştır — <b>yönergenizde farklı bir sıra varsa buradan değiştirin.</b></div>
-      ${warnHtml}<ul class="tbl-order">${order.map((k, i) => li(k, i, true)).join('')}${rest.map(k => li(k, 0, false)).join('')}</ul><button class="b sec sm" data-act="tbReset">Varsayılana dön</button>
+      ${warnHtml}<div class="note info">Sporcular önce <b>puana [1]</b> göre sıralanır. Eşitlikte sağdaki <b>Kullanılan</b> listesi yukarıdan aşağıya uygulanır; hepsi eşitse kura geçerlidir. Soldan bir ölçüt seçip <b>Ekle</b>’ye basın; sağdan seçip geri alın ya da sırasını değiştirin.</div>
+      <div class="row" style="align-items:flex-start;gap:10px;flex-wrap:wrap">
+        <div style="flex:1 1 300px"><label><b>Kullanılabilir eşitlik bozmalar</b></label><select id="tb_av" size="12" style="width:100%">${rest.map(k => opt(k, tbUI.av)).join('')}</select></div>
+        <div style="flex:0 0 190px;padding-top:22px">${btn('add', 'Ekle →', !rest.length)}${btn('del', '← Eşitlik bozmayı geri al', !order.length)}${btn('up', 'Satır −1 (yukarı)', !order.length)}${btn('down', 'Satır +1 (aşağı)', !order.length)}${btn('clear', 'Tüm eşitlik bozmaları sil', !order.length)}</div>
+        <div style="flex:1 1 300px"><label><b>Kullanılan (sıralama buna göre alınır)</b></label><select id="tb_us" size="12" style="width:100%"><option disabled>Puanlar (masa puanı) [1]</option>${order.map((k, i) => `<option value="${k}" ${tbUI.us === k ? 'selected' : ''}>${i + 1}. ${esc(E.TB_DEFS[k].name)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row tight" style="margin-top:8px"><button class="b sm sec" data-act="tbReset">Yönerge sırası (${sys === 'swiss' ? 'İsviçre' : 'Berger'})</button><span class="muted">Yönerge: ${E.DEFAULT_TB[sys].map(k => (/\[(\d+)\]/.exec(E.TB_DEFS[k].name) || [0, k])[1]).map(n => '[' + n + ']').join(' → ')} → kura. Değişiklik yalnız sıralamayı etkiler.</span></div>
       <div style="margin-top:12px"><label>Oynanmamış oyunlar (hükmen, bye, gelmeyen) Buchholz/SB hesabında</label><select data-act="tbUnp"><option value="sm" ${!['fide', 'fide2026'].includes(c.settings.tbUnplayed) ? 'selected' : ''}>Swiss-Manager gibi</option>${sys === 'swiss' ? `<option value="fide" ${c.settings.tbUnplayed === 'fide' ? 'selected' : ''}>FIDE sanal rakip formülü (eski)</option>` : ''}<option value="fide2026" ${c.settings.tbUnplayed === 'fide2026' ? 'selected' : ''}>FIDE 2026 (manual Madde 16, varsayılan)</option></select><small class="muted">Swiss-Manager: rakibin gerçek puanı (eşlenmediği tur ½); hükmen galibiyet/bye oyuncunun kendi puanı, puansız oynanmamış oyun 0. FIDE 2026: oynanmamış tur için min(kendi puanı, tavan) ve VUR kuralı (Madde 16; manual başlığı “Until 28th February 2026” der, örnekleri yeni davranışı gösterir — resmî Handbook ile hakem teyit etmelidir)${sys === 'berger' ? '; Berger’de hükmenli oyun normal oyun sayılır (C.07 15.2)' : ''}.</small></div>
       <div style="margin-top:12px"><label>Koya limiti (14.5): %50 eşiğine eklenen yarım puanlık adım</label><input type="number" min="0" max="10" data-act="koyaLim" value="${+c.settings.tbKoyaLimit || 0}" style="width:90px"><small class="muted">0 = standart (toplam turların %50’si).</small></div></div>`;
   }
   const tbKey = (c) => (M.sysOf(c) === 'swiss' ? 'tbSwiss' : 'tbBerger');
   ACT.tbUnp = guard((el) => { const c = CAT(); c.settings.tbUnplayed = ['fide', 'fide2026'].includes(el.value) ? el.value : 'sm'; A.save(); A.render(); });
   ACT.koyaLim = guard((el) => { const c = CAT(); c.settings.tbKoyaLimit = Math.max(0, Math.min(10, Math.floor(+el.value) || 0)); A.save(); A.render(); });
-  ACT.tbOn = guard((el) => { const c = CAT(), a = c.settings[tbKey(c)], k = el.dataset.a; if (el.checked) { if (!a.includes(k)) a.push(k); } else { const i = a.indexOf(k); if (i >= 0) a.splice(i, 1); } A.save(); A.render(); });
-  ACT.tbUp = guard((el) => { const c = CAT(), a = c.settings[tbKey(c)], i = a.indexOf(el.dataset.a); if (i > 0) { [a[i - 1], a[i]] = [a[i], a[i - 1]]; A.save(); A.render(); } });
-  ACT.tbDn = guard((el) => { const c = CAT(), a = c.settings[tbKey(c)], i = a.indexOf(el.dataset.a); if (i >= 0 && i < a.length - 1) { [a[i + 1], a[i]] = [a[i], a[i + 1]]; A.save(); A.render(); } });
-  ACT.tbReset = guard(() => { const c = CAT(); c.settings[tbKey(c)] = E.DEFAULT_TB[M.sysOf(c)].slice(); A.save(); A.render(); });
+  const tbUI = { av: '', us: '' };
+  ACT.tbOp = guard((el) => {
+    const c = CAT(), a = c.settings[tbKey(c)], op = el.dataset.a, ka = ($('#tb_av') || {}).value || '', ku = ($('#tb_us') || {}).value || '';
+    if (op === 'add') { if (!ka) throw new Error('Soldaki listeden bir eşitlik bozma seçin.'); if (!a.includes(ka)) a.push(ka); tbUI.us = ka; tbUI.av = ''; }
+    else if (op === 'clear') { a.length = 0; tbUI.us = ''; }
+    else { if (!ku) throw new Error('Sağdaki listeden bir eşitlik bozma seçin.'); const i = a.indexOf(ku);
+      if (op === 'del' && i >= 0) { a.splice(i, 1); tbUI.us = ''; tbUI.av = ku; } else if (op === 'up' && i > 0) { [a[i - 1], a[i]] = [a[i], a[i - 1]]; tbUI.us = ku; } else if (op === 'down' && i >= 0 && i < a.length - 1) { [a[i + 1], a[i]] = [a[i], a[i + 1]]; tbUI.us = ku; } else tbUI.us = ku; }
+    A.save(); A.render(); });
+  ACT.tbReset = guard(() => { const c = CAT(); tbUI.us = ''; tbUI.av = ''; c.settings[tbKey(c)] = E.DEFAULT_TB[M.sysOf(c)].slice(); A.save(); A.render(); });
 
   /* ============================================================= SPORCULAR */
   /* Sporcu tablosunda gösterilecek sütunlar (kullanıcı seçer; bu cihazda saklanır) */
@@ -197,12 +208,41 @@
     });
   };
   const spSel = new Set();
+  /* Sporcu tablosu: sütun başlığına tıklayınca sıralama + arama kutusu (yalnız görünümü etkiler; başlangıç numaraları değişmez) */
+  const spView = { k: '', dir: 1, q: '' };
+  const SP_NUM = { no: 1, yr: 1, ukd: 1, elo: 1, fide: 1 }, SP_DESC1 = { ukd: 1, elo: 1 };
+  const SP_VAL = {
+    no: (p) => p.no || 0, name: (p) => nm(p), club: (p) => p.club || '', fed: (p) => p.fed || '', yr: (p) => +p.birthYear || 0, ukd: (p) => p.rating || 0, elo: (p) => p.elo || 0,
+    fide: (p) => +p.fideNo || 0, title: (p) => p.title || '', tc: (p) => p.tc || '', tel: (p) => p.tel || '', status: (p) => (p.status === 'withdrawn' ? 2 : (p.joinRound > 1 ? 1 : 0))
+  };
+  const spCmp = (k, dir) => (a, b) => {
+    const x = SP_VAL[k](a), y = SP_VAL[k](b), ex = (v) => v === 0 || v === '';
+    if (ex(x) !== ex(y)) return ex(x) ? 1 : -1;   // boş değerler her zaman sonda
+    return (SP_NUM[k] || k === 'status' ? x - y : String(x).localeCompare(String(y), 'tr')) * dir;
+  };
+  const spHay = (p) => [p.no, nmt(p), p.surname, p.firstname, p.club, p.fed, p.fideNo, p.rating, p.elo, p.birthYear, p.title].join(' ');
+  const spNorm = (t) => String(t || '').toLocaleLowerCase('tr').replace(/[çğıöşü]/g, (ch) => 'cgiosu'['çğıöşü'.indexOf(ch)]);   // 'isik' = 'Işık'
+  const spTh = (k, th) => th.replace(/^<th([^>]*)>([\s\S]*)<\/th>$/, (m, at, inner) => {
+    const on = spView.k === k, ar = on ? (spView.dir > 0 ? ' ▲' : ' ▼') : '';
+    return `<th${at} data-act="spSort" data-a="${k}" tabindex="0" style="cursor:pointer;user-select:none" title="Sıralamak için tıklayın" aria-sort="${on ? (spView.dir > 0 ? 'ascending' : 'descending') : 'none'}">${inner}${ar}</th>`;
+  });
+  ACT.spSort = (el) => { const k = el.dataset.a; if (!SP_VAL[k]) return; if (spView.k === k) { if (spView.dir === (SP_DESC1[k] ? -1 : 1)) spView.dir = -spView.dir; else spView.k = ''; } else { spView.k = k; spView.dir = SP_DESC1[k] ? -1 : 1; } A.render(); };
+  ACT.spQClear = () => { spView.q = ''; A.render(); };
+  document.addEventListener('input', (e) => {
+    const t = e.target; if (!t || t.id !== 'sp_q') return;
+    spView.q = t.value; const q = spNorm(spView.q).trim().split(/\s+/).filter(Boolean); let shown = 0;
+    document.querySelectorAll('table.sp tr[data-q]').forEach(tr => { const ok = q.every(w => tr.dataset.q.includes(w)); tr.style.display = ok ? '' : 'none'; if (ok) shown++; });
+    const cn = document.getElementById('sp_cnt'); if (cn) cn.textContent = q.length ? shown + ' sporcu bulundu' : '';
+  });
+  document.addEventListener('keydown', (e) => { const t = e.target; if ((e.key === 'Enter' || e.key === ' ') && t && t.tagName === 'TH' && t.dataset && t.dataset.act === 'spSort') { e.preventDefault(); ACT.spSort(t); } });
   function vSpor(tn, c) {
     const cols = spCols();
     const n = c.players.length, locked = c.started && c.system === 'berger', canAdd = M.canAddPlayer(c);
     const can = M.canDelete(c), reo = M.canReorder(c), sel = [...spSel].filter(id => c.players.some(p => p.id === id));
     const others = tn.cats.filter(x => x !== c && !x.rounds.length);
     const players = c.players.slice().sort((a, b) => (a.no || 9999) - (b.no || 9999) || E.startRating(b) - E.startRating(a));
+    if (spView.k && SP_VAL[spView.k] && cols.includes(spView.k)) players.sort(spCmp(spView.k, spView.dir)); else spView.k = '';
+    const sq = spNorm(spView.q).trim().split(/\s+/).filter(Boolean), shown0 = sq.length ? players.filter(p => sq.every(w => spNorm(spHay(p)).includes(w))).length : 0;
     const other = {}; tn.cats.forEach(x => { if (x !== c) x.players.forEach(p => { (other[p.kisiId] = other[p.kisiId] || []).push(x.name); }); });
     const quota = +tn.info.quota || 0, tot = M.countPlayers(tn);
     return `<h2>Sporcular <span class="pill">${n}</span></h2>${quota && tot > quota ? `<div class="note err noprint">Yönergedeki kontenjan ${quota} sporcu; şu an turnuvada ${tot} sporcu var.</div>` : ''}
@@ -214,11 +254,12 @@
       ${reo && n > 1 ? '<button class="b sec" data-act="spResort" title="UKD/ELO → unvan → soyad A–Z kuralıyla tüm numaraları yeniden verir">↻ Başlangıç sıralamasını yenile</button>' : ''}
       <button class="b sec" data-act="spCols" title="Tabloda gösterilecek bilgileri seçin">☰ Sütunlar</button>
       <button class="b sec" data-act="print">Yazdır</button></div>
+      ${n > 1 ? `<div class="row tight" style="margin-top:8px;align-items:center"><input id="sp_q" type="search" value="${esc(spView.q)}" placeholder="Sporcu ara: ad, soyad, kulüp, no, UKD, ELO, FIDE…" aria-label="Sporcu ara" style="flex:1 1 260px;max-width:420px" autocomplete="off"><span class="muted" id="sp_cnt">${sq.length ? shown0 + ' sporcu bulundu' : ''}</span></div>` : ''}
       ${!c.started ? `<div class="note info">Başlangıç sıralaması: <b>kuvvet puanı</b> (UKD/ELO’nun yükseği) → <b>unvan</b> → <b>alfabetik</b>. ${n > R.BERGER_MAX ? '' : 'Berger sisteminde numaralar <b>kura ile</b> verilir (başlatılırken). '}${n && n <= R.BERGER_MAX ? '<button class="b sm sec" data-act="drawB">Kura çek</button>' : ''}</div>` : ''}
       ${c.started && c.system === 'swiss' && !canAdd ? '<div class="note">Prosedür md.17(3): 2. tur eşlendirmesi duyurulduktan sonra yeni sporcu alınmaz.</div>' : ''}
       ${locked ? '<div class="note">Berger turnuvası başladı; sporcu listesi kilitli (çekilme yapılabilir).</div>' : ''}</div>
-    <div class="card"><div class="tblw fit"><table class="sp"><tr>${can ? `<th class="noprint c-chk"><input type="checkbox" data-act="spAllChk" ${n && sel.length === n ? 'checked' : ''} aria-label="Tümünü seç / kaldır"></th>` : ''}${cols.map(k => SPC[k].th).join('')}<th class="noprint"></th></tr>
-    ${players.map(p => { const wd = p.status === 'withdrawn'; const ctx = { p, wd, other }; return `<tr class="${wd ? 'out' : ''}${spSel.has(p.id) ? ' sel' : ''}">${can ? `<td class="noprint c-chk"><input type="checkbox" data-act="spChk" data-a="${p.id}" ${spSel.has(p.id) ? 'checked' : ''} aria-label="Seç"></td>` : ''}${cols.map(k => SPC[k].td(ctx)).join('')}
+    <div class="card"><div class="tblw fit"><table class="sp"><tr>${can ? `<th class="noprint c-chk"><input type="checkbox" data-act="spAllChk" ${n && sel.length === n ? 'checked' : ''} aria-label="Tümünü seç / kaldır"></th>` : ''}${cols.map(k => (SP_VAL[k] ? spTh(k, SPC[k].th) : SPC[k].th)).join('')}<th class="noprint"></th></tr>
+    ${players.map(p => { const wd = p.status === 'withdrawn'; const ctx = { p, wd, other }; return `<tr data-q="${esc(spNorm(spHay(p)))}" ${sq.length && !sq.every(w => spNorm(spHay(p)).includes(w)) ? 'style="display:none"' : ''} class="${wd ? 'out' : ''}${spSel.has(p.id) ? ' sel' : ''}">${can ? `<td class="noprint c-chk"><input type="checkbox" data-act="spChk" data-a="${p.id}" ${spSel.has(p.id) ? 'checked' : ''} aria-label="Seç"></td>` : ''}${cols.map(k => SPC[k].td(ctx)).join('')}
       <td class="noprint act-cell">${A.ib('editP', p.id, 'edit', 'Düzenle', 'sec', locked ? 'disabled' : '')}
         ${others.length && can ? A.ib('moveP', p.id, 'move', 'Kategori değiştir') : ''}
         ${wd ? A.ib('reactP', p.id, 'undo', 'Çekilmeyi geri al') : (c.started && !can ? A.ib('wdP', p.id, 'wd', 'Turnuvadan çekil', 'red') : '')}
