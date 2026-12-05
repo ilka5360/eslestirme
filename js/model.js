@@ -28,7 +28,8 @@
       tbUnplayed: 'fide2026',  // oynanmamış turlar: 'fide2026' (C.07 Madde 16, varsayılan) | 'sm' | 'fide' (eski)
       halfByeMax: 1,           // C.05 6.7(4): yarım puanlık bye bir sporcu için turnuva boyunca en çok bu kadar (0 = kapalı)
       tbKoyaLimit: 0,          // Koya limiti (14.5): yarım puanlık adımlarla %50 eşiğinin üstüne eklenir
-      tbSwiss: E.DEFAULT_TB.swiss.slice(), tbBerger: E.DEFAULT_TB.berger.slice() };
+      tbSwiss: E.DEFAULT_TB.swiss.slice(), tbBerger: E.DEFAULT_TB.berger.slice(),
+      tbParams: E.defaultTbParams() };   // eşitlik bozma parametreleri (Swiss-Manager "Parametre değiştir"); eski kayıtlarda yoktur → önceki davranış
   }
   function newCategory(name, o) {
     o = o || {};
@@ -498,6 +499,7 @@
     const o = Object.assign(base, c);
     o.id = ID_RE.test(String(c.id)) ? String(c.id) : uid();
     o.settings = Object.assign(newSettings(), c.settings || {});
+    if (!(c.settings && c.settings.tbParams && typeof c.settings.tbParams === 'object')) delete o.settings.tbParams;   // eski kayıt: parametresiz (önceki davranış korunur)
     ['tbSwiss', 'tbBerger'].forEach(k => { if (!Array.isArray(o.settings[k])) o.settings[k] = E.DEFAULT_TB[k === 'tbSwiss' ? 'swiss' : 'berger'].slice(); });
     // TSF belgesi (26/11/2026): eski varsayılan sıra ([11] vb.) olduğu gibi duruyorsa yeni varsayılana taşınır; hakemin elle değiştirdiği sıraya dokunulmaz.
     if (E.OLD_DEFAULT_TB.swiss.some(d => d.join() === o.settings.tbSwiss.join())) o.settings.tbSwiss = E.DEFAULT_TB.swiss.slice();

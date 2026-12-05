@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 140, date: '05.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 141, date: '05.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -197,7 +197,7 @@
     const piece = (id) => `<svg class="pc"><use href="#${id}"/></svg>`;
     let h = `<section class="hero"><div class="heroin" style="position:relative">${window.esleApp ? '<button class="b sm sec" data-act="exitApp" style="position:absolute;top:10px;right:10px" title="Anlık yedek alıp programı kapatır">⏻ Çıkış</button>' : ''}<div class="pieces" aria-hidden="true">${['p-king', 'p-queen', 'p-rook', 'p-bishop', 'p-knight', 'p-pawn'].map(piece).join('')}</div>
       <h1>Eşle</h1><p>Satranç turnuvaları için İsviçre ve Berger eşlendirme, kayıt kontrol, yaka ve masa kartları.</p>
-      <div class="row tight"><a class="b big" href="#/yeni">♟ Yeni turnuva</a><button class="b sec big" data-act="impBackup">Yedekten yükle</button><button class="b sec big" data-act="impSM" title="Swiss-Manager .TUNx dosyasını al">SM dosyası al (.TUNx)</button></div></div></section>
+      <div class="row tight"><a class="b big" href="#/yeni">♟ Yeni turnuva</a><button class="b sec big" data-act="impBackup">Yedekten yükle</button><button class="b sec big" data-act="impSM" title="Swiss-Manager .TUNx dosyasını (birden çok seçilebilir, tek turnuvada birleşir) al">SM dosyası al (.TUNx)</button></div></div></section>
       <p class="muted ver" style="text-align:right;margin:4px 2px 0;font-size:12px">Sürüm v${A.VERSION.no} • ${A.VERSION.date} <button class="b sm sec" data-act="chkUpd" style="margin-left:6px">Güncellemeyi denetle</button></p>
       <div class="stats"><div><b>${act.length}</b><small>Aktif turnuva</small></div><div><b>${pl}</b><small>Sporcu</small></div><div><b>${kc}</b><small>Kategori</small></div><div><b>${arch.length}</b><small>Arşiv</small></div></div>`;
     if (need) h += `<div class="note bn"><span>${DB.lastBackup ? 'Son yedek: ' + A.ago(DB.lastBackup) + ' ve sonrasında değişiklik yapıldı.' : 'Henüz yedek almadınız.'} Tarayıcı verisi silinirse turnuvalar kaybolur.</span><button class="b sm" data-act="backup">Yedek al</button></div>`;
@@ -343,22 +343,44 @@
       };
     });
   });
-  /** Swiss-Manager (.TUNx) dosyasını yeni turnuva olarak içe aktarır (sporcular, eşleşmeler, sonuçlar). */
-  ACT.impSM = () => A.pickFile('.tunx,.TUNx', async (f) => {
-    if (f.size > 5 * 1024 * 1024) return A.toast('Dosya çok büyük.');
-    let px, r;
-    try { px = TunX.parse(new Uint8Array(await f.arrayBuffer())); r = TunX.toCategory(M, px); } catch (e) { return A.toast('SM dosyası okunamadı: ' + e.message, 7000); }
-    const played = r.cat.rounds.filter(x => x.pairings.length && x.pairings.every(p => p.result)).length;
-    A.dialog(`<h3>Swiss-Manager dosyası</h3><p style="margin-top:0"><b>${esc(px.meta.name || f.name)}</b></p>
-      <p class="muted">Kategori: ${esc(r.cat.name)} · ${px.players.length} sporcu · ${px.rounds.length} tur eşleşmesi (${played} turun sonuçları tam)${px.meta.tempo ? ' · ' + esc(px.meta.tempo) : ''}</p>
-      <p class="muted">Yeni bir turnuva olarak eklenir; mevcut turnuvalarınıza dokunulmaz.</p>
-      <div class="row tight"><button class="b" id="sm_ok">İçe aktar</button><button class="b sec" data-close>Vazgeç</button></div>`, d => {
+  /** Seçilen .TUNx dosyalarını okur (her biri bir kategori olur). Okunamayanlar atlanır ve ad + nedenle bildirilir. */
+  async function readTunx(files) {
+    const ok = [], bad = [];
+    for (const f of files) {
+      if (f.size > 5 * 1024 * 1024) { bad.push(f.name + ' (dosya çok büyük)'); continue; }
+      try { const px = TunX.parse(new Uint8Array(await f.arrayBuffer())); ok.push({ f, px, r: TunX.toCategory(M, px) }); } catch (e) { bad.push(f.name + ' (' + e.message + ')'); }
+    }
+    return { ok, bad };
+  }
+  /** Okunan dosyaların kategorilerini turnuvaya ekler: ad çakışırsa (2), (3)… eklenir; aynı kişi (TC ya da ad+soyad+doğum) birden çok dosyada varsa tek kişi sayılır (“+N kategori”). */
+  function addTunxCats(tn, list) {
+    const key = (p) => (p.tc ? 'tc:' + p.tc : 'n:' + [p.surname, p.firstname, p.birthDate || p.birthYear || ''].join('|').toLocaleLowerCase('tr'));
+    const known = new Map(); tn.cats.forEach(c => c.players.forEach(p => { if (!known.has(key(p))) known.set(key(p), p.kisiId); }));
+    const added = [];
+    for (const { r } of list) {
+      const c = r.cat; c.name = M.uniqueName(tn, c.name); c.short = M.shortOf(c.name);
+      c.players.forEach(p => { const k = key(p); if (known.has(k)) p.kisiId = known.get(k); else known.set(k, p.kisiId); });
+      tn.cats.push(c); added.push(c);
+    }
+    return added;
+  }
+  const tunxRows = (list) => `<table><tr><th>Dosya</th><th>Kategori</th><th class="n">Sporcu</th><th class="n">Tur</th></tr>${list.map(({ f, px, r }) => { const played = r.cat.rounds.filter(x => x.pairings.length && x.pairings.every(p => p.result)).length; return `<tr><td>${esc(f.name)}</td><td>${esc(r.cat.name)}</td><td class="n">${px.players.length}</td><td class="n">${px.rounds.length}${px.rounds.length ? ` <span class="muted">(${played} tam)</span>` : ''}</td></tr>`; }).join('')}</table>`;
+  /** Swiss-Manager (.TUNx) dosya(lar)ını yeni TEK turnuva olarak içe aktarır: her dosya turnuvanın bir kategorisi olur (sporcular, eşleşmeler, sonuçlar). */
+  ACT.impSM = () => A.pickFiles('.tunx,.TUNx', async (files) => {
+    const { ok, bad } = await readTunx(files);
+    if (!ok.length) return A.toast('SM dosyası okunamadı: ' + (bad.join('; ') || 'dosya yok'), 7000);
+    const first = ok[0];
+    A.dialog(`<h3>Swiss-Manager dosyaları</h3>
+      <label>Turnuva adı</label><input id="sm_name" maxlength="120" value="${esc(first.px.meta.name || first.f.name.replace(/\.tunx$/i, ''))}">
+      <p class="muted">${ok.length} dosya tek turnuvada birleştirilir; her dosya ayrı bir kategori olur.${first.px.meta.tempo ? ' Tempo: ' + esc(first.px.meta.tempo) + '.' : ''} Yeni bir turnuva olarak eklenir; mevcut turnuvalarınıza dokunulmaz.</p>
+      ${tunxRows(ok)}${bad.length ? `<div class="note warn">Okunamayan dosyalar atlanacak: ${esc(bad.join('; '))}</div>` : ''}
+      <div class="row tight" style="margin-top:12px"><button class="b" id="sm_ok">İçe aktar</button><button class="b sec" data-close>Vazgeç</button></div>`, d => {
       $('#sm_ok', d).onclick = async () => {
         await A.snap('sm-ice-aktarma-oncesi');
-        const tn = M.newTournament(Object.assign({ name: px.meta.name || f.name.replace(/\.tunx$/i, '') }, r.info.tempo ? { tempo: r.info.tempo } : {}));
-        tn.cats.push(r.cat);
-        DB.tournaments[tn.id] = tn; DB.cur = tn.id; DB.curCat = r.cat.id; A.save(); d.close();
-        A.toast('SM turnuvası içe aktarıldı'); A.go(A.tnPath(tn, r.cat.id, 'rounds'));
+        const tn = M.newTournament(Object.assign({ name: ($('#sm_name', d).value || '').trim() || first.px.meta.name || first.f.name.replace(/\.tunx$/i, '') }, first.r.info.tempo ? { tempo: first.r.info.tempo } : {}));
+        const cats = addTunxCats(tn, ok);
+        DB.tournaments[tn.id] = tn; DB.cur = tn.id; DB.curCat = cats[0].id; A.save(); d.close();
+        A.toast(ok.length > 1 ? `SM turnuvası içe aktarıldı (${ok.length} kategori)` : 'SM turnuvası içe aktarıldı'); A.go(A.tnPath(tn, cats[0].id, 'rounds'));
       };
     });
   });
@@ -755,7 +777,22 @@
       <div class="row" style="margin-top:8px"><div><label>Yaş sınırı (isteğe bağlı)</label><input id="ac_max" type="number" min="4" max="30" placeholder="12"></div><div><label>Referans yıl</label><input id="ac_ref" type="number" value="${tn.info.refYear || yearOf(tn.info.date)}"></div></div>
       <label class="chk" style="margin-top:8px"><input type="checkbox" id="ac_pull" checked> Yaşa uyan sporcuları diğer kategorilerden getir <span class="muted">(yalnız eşleştirmesi başlamamış kategorilerden)</span></label>
       <label class="chk"><input type="checkbox" id="ac_copy"> Taşımak yerine kopyala</label>
-      <div class="row tight" style="margin-top:12px"><button class="b" id="ac_ok">Ekle</button><button class="b sec" data-close>Vazgeç</button></div>`, d => {
+      <div class="row tight" style="margin-top:12px"><button class="b" id="ac_ok">Ekle</button><button class="b sec" data-close>Vazgeç</button></div>
+      <hr style="margin:14px 0 10px"><label>veya Swiss-Manager dosyasından</label>
+      <div class="row tight"><button class="b sec" id="ac_tunx">📂 TUNx ile kategori ekle</button></div><small class="muted">Bir ya da birden çok .TUNx seçebilirsiniz; her dosya ayrı bir kategori olur (sporcular, eşleşmeler ve sonuçlarıyla).</small>`, d => {
+      $('#ac_tunx', d).onclick = () => A.pickFiles('.tunx,.TUNx', async (files) => {
+        const { ok, bad } = await readTunx(files);
+        if (!ok.length) return A.toast('SM dosyası okunamadı: ' + (bad.join('; ') || 'dosya yok'), 7000);
+        A.dialog(`<h3>Kategori ekle (TUNx)</h3><p class="muted" style="margin-top:0">“${esc(tn.info.name)}” turnuvasına ${ok.length} kategori eklenecek.</p>
+          ${tunxRows(ok)}${bad.length ? `<div class="note warn">Okunamayan dosyalar atlanacak: ${esc(bad.join('; '))}</div>` : ''}
+          <div class="row tight" style="margin-top:12px"><button class="b" id="ac_tok">Ekle</button><button class="b sec" data-close>Vazgeç</button></div>`, d2 => {
+          $('#ac_tok', d2).onclick = async () => {
+            await A.snap('tunx-kategori-ekleme');
+            const cats = addTunxCats(tn, ok); DB.curCat = cats[0].id; A.save(); d2.close();
+            A.toast(cats.length > 1 ? `${cats.length} kategori eklendi` : 'Kategori eklendi'); A.go(A.tnPath(tn, cats[0].id, 'rounds'));
+          };
+        });
+      });
       $('#ac_ok', d).onclick = () => {
         const max = Math.round(+$('#ac_max', d).value) || null; const ref = Math.round(+$('#ac_ref', d).value) || yearOf(tn.info.date);
         const name = $('#ac_name', d).value.trim() || (max ? max + ' YAŞ VE ALTI' : 'Yeni kategori');
