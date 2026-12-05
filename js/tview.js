@@ -734,7 +734,7 @@
 
   /* ============================================================= ÇAPRAZ TABLO */
   function cellTxt(x, byId) {
-    const op = x.opp != null ? byId.get(x.opp) : null; const r = (v) => (v === 1 ? '1' : v === 0.5 ? '½' : '0');
+    const op = x.opp != null ? byId.get(x.opp) : null; const r = (v) => (v === 1 ? '1' : v === 0.5 ? '0,5' : '0');
     if (x.kind === 'game') return `${op.no}${x.color === 'W' ? 'b' : 's'}${r(x.pts)}`;
     if (x.kind === 'fwin') return `${op.no}${x.forfeitColor === 'W' ? 'b' : 's'}+`;
     if (x.kind === 'floss') return `${op.no}${x.forfeitColor === 'W' ? 'b' : 's'}-`;
