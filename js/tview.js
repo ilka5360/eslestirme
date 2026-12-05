@@ -153,25 +153,75 @@
       ${warnHtml}<div class="note info">Sporcular önce <b>puana [1]</b> göre sıralanır. Eşitlikte sağdaki <b>Kullanılan</b> listesi yukarıdan aşağıya uygulanır; hepsi eşitse kura geçerlidir. Soldan bir ölçüt seçip <b>Ekle</b>’ye basın; sağdan seçip geri alın ya da sırasını değiştirin.</div>
       <div class="row" style="align-items:flex-start;gap:10px;flex-wrap:wrap">
         <div style="flex:1 1 300px"><label><b>Kullanılabilir eşitlik bozmalar</b></label><select id="tb_av" size="12" style="width:100%">${rest.map(k => opt(k, tbUI.av)).join('')}</select></div>
-        <div style="flex:0 0 190px;padding-top:22px">${btn('add', 'Ekle →', !rest.length)}${btn('del', '← Eşitlik bozmayı geri al', !order.length)}${btn('up', 'Satır −1 (yukarı)', !order.length)}${btn('down', 'Satır +1 (aşağı)', !order.length)}${btn('clear', 'Tüm eşitlik bozmaları sil', !order.length)}</div>
-        <div style="flex:1 1 300px"><label><b>Kullanılan (sıralama buna göre alınır)</b></label><select id="tb_us" size="12" style="width:100%"><option disabled>Puanlar (masa puanı) [1]</option>${order.map((k, i) => `<option value="${k}" ${tbUI.us === k ? 'selected' : ''}>${i + 1}. ${esc(E.TB_DEFS[k].name)}</option>`).join('')}</select></div>
+        <div style="flex:0 0 190px;padding-top:22px">${btn('add', 'Ekle →', !rest.length)}${btn('del', '← Eşitlik bozmayı geri al', !order.length)}${btn('up', 'Satır −1 (yukarı)', !order.length)}${btn('down', 'Satır +1 (aşağı)', !order.length)}${btn('clear', 'Tüm eşitlik bozmaları sil', !order.length)}<button class="b sm" style="display:block;width:100%;margin:6px 0 0" data-act="tbParam" ${order.some(k => E.TB_PARAM_DEFS[k]) ? '' : 'disabled'} title="Soldaki listeden seçili ölçütün parametreleri (Swiss-Manager’daki “Parametre değiştir” gibi)">Parametre değiştir</button></div>
+        <div style="flex:1 1 300px"><label><b>Kullanılan (sıralama buna göre alınır)</b></label><select id="tb_us" size="12" style="width:100%"><option disabled>Puanlar (masa puanı) [1]</option>${order.map((k, i) => `<option value="${k}" ${tbUI.us === k ? 'selected' : ''}>${i + 1}. ${esc(E.TB_DEFS[k].name)}${tbLab(k, c)}</option>`).join('')}</select></div>
       </div>
       <div class="row tight" style="margin-top:8px"><button class="b sm sec" data-act="tbReset">Yönerge sırası (${sys === 'swiss' ? 'İsviçre' : 'Berger'})</button><span class="muted">Yönerge: ${E.DEFAULT_TB[sys].map(k => (/\[(\d+)\]/.exec(E.TB_DEFS[k].name) || [0, k])[1]).map(n => '[' + n + ']').join(' → ')} → kura. Değişiklik yalnız sıralamayı etkiler.</span></div>
       <div style="margin-top:12px"><label>Oynanmamış oyunlar (hükmen, bye, gelmeyen) Buchholz/SB hesabında</label><select data-act="tbUnp"><option value="sm" ${!['fide', 'fide2026'].includes(c.settings.tbUnplayed) ? 'selected' : ''}>Swiss-Manager gibi</option>${sys === 'swiss' ? `<option value="fide" ${c.settings.tbUnplayed === 'fide' ? 'selected' : ''}>FIDE sanal rakip formülü (eski)</option>` : ''}<option value="fide2026" ${c.settings.tbUnplayed === 'fide2026' ? 'selected' : ''}>FIDE 2026 (manual Madde 16, varsayılan)</option></select><small class="muted">Swiss-Manager: rakibin gerçek puanı (eşlenmediği tur ½); hükmen galibiyet/bye oyuncunun kendi puanı, puansız oynanmamış oyun 0. FIDE 2026: oynanmamış tur için min(kendi puanı, tavan) ve VUR kuralı (Madde 16; manual başlığı “Until 28th February 2026” der, örnekleri yeni davranışı gösterir — resmî Handbook ile hakem teyit etmelidir)${sys === 'berger' ? '; Berger’de hükmenli oyun normal oyun sayılır (C.07 15.2)' : ''}.</small></div>
       <div style="margin-top:12px"><label>Koya limiti (14.5): %50 eşiğine eklenen yarım puanlık adım</label><input type="number" min="0" max="10" data-act="koyaLim" value="${+c.settings.tbKoyaLimit || 0}" style="width:90px"><small class="muted">0 = standart (toplam turların %50’si).</small></div></div>`;
   }
   const tbKey = (c) => (M.sysOf(c) === 'swiss' ? 'tbSwiss' : 'tbBerger');
+  /** Ölçüt adının yanında parametre özeti: kayıtlı parametre yoksa (eski kayıt) boş. */
+  const tbLab = (k, c) => { const pr = E.tbParamsOf(c.settings, k); return pr ? ' ' + E.tbParamLabel(k, pr) : ''; };
   ACT.tbUnp = guard((el) => { const c = CAT(); c.settings.tbUnplayed = ['fide', 'fide2026'].includes(el.value) ? el.value : 'sm'; A.save(); A.render(); });
   ACT.koyaLim = guard((el) => { const c = CAT(); c.settings.tbKoyaLimit = Math.max(0, Math.min(10, Math.floor(+el.value) || 0)); A.save(); A.render(); });
   const tbUI = { av: '', us: '' };
   ACT.tbOp = guard((el) => {
     const c = CAT(), a = c.settings[tbKey(c)], op = el.dataset.a, ka = ($('#tb_av') || {}).value || '', ku = ($('#tb_us') || {}).value || '';
-    if (op === 'add') { if (!ka) throw new Error('Soldaki listeden bir eşitlik bozma seçin.'); if (!a.includes(ka)) a.push(ka); tbUI.us = ka; tbUI.av = ''; }
+    if (op === 'add') { if (!ka) throw new Error('Soldaki listeden bir eşitlik bozma seçin.'); if (!a.includes(ka)) a.push(ka); tbUI.us = ka; tbUI.av = ''; if (E.TB_PARAM_DEFS[ka]) { const tp = c.settings.tbParams = c.settings.tbParams || {}; if (!tp[ka]) tp[ka] = Object.assign({}, E.TB_PARAM_DEFS[ka].def); } }
     else if (op === 'clear') { a.length = 0; tbUI.us = ''; }
     else { if (!ku) throw new Error('Sağdaki listeden bir eşitlik bozma seçin.'); const i = a.indexOf(ku);
       if (op === 'del' && i >= 0) { a.splice(i, 1); tbUI.us = ''; tbUI.av = ku; } else if (op === 'up' && i > 0) { [a[i - 1], a[i]] = [a[i], a[i - 1]]; tbUI.us = ku; } else if (op === 'down' && i >= 0 && i < a.length - 1) { [a[i + 1], a[i]] = [a[i], a[i + 1]]; tbUI.us = ku; } else tbUI.us = ku; }
     A.save(); A.render(); });
-  ACT.tbReset = guard(() => { const c = CAT(); tbUI.us = ''; tbUI.av = ''; c.settings[tbKey(c)] = E.DEFAULT_TB[M.sysOf(c)].slice(); A.save(); A.render(); });
+
+  /* Eşitlik bozma parametre ekranı (Swiss-Manager “Parametre değiştir”): seçili ölçütün parametrelerini düzenler; varsayılan değerler Swiss-Manager’daki seçili olanlardır. */
+  ACT.tbParam = guard(() => {
+    const c = CAT(), ku = ($('#tb_us') || {}).value || '';
+    if (!ku) throw new Error('Sağdaki “Kullanılan” listeden parametresi değişecek eşitlik bozmayı seçin.');
+    if (!E.TB_PARAM_DEFS[ku]) throw new Error('Bu eşitlik bozmanın ayarlanabilir parametresi yok.');
+    const pr = E.tbParamsOf(c.settings, ku) || Object.assign({}, E.TB_PARAM_DEFS[ku].def);
+    const rad = (nm, v, cur, lab, dis) => `<label class="chk"><input type="radio" name="${nm}" value="${v}" ${String(cur) === String(v) ? 'checked' : ''} ${dis ? 'disabled' : ''}> ${lab}</label>`;
+    const chk = (id, on, lab, dis) => `<label class="chk"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}> ${lab}</label>`;
+    const box = (t, inner) => `<fieldset style="border:1px solid var(--line,#ccc);border-radius:6px;margin:8px 0;padding:6px 10px"><legend class="muted" style="padding:0 4px">${t}</legend>${inner}</fieldset>`;
+    const nm = esc(E.TB_DEFS[ku].name);
+    let body = '';
+    if (ku === 'directfide') {
+      body = chk('tp_forfP', pr.forfP, 'Seçenek /P: hükmenle sonuçlanan oyunlar, eşlenen rakibe karşı oynanmış oyun sayılır');
+    } else if (ku === 'buchc1' || ku === 'sb') {
+      const cut = (id, cur) => [0, 1, 2].map(v => rad(id, v, cur, v)).join('');
+      body = box('… ile ağırlık', rad('tp_w', 'masa', 'masa', 'Masa puanları') + rad('tp_w', 'mac', 'masa', 'Maç puanları', true))
+        + box('Hesaplamaya alınmayan maç sayısı', `<div class="row tight" style="align-items:flex-start"><div style="flex:1"><b>En iyi sonuç</b>${cut('tp_best', pr.best)}</div><div style="flex:1"><b>En kötü sonuç</b>${cut('tp_worst', pr.worst)}</div></div>`)
+        + chk('tp_forfP', pr.forfP, 'Seçenek /P: hükmenle sonuçlanan oyunlar, eşlenen rakibe karşı oynanmış oyun sayılır')
+        + chk('tp_v26', c.settings.tbUnplayed === 'fide2026', 'Valid from 1 March 2026 (FIDE 2026, Madde 16: oynanmamış oyunlar)')
+        + chk('tp_p31', false, 'Maç puanlarını 2,1,0 yerine 3,1,0 ile hesapla', true)
+        + (ku === 'buchc1' ? chk('tp_fore', pr.fore, 'Seçenek /F: Buchholz yerine Fore Buchholz kullan (son tur ½-½ sayılır)') : '')
+        + `<small class="muted">${ku === 'sb' ? 'En iyi/en kötü: en büyük/en küçük çarpım (rakip puanı × sonuç) toplamdan çıkarılır.' : 'En kötü 1: en düşük rakip puanı çıkarılır; en iyi: en yüksek rakip puanı çıkarılır.'} “1 Mart 2026” kutusu, bu kategorinin “Oynanmamış oyunlar” ayarıyla aynıdır.</small>`;
+    } else if (ku === 'aob') {
+      body = chk('tp_fore', pr.fore, 'Seçenek /F: Buchholz yerine Fore Buchholz kullan (son tur ½-½ sayılır)');
+    } else if (ku === 'wins') {
+      body = box('Birincil puan', rad('tp_p', 'mac', 'masa', 'Maç puanları', true) + rad('tp_p', 'masa', 'masa', 'Masa puanları', true))
+        + box('Galibiyet sayısı', rad('tp_var', 'WIN', pr.variant, 'Galibiyet Sayısı (WIN)') + rad('tp_var', 'WON', pr.variant, 'Kazanılan Oyun Sayısı (WON)') + rad('tp_var', 'BWG', pr.variant, 'Siyah ile Galibiyet Sayısı (BWG)'))
+        + box('Oyun sayısı', rad('tp_var', 'BPG', pr.variant, 'Siyah ile oynanan oyun sayısı (BPG)'))
+        + chk('tp_forfW', pr.forfWin, 'hükmenleri say') + chk('tp_bye', true, 'Tur atlama kazanç sayıldı', true);
+    }
+    A.dialog(`<h3>Eşitlik bozma ayarları</h3><p class="muted" style="margin-top:0"><b>${nm}</b></p>${body}
+      <div class="row tight" style="margin-top:12px"><button class="b" id="tp_ok">Tamam</button><button class="b sec" data-close>İptal</button></div>`, d => {
+      $('#tp_ok', d).onclick = () => {
+        const v = (id) => { const e = d.querySelector('input[name="' + id + '"]:checked'); return e ? e.value : null; };
+        const on = (id) => { const e = d.querySelector('#' + id); return !!(e && e.checked); };
+        const q = {};
+        if (ku === 'directfide') q.forfP = on('tp_forfP');
+        else if (ku === 'buchc1' || ku === 'sb') {
+          q.best = +v('tp_best') || 0; q.worst = +v('tp_worst') || 0; q.forfP = on('tp_forfP'); if (ku === 'buchc1') q.fore = on('tp_fore');
+          if (on('tp_v26')) c.settings.tbUnplayed = 'fide2026'; else if (c.settings.tbUnplayed === 'fide2026') c.settings.tbUnplayed = 'sm';
+        } else if (ku === 'aob') q.fore = on('tp_fore');
+        else if (ku === 'wins') { q.variant = v('tp_var') || 'WIN'; q.forfWin = on('tp_forfW'); }
+        c.settings.tbParams = c.settings.tbParams || {}; c.settings.tbParams[ku] = Object.assign({}, E.TB_PARAM_DEFS[ku].def, q);
+        tbUI.us = ku; A.save(); d.close(); A.render();
+      };
+    });
+  });
+  ACT.tbReset = guard(() => { const c = CAT(); tbUI.us = ''; tbUI.av = ''; c.settings[tbKey(c)] = E.DEFAULT_TB[M.sysOf(c)].slice(); c.settings.tbParams = E.defaultTbParams(); A.save(); A.render(); });
 
   /* ============================================================= SPORCULAR */
   /* Sporcu tablosunda gösterilecek sütunlar (kullanıcı seçer; bu cihazda saklanır) */
@@ -641,7 +691,7 @@
     <div class="tblw"><table class="st"><tr><th class="n">Sıra</th><th class="n ph">B.No</th><th class="c-nm">Soyad Ad</th><th class="ph">Kulüp</th><th class="n ph2">UKD/ELO</th><th class="n">Puan</th>${hasRes ? '<th class="n" title="Doğrudan karşılaşma: eş puanlıların tümü birbiriyle oynamışsa aralarındaki sonuç (SM: Res.)">Res.</th>' : ''}${cols.map(k => `<th class="n" title="${esc(E.TB_DEFS[k].name)}">${E.TB_DEFS[k].short}</th>`).join('')}<th class="n" title="Çekilen sporcuya ödül verilmez">Ödül</th></tr>
     ${rows.map(r => { const wd = r.p.status === 'withdrawn'; const pz = wd ? '' : ++prize; return `<tr class="${wd ? 'out' : ''}"><td class="n"><b>${r.tied ? "" : r.rank}</b></td><td class="n ph">${r.p.no}</td><td class="c-nm"><b>${esc(nmt(r.p))}</b>${r.p.female ? ' <span class="pill gray">K</span>' : ''}${wd ? ` <span class="pill err">çekildi${r.p.wdFrom ? ' (' + r.p.wdFrom + '. turdan)' : ''}</span>` : ''}</td><td class="ph" title="${esc(r.p.club)}">${esc(clubS(r.p.club))}</td><td class="n ph2">${rtg(r.p)}</td><td class="n"><b>${fmt(r.pts)}</b></td>${hasRes ? `<td class="n">${fmt(r.res) || 0}</td>` : ''}
       ${cols.map(k => `<td class="n">${k === 'fide86' ? fmt(r.tb.buchc1) + '/' + fmt(r.tb.buch) : ['avgr', 'avgrc1', 'apro', 'appo'].includes(k) ? fmt(r.tb[k], 1) : fmt(r.tb[k])}</td>`).join('')}<td class="n">${pz}</td></tr>`; }).join('')}</table></div>
-    <p class="muted" style="margin-top:8px">Eşitlik bozma sırası: ${order.map((k, i) => `${i + 1}) ${E.TB_DEFS[k].name}`).join(' → ')}. Oynanmayan turlar için sanal rakip uygulaması kullanılır; ayarlanmış puanda oynanmayan her tur ½ sayılır.</p></div>`;
+    <p class="muted" style="margin-top:8px">Eşitlik bozma sırası: ${order.map((k, i) => `${i + 1}) ${E.TB_DEFS[k].name}${tbLab(k, c)}`).join(' → ')}. Oynanmayan turlar için sanal rakip uygulaması kullanılır; ayarlanmış puanda oynanmayan her tur ½ sayılır.</p></div>`;
   }
   const roundSel = (c, cr, upto) => Array.from({ length: cr }, (_, i) => `<option value="${i + 1}" ${upto === i + 1 ? 'selected' : ''}>${i + 1}. tur sonrası</option>`).join('');
   function vStand(tn, c) {

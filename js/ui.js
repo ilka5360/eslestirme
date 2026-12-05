@@ -41,6 +41,8 @@
   });
   A.download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800); };
   A.pickFile = (accept, cb) => { const i = $('#fileIn'); i.accept = accept; i.value = ''; i.onchange = () => { if (i.files[0]) cb(i.files[0]); }; i.click(); };
+  /** Birden çok dosya seçtirir: cb(File[]) — dosya sırası seçim sırasıdır. */
+  A.pickFiles = (accept, cb) => { const i = $('#fileIn'); i.accept = accept; i.multiple = true; i.value = ''; i.onchange = () => { i.multiple = false; if (i.files.length) cb([...i.files]); }; i.click(); };
 
   /** data-act="isim" data-a="arg" olay bağlama. Dosya girdisi: change; sürükle-bırak: data-drop="isim". */
   A.bind = (rootEl) => {
@@ -135,6 +137,8 @@ document.addEventListener('change', (e) => { const c = e.target; if (c && c.data
   });
   A.download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800); };
   A.pickFile = (accept, cb) => { const i = $('#fileIn'); i.accept = accept; i.value = ''; i.onchange = () => { if (i.files[0]) cb(i.files[0]); }; i.click(); };
+  /** Birden çok dosya seçtirir: cb(File[]) — dosya sırası seçim sırasıdır. */
+  A.pickFiles = (accept, cb) => { const i = $('#fileIn'); i.accept = accept; i.multiple = true; i.value = ''; i.onchange = () => { i.multiple = false; if (i.files.length) cb([...i.files]); }; i.click(); };
 
   /** data-act="isim" data-a="arg" olay bağlama. Dosya girdisi: change; sürükle-bırak: data-drop="isim". */
   A.bind = (rootEl) => {

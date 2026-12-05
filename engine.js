@@ -858,6 +858,35 @@
     kashdan:  { name: 'Kashdan (galibiyet 4, beraberlik 2, mağlubiyet 1, oynamadan alınan puan 2)', short: 'Kas', desc: 'Kashdan: galibiyet 4, beraberlik 2, mağlubiyet 1, oynamadan alınan puan 2 sayılır; oynamayan 0.' },
   };
 
+  /* ---- Eşitlik bozma parametreleri (Swiss-Manager "Parametre değiştir" ekranları) ----
+   * settings.tbParams[anahtar] varsa o ölçüt parametreli hesaplanır; yoksa (eski kayıtlar) önceki davranış aynen korunur.
+   * directfide: forfP  → /P: hükmenle bitmiş oyunlar, eşlenen rakibe karşı oynanmış sayılır (doğrudan karşılaşmada)
+   * buchc1 (Buchholz) : best/worst → hesaba alınmayan en iyi / en kötü sonuç sayısı (0-2); forfP → /P; fore → /F (Fore Buchholz)
+   * sb (Sonneborn-B.) : best/worst (en büyük / en küçük çarpım atılır); forfP → /P
+   * aob               : fore → /F (rakiplerin Fore Buchholz ortalaması)
+   * wins              : variant WIN | WON | BWG | BPG; forfWin → hükmen galibiyetler sayılır
+   * "1 Mart 2026'dan geçerli" kutusu settings.tbUnplayed ('fide2026' ↔ 'sm') ile aynıdır; ağırlık = masa puanları (sabit). */
+  const TB_PARAM_DEFS = {
+    directfide: { def: { forfP: true } },
+    buchc1:     { def: { best: 0, worst: 1, forfP: false, fore: false } },
+    sb:         { def: { best: 0, worst: 0, forfP: false } },
+    aob:        { def: { fore: false } },
+    wins:       { def: { variant: 'WIN', forfWin: true } },
+  };
+  const tbParamsOf = (settings, key) => ((settings && settings.tbParams && settings.tbParams[key] && TB_PARAM_DEFS[key]) ? Object.assign({}, TB_PARAM_DEFS[key].def, settings.tbParams[key]) : null);
+  function defaultTbParams() { const o = {}; for (const k of Object.keys(TB_PARAM_DEFS)) o[k] = Object.assign({}, TB_PARAM_DEFS[k].def); return o; }
+  /** Parametrelerin kısa özeti (listede ölçüt adının yanında): örn. "(0,1)", "(WIN,P)". */
+  function tbParamLabel(key, pr) {
+    if (!TB_PARAM_DEFS[key]) return '';
+    const q = Object.assign({}, TB_PARAM_DEFS[key].def, pr || {});
+    if (key === 'directfide') return q.forfP ? '(P)' : '(-)';
+    if (key === 'buchc1') return '(' + q.best + ',' + q.worst + (q.forfP ? ',P' : '') + (q.fore ? ',F' : '') + ')';
+    if (key === 'sb') return '(' + q.best + ',' + q.worst + (q.forfP ? ',P' : '') + ')';
+    if (key === 'aob') return q.fore ? '(F)' : '(-)';
+    if (key === 'wins') return '(' + q.variant + (q.forfWin ? ',P' : '') + ')';
+    return '';
+  }
+
 
   /* ---- Madde 16 (FIDE Arbiter Manual 2026 C.07) saf yardımcıları ---- */
   /** hist (buildHistory) -> her oyuncu için sınıflandırılmış kayıtlar:
@@ -1104,6 +1133,50 @@
       TB.get(p.id).aob = pl.length ? pl.reduce((s, x) => s + (isBerg || fide || f26 ? TB.get(x.opp).buch : TB.get(x.opp).buchOwn), 0) / pl.length : 0;
     }
 
+    /* ---- Parametreli ölçütler: yalnız settings.tbParams'ta kayıtlı olanlar (eski kayıtlar etkilenmez) ---- */
+    const stg = state.settings || {};
+    {
+      const forf = (x) => x.kind === 'fwin' || x.kind === 'floss';
+      const F26b = F26 || f26build((id) => pts.get(id));
+      const adjOf = (src, id) => (src ? src.get(id).adj : oppPts(id));
+      const base = (p, pr) => {                          // katkı listesi: Madde 16 / Swiss-Manager (oyun durumuna göre) ya da Fore (son tur ½-½)
+        let src = pr.fore ? FBm : (f26 ? F26b : null), items = pr.fore ? FBm.get(p.id).items : oppVals.get(p.id);
+        if (pr.forfP) items = items.map(o => (forf(o) && o.opp != null) ? Object.assign({}, o, { v: adjOf(src, o.opp), played: true, vur: false }) : o);
+        return { items, c26: !!(pr.fore || f26) };
+      };
+      for (const key of (opts.order || [])) {
+        const pr = tbParamsOf(stg, key); if (!pr) continue;
+        if (key === 'buchc1' || key === 'sb') {
+          const w = Math.max(0, Math.min(2, +pr.worst || 0)), bst = Math.max(0, Math.min(2, +pr.best || 0));
+          for (const p of state.players) {
+            const t = TB.get(p.id), b = base(p, pr), it = b.items;
+            if (key === 'buchc1') {
+              if (it.length <= w + bst) { t.buchc1 = 0; continue; }
+              if (b.c26) t.buchc1 = sumv(dropMax(cutLeast(it, w), bst).map(o => o.v));
+              else { const a = asc(it.map(o => o.v)); t.buchc1 = sumv(a.slice(w, a.length - bst)); }
+            } else {
+              const full = it.reduce((a, o) => a + o.res * o.v, 0);
+              if (it.length <= w + bst) { t.sb = w + bst === 0 ? full : 0; continue; }
+              if (w === 1 && bst === 0 && b.c26) t.sb = full - sbCut26(it);
+              else { const a = asc(it.map(o => o.res * o.v)); t.sb = sumv(a.slice(w, a.length - bst)); }
+            }
+          }
+        } else if (key === 'aob') {
+          if (!pr.fore) continue;
+          for (const p of state.players) { const pl = hist.get(p.id).filter(x => x.played); TB.get(p.id).aob = pl.length ? pl.reduce((s2, x) => s2 + TB.get(x.opp).fb, 0) / pl.length : 0; }
+        } else if (key === 'wins') {
+          for (const p of state.players) {
+            const h = hist.get(p.id), t = TB.get(p.id), win = (x) => x.pts === 1;
+            t.wins = pr.variant === 'WON' ? h.filter(x => win(x) && (x.kind === 'game' || (pr.forfWin && x.kind === 'fwin'))).length
+              : pr.variant === 'BWG' ? h.filter(x => win(x) && x.kind === 'game' && x.color === 'B').length
+              : pr.variant === 'BPG' ? t.bpg
+              : h.filter(x => win(x) && (x.kind === 'game' || x.kind === 'bye' || (pr.forfWin && x.kind === 'fwin'))).length;
+          }
+        }
+      }
+    }
+    const tpDE = tbParamsOf(stg, 'directfide'), deForfOn = tpDE ? !!tpDE.forfP : b26;   // DE: hükmenli oyun sayılsın mı (/P)
+
     // doğrudan karşılaşma (grup içi)
     function directEncounter(group, strict) {
       const ids = new Set(group.map(g => g.p.id));
@@ -1111,7 +1184,7 @@
       const met = new Map(group.map(g => [g.p.id, new Set()]));
       for (const g of group) {
         for (const x of hist.get(g.p.id)) {
-          if ((x.played || (b26 && isForf(x))) && ids.has(x.opp)) { res.set(g.p.id, res.get(g.p.id) + x.pts); met.get(g.p.id).add(x.opp); }
+          if ((x.played || (deForfOn && isForf(x))) && ids.has(x.opp)) { res.set(g.p.id, res.get(g.p.id) + x.pts); met.get(g.p.id).add(x.opp); }
         }
       }
       // tüm eş puanlılar birbiriyle oynamış olmalı
@@ -1122,7 +1195,7 @@
     function leaderByDE(group) {
       const d = directEncounter(group, false), ids = group.map(g => g.p.id);
       const pairs = [];   // oynanmamış çiftler
-      const metSet = new Set(); group.forEach(g => hist.get(g.p.id).forEach(x => { if ((x.played || (b26 && isForf(x))) && ids.includes(x.opp)) metSet.add(g.p.id + '|' + x.opp); }));
+      const metSet = new Set(); group.forEach(g => hist.get(g.p.id).forEach(x => { if ((x.played || (deForfOn && isForf(x))) && ids.includes(x.opp)) metSet.add(g.p.id + '|' + x.opp); }));
       for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) if (!metSet.has(ids[a] + '|' + ids[b])) pairs.push([a, b]);
       const base = ids.map(id => d.get(id));
       if (pairs.length <= 10) {
@@ -1220,7 +1293,7 @@
 
   const API = {
     sortStartingList, startRating, buildHistory, colorInfo, pairSwiss, assignColors,
-    bergerTable, computeStandings, resultPoints, colorFor, explainNot, TB_DEFS, DEFAULT_TB, OLD_DEFAULT_TB, totalPoints, isForfeit,
+    bergerTable, computeStandings, resultPoints, colorFor, explainNot, TB_DEFS, TB_PARAM_DEFS, tbParamsOf, defaultTbParams, tbParamLabel, DEFAULT_TB, OLD_DEFAULT_TB, totalPoints, isForfeit,
     _t: { tableCmp, floatMark, floatMarks, f26Records, f26Contribs, cutLeast, dropMax, sbCut26 },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
