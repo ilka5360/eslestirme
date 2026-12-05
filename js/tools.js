@@ -14,6 +14,7 @@
   window.addEventListener('afterprint', () => A.clearPrint());
 
   function toolHead(ctx, title, sub) {
+    if (ctx.embed && ctx.tn) return `<h2>${title}</h2>${sub || ''}`;   // turnuva içi sekme: turnuva seçici/geri bağlantısı gerekmez
     const db = A.db(), list = Object.values(db.tournaments).sort((a, b) => (b.info.date || '').localeCompare(a.info.date || '') || b.created - a.created);
     const tlist = ['sorgu', 'kart'].includes(A.route().name) ? Object.values(db.teams || {}).sort((a, b) => (b.created || 0) - (a.created || 0)) : [];
     const name = A.route().name;

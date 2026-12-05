@@ -533,3 +533,13 @@ input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.2em}
   #nav a span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
   #nav a .ic{width:20px;height:20px}
 }
+/* v144: Yardım, UKD/ELO, Kurallar mobilde üst menüde */
+.nav2{display:none}
+@media (max-width:760px){
+  .nav2{display:flex;gap:0;margin-left:auto;align-items:center;min-width:0}
+  .nav2 a .ic{width:16px;height:16px}
+  .nav2 a{display:flex;align-items:center;gap:3px;color:#d7f5e0;text-decoration:none;padding:6px 5px;border-radius:9px;font-size:11px;white-space:nowrap}
+  .nav2 a.on{background:#fff;color:var(--g);font-weight:600}
+  #nav a.tp{display:none}
+  .themebtn{margin-left:0}
+}

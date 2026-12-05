@@ -378,7 +378,7 @@
   function categorize(players, o) {
     o = o || {};
     const ages = (o.ageMaxes || []).slice().sort((a, b) => a - b);
-    const ref = o.refYear || new Date().getFullYear();
+    const ref = o.refYear || R.seasonYear('');
     const stay = o.stay || new Set();
     const grMap = new Map(), ageMap = new Map(ages.map(m => [m, []]));
     let noBirth = 0;
@@ -441,7 +441,7 @@
   }
   /** Mevcut kategorilerden yaşa uyan sporcuları hedef kategoriye taşır/kopyalar (yalnız eşleştirmesi başlamamışlar). */
   function pullByAge(tn, cat, o) {
-    const ref = o.refYear || +String(tn.info.date).slice(0, 4) || new Date().getFullYear();
+    const ref = o.refYear || tn.info.refYear || R.seasonYear(tn.info.date);
     let cnt = 0;
     if (cat.rounds.length) throw new Error('Hedef kategoride eşleştirme yapılmış.');
     const have = new Set(cat.players.map(p => p.kisiId));
