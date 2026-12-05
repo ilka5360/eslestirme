@@ -499,6 +499,7 @@
     const o = Object.assign(base, c);
     o.id = ID_RE.test(String(c.id)) ? String(c.id) : uid();
     o.settings = Object.assign(newSettings(), c.settings || {});
+    if (o.settings.tbUnplayed === 'fide') o.settings.tbUnplayed = 'fide2026';   // eski “FIDE sanal rakip” seçeneği kaldırıldı
     if (!(c.settings && c.settings.tbParams && typeof c.settings.tbParams === 'object')) delete o.settings.tbParams;   // eski kayıt: parametresiz (önceki davranış korunur)
     ['tbSwiss', 'tbBerger'].forEach(k => { if (!Array.isArray(o.settings[k])) o.settings[k] = E.DEFAULT_TB[k === 'tbSwiss' ? 'swiss' : 'berger'].slice(); });
     // TSF belgesi (26/11/2026): eski varsayılan sıra ([11] vb.) olduğu gibi duruyorsa yeni varsayılana taşınır; hakemin elle değiştirdiği sıraya dokunulmaz.

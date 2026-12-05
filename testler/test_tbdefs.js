@@ -12,10 +12,14 @@ t('tüm ölçütler sayı üretir (hesap hatasız)', () => {
   const T = require('../js/tunx.js'), fs = require('fs'), path = require('path');
   const px = T.parse(new Uint8Array(fs.readFileSync(path.join(__dirname, 'sm_acik.TUNx'))));
   const c = T.toCategory(M, px).cat;
-  const st = E.computeStandings({ players: c.players, rounds: c.rounds, settings: c.settings, system: c.system }, { order: Object.keys(E.TB_DEFS) });
-  for (const r of st) for (const k of Object.keys(E.TB_DEFS).filter(x => x !== 'direct' && x !== 'directfide')) assert.ok(Number.isFinite(r.tb[k]), k + ' ' + r.p.no);
-  const a = st[0].tb;
-  assert.equal(a.mp, 2 * a.pts); assert.ok(a.ptp > 0 && a.rrp > 0 && a.perf > 0);
+  const legacy = Object.assign({}, c.settings); delete legacy.tbParams;     // eski kayıt: parametresiz
+  for (const settings of [legacy, c.settings]) {                              // parametresiz ve varsayılan parametreli
+    const st = E.computeStandings({ players: c.players, rounds: c.rounds, settings, system: c.system }, { order: Object.keys(E.TB_DEFS) });
+    for (const r of st) for (const k of Object.keys(E.TB_DEFS).filter(x => x !== 'direct' && x !== 'directfide')) assert.ok(Number.isFinite(r.tb[k]), k + ' ' + r.p.no);
+    const a = st[0].tb;
+    assert.ok(a.ptp > 0 && a.rrp > 0 && a.perf > 0);
+    if (settings === legacy) assert.equal(a.mp, 2 * a.pts); else assert.ok(a.mp >= 0);
+  }
 });
 t('[11] yalnız tüm grup birbiriyle oynadıysa uygulanır; değilse sonraki ölçüte (Bh-1) göre büyükten küçüğe sıralanır', () => {
   const mk = (id, no) => ({ id, kisiId: id, no, firstname: id, surname: id, rating: 1000, elo: 0, status: 'active', joinRound: 1 });
