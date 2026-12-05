@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const RES = { 1: '1-0', 2: '1/2', 3: '0-1', 4: '+-', 5: '-+', 6: '--' };
-  const NAME_RE = /^[A-ZÇĞİÖŞÜ .'\-a-zçğıöşü]+$/;
+  const NAME_RE = /^[A-ZÇĞİÖŞÜ .'\-a-zçğıöşü]+( \(\d{1,4}\))?$/;   // SM ayırt etmek için soyadına “ (2019)” gibi ek yazabilir
   const TC_RE_LEN = 11;
 
   function parse(buf) {

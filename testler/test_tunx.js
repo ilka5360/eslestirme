@@ -17,6 +17,13 @@ for (const [dosya, ad, n, tur, tempo, sistem] of [['sm_kiz.TUNx', 'YURTLİG SATR
     assert.equal(st.length || (st.rows || []).length, n);
   });
 }
+t('soyadında (2019) gibi ek olan sporcular (8 yaş): 34 sporcu, ad/soyad ve UKD doğru', () => {
+  const px = T.parse(new Uint8Array(fs.readFileSync(path.join(__dirname, 'sm_8yas.TUNx'))));
+  assert.equal(px.players.length, 34);
+  const a = px.players[15], b = px.players[33];
+  assert.deepEqual([a.surname, a.firstname, a.elo, a.rating, a.birthDate], ['UZUN (2019)', 'GÜNALP', 0, 1004, '2019-06-04']);
+  assert.deepEqual([b.surname, b.firstname, b.elo, b.rating], ['UZUN (2020)', 'GÜNALP', 0, 0]);
+});
 const O = require('../js/tunxout.js');
 for (const dosya of ['sm_kiz.TUNx', 'sm_acik.TUNx']) {
   const px = T.parse(new Uint8Array(fs.readFileSync(path.join(__dirname, dosya)))), c = T.toCategory(M, px).cat;
