@@ -24,21 +24,22 @@
     <div class="row noprint" style="gap:6px;margin-bottom:8px">${[['', t.groupId ? 'Kategori bilgileri' : 'Turnuva bilgileri'], ['takimlar', 'Takımlar'], ['esame', 'Maça çıkış listesi'], ['tur', 'Turlar'], ['cikti', 'Çıktılar']].map(([k, l]) => `<a class="b ${on === k ? '' : 'sec'} sm" href="#/takim/${t.id}${k ? '/' + k : ''}">${l}</a>`).join('')}<a class="b sec sm" href="#/kart/${t.id}">Kartlar</a><a class="b sec sm" href="#/sorgu/${t.id}">UKD/ELO</a></div>${A.tmArchBanner(t)}`;
 
   function list() {
-    const allT = Object.values(teamsDB()).sort((a, b) => (b.created || 0) - (a.created || 0)), arch = A.tmGroups(st => st === 'arsiv').length, hide = new Set(A.tmGroups(st => st === 'arsiv').flatMap(g => g.ms.map(m => m.id)));
-    const all = allT.filter(t => !hide.has(t.id)), gids = [];
-    all.forEach(t => { if (t.groupId && !gids.includes(t.groupId)) gids.push(t.groupId); });
-    const cnt = (t) => `${t.teams.length} takım · ${t.teams.reduce((n, m) => n + m.players.length, 0)} sporcu`;
-    const groups = gids.map(g => { const ms = members(g); if (!ms.length) return ''; const f = ms[0];
-      return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0"><a href="#/takim/grup/${g}">${esc(mainName(f))}</a></h3><span class="row tight">${A.tmStatusPill(A.tmStatusOf(ms))}<button class="b sm sec" data-act="tmBackup" data-a="${g}">Yedek</button><button class="b sm sec" data-act="tmSetSt" data-a="${g}|arsiv">Arşive taşı</button><button class="b sm sec" data-act="tmDelGroup" data-a="${g}">Tümünü sil</button></span></div>
+    const STF = A.stState.tm, gs = A.tmGroups(), cnt = { aktif: 0, tamamlandi: 0, arsiv: 0 }; gs.forEach(g => { cnt[g.st]++; });
+    const F = STF.f, stamp = (g) => Math.max.apply(null, g.ms.map(m => (g.st === 'arsiv' ? m.archivedAt : g.st === 'tamamlandi' ? m.completedAt : m.created) || m.updated || m.created || 0));
+    const lst = gs.filter(g => g.st === F).sort((a, b) => stamp(b) - stamp(a));
+    const cntT = (t) => `${t.teams.length} takım · ${t.teams.reduce((n, m) => n + m.players.length, 0)} sporcu`;
+    const card = (g) => { const ms = g.ms, f = ms[0], grp = !!(f.groupId && members(f.groupId).length), key = g.key;
+      return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h3 style="margin:0"><a href="#/takim/${grp ? 'grup/' + key : f.id + '/bilgi'}">${esc(grp ? mainName(f) : f.info.name)}</a></h3><span class="row tight">${A.tmStatusPill(g.st)}<button class="b sm sec" data-act="tmBackup" data-a="${key}">Yedek</button>${g.st === 'arsiv' ? `<button class="b sm sec" data-act="tmSetSt" data-a="${key}|aktif">Arşivden çıkar</button>` : `<button class="b sm sec" data-act="tmSetSt" data-a="${key}|arsiv">Arşive taşı</button>`}${grp ? `<button class="b sm sec" data-act="tmDelGroup" data-a="${key}">Tümünü sil</button>` : `<button class="b sm sec" data-act="tmDel" data-a="${f.id}">Sil</button>`}</span></div>
         <div class="muted">${esc(Tm.trDate(f.info.date))}${f.info.place ? ' · ' + esc(f.info.place) : ''}</div>
-        <div class="tblw"><table><tr><th>Kategori</th><th>Takım / sporcu</th><th>Durum</th><th></th></tr>${ms.map(m => `<tr><td><a href="#/takim/${m.id}">${esc(m.info.kategori || m.info.name)}</a></td><td>${cnt(m)}</td><td>${m.started ? m.rounds.length + '/' + m.settings.rounds + ' tur' : 'başlamadı'}</td><td><button class="b sm sec" data-act="tmDel" data-a="${m.id}">Sil</button></td></tr>`).join('')}</table></div></div>`; }).join('');
-    const single = all.filter(t => !t.groupId || !members(t.groupId).length);
-    return `<h2>Takım turnuvaları</h2>${arch ? `<p class="muted noprint">Arşivde ${arch} takım turnuvası var: <a href="#/arsiv">Arşiv sayfasını aç</a></p>` : ''}
+        <div class="tblw"><table><tr><th>Kategori</th><th>Takım / sporcu</th><th>Durum</th><th></th></tr>${ms.map(m => `<tr><td><a href="#/takim/${m.id}">${esc(grp ? (m.info.kategori || m.info.name) : m.info.name)}</a></td><td>${cntT(m)}</td><td>${m.started ? m.rounds.length + '/' + m.settings.rounds + ' tur' : 'başlamadı'}</td><td>${grp ? `<button class="b sm sec" data-act="tmDel" data-a="${m.id}">Sil</button>` : ''}</td></tr>`).join('')}</table></div></div>`; };
+    return `<h2>Takım turnuvaları</h2>
+    ${A.statCards('tm', cnt)}
     <div class="card"><h3>Yeni takım turnuvası</h3><p class="muted" style="margin-top:0">Yönerge PDF’sinden turnuva bilgilerini, kategorileri ve zaman çizelgesini alın; takımları ve sporcuları Excel’den ya da elle ekleyin. Her kategori ana turnuvanın altında ayrı yönetilir.</p>
       <a class="b" href="#/takim/yeni">+ Yeni takım turnuvası</a></div>
-    ${groups}${single.length ? `<div class="card"><div class="tblw"><table><tr><th>Turnuva</th><th>Takım</th><th>Sporcu</th><th></th></tr>${single.map(t => `<tr><td><a href="#/takim/${t.id}/bilgi">${esc(t.info.name)}</a></td><td>${t.teams.length}</td><td>${t.teams.reduce((n, m) => n + m.players.length, 0)}</td><td><button class="b sm sec" data-act="tmDel" data-a="${t.id}">Sil</button></td></tr>`).join('')}</table></div></div>` : ''}${all.length ? '' : '<div class="note">Henüz takım turnuvası yok.</div>'}`;
+    <h3>${A.stTitle('tm')} <small class="muted">${lst.length}</small></h3>
+    ${window.Model.pickRecent(lst, STF.all, 10).map(card).join('')}${lst.length ? '' : `<div class="note">${gs.length ? 'Bu durumda takım turnuvası yok. Yukarıdaki kartlardan başka bir durumu seçebilirsiniz.' : 'Henüz takım turnuvası yok.'}</div>`}
+    ${A.moreBtn('tm', lst.length)}`;
   }
-
   /** Ana turnuva sayfası: genel bilgiler (tüm kategoriler için ortak) + kategori listesi. */
   function mainPage(gid) {
     const ms = members(gid); if (!ms.length) return '<div class="note err">Ana turnuva bulunamadı.</div><a class="b" href="#/takim">← Takım turnuvaları</a>';
@@ -360,7 +361,13 @@
   ACT.tmUnpair = act((t) => { if (!confirm('Son tur ve girilmiş sonuçları silinsin mi?')) return; Tm.removeLastRound(t); });
   ACT.tmMatchTog = (el) => { const u = uiOf(tn_()); u.open = u.open || {}; const k = el.dataset.a; if (u.open[k]) delete u.open[k]; else u.open[k] = 1; A.render(); };
   ACT.tmMatchAll = (el) => { const t = tn_(), u = uiOf(t); u.open = {}; if (el.dataset.a === '1') t.rounds.forEach((R, ri) => R.pairings.forEach((_, i) => { u.open[(ri + 1) + '|' + i] = 1; })); A.render(); };
-  ACT.tmBoard = act((t, el) => { const [r, i, k] = el.dataset.a.split('|'), was = Tm.roundDone(t, +r); Tm.setBoard(t, +r, +i, +k, el.value); if (!was && Tm.roundDone(t, +r)) A.toast(`${r}. tur sona erdi — tüm maç sonuçları girildi.`, 6000); });
+  ACT.tmBoard = act((t, el) => { const [r, i, k] = el.dataset.a.split('|'), was = Tm.roundDone(t, +r); Tm.setBoard(t, +r, +i, +k, el.value);
+    const key = t.groupId && members(t.groupId).length ? t.groupId : t.id, ms = grpMembers(key), st = A.tmStatusOf(ms);
+    if (st === 'tamamlandi' && !ms.every(tmFin)) { setStatus(ms, 'aktif'); A.toast('Sonuç değişti: turnuva yeniden “Devam eden” listesinde', 5000); }
+    else if (st === 'aktif' && !was && Tm.roundDone(t, +r) && ms.every(tmFin)) {
+      setStatus(ms, 'tamamlandi'); const nm0 = mainName(ms[0]);
+      setTimeout(async () => { A.save(); A.render(); if (await A.ask(`“${nm0}” turnuvasının tüm kategorileri tamamlandı.\n\nTurnuva “Tamamlanan turnuvalar” listesine taşındı. İsterseniz şimdi arşive de taşıyabilirsiniz (salt okunur olur, istediğiniz zaman geri çıkarabilirsiniz).`, { title: '🏁 Turnuva tamamlandı', ok: 'Arşive taşı', no: 'Tamamlananlarda kalsın' })) { setStatus(ms, 'arsiv'); A.save(); A.toast('Turnuva arşive taşındı'); A.render(); } }, 0);
+    } else if (!was && Tm.roundDone(t, +r)) A.toast(`${r}. tur sona erdi — tüm maç sonuçları girildi.`, 6000); });
   ACT.tmLineup = act((t, el) => { const [r, id, k] = el.dataset.a.split('|'); const R = t.rounds[+r - 1], cur = (R.lineups[id] || Tm.defaultSlots(t, +r, id)).slice(); cur[+k] = el.value || null; Tm.setLineup(t, +r, id, cur); });
   ACT.tmAbsent = act((t, el) => { const cur = new Set(t.nextAbsent || []); if (el.checked) cur.add(el.dataset.a); else cur.delete(el.dataset.a); Tm.setAbsentNext(t, Array.from(cur)); });
   ACT.tmNoShow = act((t, el) => { if (!el.value) return; const [r, id] = el.dataset.a.split('|'); if (!confirm('Bu sporcu masaya çıkmadı olarak işaretlensin mi? Sonraki turlarda kadroya alınmaz; yedek yoksa takım eşlemeden çıkar.')) return; Tm.setNoShow(t, +r, id, el.value, true); });
@@ -384,7 +391,8 @@
     const root = document.createElement('div'); root.innerHTML = TO().captainCards(t, [m], Tm, rd); A.setPrint(root); A.doPrint(); };
 
   /* ---------------- durum (aktif / tamamlandı / arşiv), yedek, UKD-ELO ---------------- */
-  const ST_LBL = { aktif: 'Aktif', tamamlandi: 'Tamamlandı', arsiv: 'Arşiv' };
+  const ST_LBL = { aktif: 'Devam eden', tamamlandi: 'Tamamlandı', arsiv: 'Arşiv' };
+  const tmFin = (m) => !!(m.started && m.rounds.length && m.rounds.length >= (+m.settings.rounds || 1) && Tm.roundDone(m, m.rounds.length));
   const grpMembers = (key) => { const d = teamsDB(); if (d[key]) { const t = d[key]; return t.groupId ? members(t.groupId) : [t]; } return members(key); };
   A.tmStatusOf = (ms) => (ms.every(m => m.status === 'arsiv') ? 'arsiv' : ms.every(m => m.status !== 'aktif') ? 'tamamlandi' : 'aktif');
   A.tmGroups = (pred) => { const all = Object.values(teamsDB()), seen = new Set(), out = [];
@@ -393,9 +401,10 @@
   const setStatus = (ms, st) => ms.forEach(t => { t.status = st; t.updated = Date.now(); if (st === 'tamamlandi') t.completedAt = Date.now(); if (st === 'arsiv') t.archivedAt = Date.now(); if (st === 'aktif') { delete t.archivedAt; delete t.completedAt; } });
   /** data-a = "<turnuva|ana-turnuva kimliği>|<durum>" */
   ACT.tmSetSt = async (el) => {
-    const [key, st] = el.dataset.a.split('|'), ms = grpMembers(key); if (!ms.length || !ST_LBL[st]) return;
+    let [key, st] = el.dataset.a.split('|'); const ms = grpMembers(key); if (!ms.length || !ST_LBL[st]) return;
+    const fromArch = A.tmStatusOf(ms) === 'arsiv'; if (st === 'aktif' && fromArch && ms.every(tmFin)) st = 'tamamlandi';   // bitmiş turnuva arşivden Tamamlanan'a döner
     if (st === 'arsiv' && !(await A.ask(`“${mainName(ms[0])}” arşive taşınsın mı? Arşivdeki turnuva salt okunur olur; istediğiniz zaman geri çıkarabilirsiniz.`, { ok: 'Arşive taşı' }))) return;
-    setStatus(ms, st); A.save(); A.toast(st === 'arsiv' ? 'Arşive taşındı' : st === 'aktif' ? 'Aktif yapıldı' : 'Tamamlandı olarak işaretlendi'); A.render();
+    setStatus(ms, st); A.save(); A.toast(st === 'arsiv' ? 'Arşive taşındı' : fromArch ? 'Arşivden çıkarıldı' : st === 'aktif' ? 'Devam eden turnuvalara alındı' : 'Tamamlanan turnuvalara taşındı'); A.render();
   };
   A.tmStatusPill = (st) => ({ aktif: A.stIco('ok', 'Aktif'), tamamlandi: A.stIco('ok', 'Tamamlandı', 'warn'), arsiv: A.stIco('arch', 'Arşiv', 'gray') }[st] || '');
   A.tmStatusBox = (t, key) => { const ms = grpMembers(key || t.groupId || t.id), st = A.tmStatusOf(ms), k = key || (t.groupId && ms.length ? t.groupId : t.id);
@@ -403,7 +412,7 @@
       <button class="b sec" data-act="tmSetSt" data-a="${k}|tamamlandi" ${st === 'tamamlandi' ? 'disabled' : ''}>Tamamlandı olarak işaretle</button>
       ${st === 'arsiv' ? `<button class="b" data-act="tmSetSt" data-a="${k}|aktif">Arşivden çıkar</button>` : `<button class="b sec" data-act="tmSetSt" data-a="${k}|arsiv">Arşive taşı</button>`}
       <button class="b sec" data-act="tmBackup" data-a="${k}">Yedek indir (JSON)</button><a class="b sec" href="#/sorgu/${t.id}">UKD / ELO sorgula</a><a class="b sec" href="#/kart/${t.id}">Kartlar</a></div>
-      <p class="muted" style="margin:8px 0 0">Arşive taşınan takım turnuvası <b>Arşiv</b> sayfasında listelenir ve salt okunur olur.${ms.length > 1 ? ' Durum, ana turnuvanın tüm kategorilerine birlikte uygulanır.' : ''}</p></div>`; };
+      <p class="muted" style="margin:8px 0 0">Arşive taşınan takım turnuvası salt okunur olur; <b>Tüm turnuvalar</b> sayfasında (Takım sekmesi) ve bu sayfadaki Arşiv kartında listelenir.${ms.length > 1 ? ' Durum, ana turnuvanın tüm kategorilerine birlikte uygulanır.' : ''}</p></div>`; };
   A.tmArchBanner = (t) => t.status === 'arsiv' ? `<div class="note bn noprint"><span><b>Arşivdeki turnuva:</b> salt okunur görünüm.</span><button class="b sm" data-act="tmSetSt" data-a="${t.groupId && members(t.groupId).length ? t.groupId : t.id}|aktif">Arşivden çıkar</button></div>` : '';
   /** Takım turnuvası yedeği (ana turnuva = tüm kategoriler). data-a = ana turnuva/turnuva kimliği, boşsa tüm aktif takım turnuvaları. */
   ACT.tmBackup = (el) => {

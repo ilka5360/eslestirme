@@ -733,14 +733,17 @@
     const later = c.system === 'berger' ? c.rounds.slice(+r).some(rd => rd.pairings.some(x => x.result)) : +r < c.rounds.length;
     if (pr.result && later && !(await A.ask(`${r}. turdaki bu sonuç değiştirilecek, ancak sonraki tur(lar) bu sonuca göre ${c.system === 'berger' ? 'oynanmış' : 'eşlendirilmiş'}.\nSıralama ve sonraki tur eşlendirmeleri geçersiz kalabilir. Devam edilsin mi?`, { title: 'Eski sonuç değiştiriliyor', ok: 'Evet, değiştir', danger: true }))) return;
     const rdd = c.rounds[r - 1], was = rdd.pairings.every(x => x.result);
-    M.setResult(c, +r, +i, val); A.save(); A.render();
+    M.setResult(c, +r, +i, val);
+    { const tn0 = CT().tn; if (tn0.status === 'tamamlandi' && !allFinished(tn0)) { M.setStatus(tn0, 'aktif'); A.toast('Sonuç değişti: turnuva yeniden “Devam eden” listesinde', 5000); } }
+    A.save(); A.render();
     if (!was && rdd.pairings.every(x => x.result)) {
       /* Tur tamamlandı: otomatik yedek (uygulama içi anlık yedek; Yedek ekranından geri yüklenir) */
       const ok = await A.snap(`otomatik: ${c.name} ${r}. tur sonuçları tamam`);
       const { tn } = CT();
       if (catFinished(c)) {
-        if (allFinished(tn) && tn.status !== 'arsiv') {
-          if (await A.ask(`${c.name} kategorisinin son tur sonuçları girildi ve tüm kategoriler tamamlandı: turnuva bitmiştir.\n\n“${tn.info.name}” arşive taşınsın mı? (Salt okunur olur, istediğiniz zaman geri çıkarabilirsiniz.)`, { title: '🏁 Turnuva bitti', ok: 'Arşive taşı' })) { M.setStatus(tn, 'arsiv'); A.save(); A.toast('Turnuva arşive taşındı'); A.render(); }
+        if (allFinished(tn) && tn.status === 'aktif') {
+          M.setStatus(tn, 'tamamlandi'); A.save(); A.render();
+          if (await A.ask(`“${tn.info.name}” turnuvasının tüm kategorileri tamamlandı.\n\nTurnuva “Tamamlanan turnuvalar” listesine taşındı. İsterseniz şimdi arşive de taşıyabilirsiniz (salt okunur olur, istediğiniz zaman geri çıkarabilirsiniz).`, { title: '🏁 Turnuva tamamlandı', ok: 'Arşive taşı', no: 'Tamamlananlarda kalsın' })) { M.setStatus(tn, 'arsiv'); A.save(); A.toast('Turnuva arşive taşındı'); A.render(); }
         } else A.toast(`🏁 ${c.name} kategorisi tamamlandı.${ok ? ' Otomatik yedek alındı.' : ''}`, 5000);
       } else if (ok) A.toast(`${r}. tur sonuçları tamam – otomatik yedek alındı`);
     }
