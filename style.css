@@ -543,3 +543,10 @@ input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.2em}
   #nav a.tp{display:none}
   .themebtn{margin-left:0}
 }
+
+/* Ana sayfa / Takım: durum kartları (Devam eden · Tamamlanan · Arşiv) – tıklayınca liste süzülür */
+.stats.stf{grid-template-columns:repeat(3,1fr)}
+.stcard{appearance:none;font:inherit;text-align:left;cursor:pointer;background:#fff;color:inherit;border:1px solid var(--line);border-left:5px solid var(--bd2);border-radius:14px;box-shadow:var(--sh1);padding:10px 12px}
+.stcard b{display:block;font-size:24px;font-variant-numeric:tabular-nums}.stcard small{color:var(--mut)}
+.stcard:hover{border-color:var(--g)}.stcard.on{background:var(--g);color:#fff;border-color:var(--g)}.stcard.on small{color:#e7f5ec}
+html[data-theme=dark] .stcard{background:var(--card)}html[data-theme=dark] .stcard.on{background:var(--g)}

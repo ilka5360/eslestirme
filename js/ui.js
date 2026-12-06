@@ -32,7 +32,7 @@
     const d = document.createElement('dialog');           // her onay için ayrı öğe (close olayı karışmasın)
     d.className = 'askdlg';
     d.innerHTML = `<h3>${esc(o.title || 'Onay')}</h3><div class="askmsg">${o.html ? msg : esc(msg).replace(/\n/g, '<br>')}</div>
-      <div class="row tight" style="margin-top:14px"><button class="b ${o.danger ? 'red' : ''}" id="ask_ok">${esc(o.ok || 'Tamam')}</button><button class="b sec" id="ask_no">Vazgeç</button></div>`;
+      <div class="row tight" style="margin-top:14px"><button class="b ${o.danger ? 'red' : ''}" id="ask_ok">${esc(o.ok || 'Tamam')}</button><button class="b sec" id="ask_no">${esc(o.no || 'Vazgeç')}</button></div>`;
     document.body.appendChild(d);
     let fin = false; const done = (v) => { if (fin) return; fin = true; try { d.close(); } catch (e) {} d.remove(); res(v); };
     $('#ask_ok', d).onclick = () => done(true); $('#ask_no', d).onclick = () => done(false);
@@ -128,7 +128,7 @@ document.addEventListener('change', (e) => { const c = e.target; if (c && c.data
     const d = document.createElement('dialog');           // her onay için ayrı öğe (close olayı karışmasın)
     d.className = 'askdlg';
     d.innerHTML = `<h3>${esc(o.title || 'Onay')}</h3><div class="askmsg">${o.html ? msg : esc(msg).replace(/\n/g, '<br>')}</div>
-      <div class="row tight" style="margin-top:14px"><button class="b ${o.danger ? 'red' : ''}" id="ask_ok">${esc(o.ok || 'Tamam')}</button><button class="b sec" id="ask_no">Vazgeç</button></div>`;
+      <div class="row tight" style="margin-top:14px"><button class="b ${o.danger ? 'red' : ''}" id="ask_ok">${esc(o.ok || 'Tamam')}</button><button class="b sec" id="ask_no">${esc(o.no || 'Vazgeç')}</button></div>`;
     document.body.appendChild(d);
     let fin = false; const done = (v) => { if (fin) return; fin = true; try { d.close(); } catch (e) {} d.remove(); res(v); };
     $('#ask_ok', d).onclick = () => done(true); $('#ask_no', d).onclick = () => done(false);

@@ -31,7 +31,7 @@
       <li>Tek sayıda sporcu varsa biri o turda <b>bye</b> alır (1 puan).</li>
       <li>Yanlış eşlenen son turu, sonuç girilmediyse “Bu turu sil / yeniden eşleştir” ile geri alabilirsiniz.</li>
       <li>Önceki tura ait bir sonucu değiştirirseniz program onay ister; sıralama kendiliğinden güncellenir.</li>
-      <li>Son turun sonuçları girilince turnuvayı arşive taşımanız önerilir.</li></ul>`)}
+      <li>Son turun sonuçları girilince “Turnuva tamamlandı” uyarısı gelir ve turnuva Anasayfadaki <b>Tamamlanan</b> kartına taşınır. Anasayfada <b>Devam eden / Tamamlanan / Arşiv</b> kartlarına tıklayarak listeyi süzebilirsiniz (varsayılan son 10, “Tümü” düğmesiyle hepsi). İsterseniz turnuvayı arşive de taşıyabilirsiniz.</li></ul>`)}
     ${S('5. Sporcu çekilmesi, geç gelen, gelmeyen', `
       <ul><li><b>Sporcular › Çekilme:</b> “Sadece bu tur” (yalnız sıradaki turu atlar, 0 veya ½ puan) ya da “Bu tur ve sonraki turlar” (turnuvadan çekilir; listede ve sıralamada kalır, kalan turlarda eşleşmez).</li>
       <li>Dilekçe vermeden son turda hükmen yenik (gelmedi) sporcu, sonraki turda otomatik <b>çekilmiş</b> sayılır. Dilekçesi (mazereti) varsa eşlendirme ekranında “Dilekçesi var” ile işaretleyin; oynamaya devam eder.</li>
@@ -65,7 +65,7 @@
       <li><b>Çıktılar:</b> eşlendirme, sonuç ve sıralama listeleri; SM (.TUMx) dosyası.</li>
       <li><b>Kartlar:</b> Takım turnuvası sayfasındaki “Kartlar” düğmesi veya menüdeki Kartlar: <b>sporcu kartı</b> (yaka), <b>sporcu masa kartı</b> ve <b>okul masa kartı</b> (takım adı, takım no, seçilen turdaki masa numarası).</li>
       <li><b>UKD/ELO:</b> takım sporcularının UKD ve ELO değerlerini TSF listesi ve FIDE listesiyle günceller; turnuva başladıktan sonra değer değiştirilemez.</li>
-      <li><b>Yedek ve arşiv:</b> Takım sayfasında “Yedek indir (JSON)”; “Yedekten yükle” takım turnuvalarını da geri getirir. “Arşive taşı” turnuvayı salt okunur yapar ve Arşiv sayfasında listeler.</li></ol>
+      <li><b>Yedek ve arşiv:</b> Takım sayfasında “Yedek indir (JSON)”; “Yedekten yükle” takım turnuvalarını da geri getirir. “Arşive taşı” turnuvayı salt okunur yapar ve <b>Tüm turnuvalar</b> sayfasında (Bireysel / Takım sekmeleri) listeler; oradan “Arşivden çıkar” ile geri alınır.</li></ol>
       <p>Kurallar sayfasının “Takım turnuvası kuralları” bölümünde puanlama ve eşlendirme ayrıntıları vardır.</p>`)}
     ${S('10. Lisans', `
       <ul><li>Program kurulunca istediğiniz kadar turnuva başlatabilirsiniz. Lisanssız kullanımda her kategoride <b>ilk 3 tur</b> eşlendirilip sonuçları girilebilir; <b>4. tur ve sonrası için lisans anahtarı</b> gerekir. Bu kural web, Android ve Windows sürümlerinde aynıdır.</li>

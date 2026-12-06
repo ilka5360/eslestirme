@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 146, date: '06.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 147, date: '06.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -55,7 +55,7 @@
 
   A.after = [];
 
-  const NAV = [['home', 'Anasayfa', 'p-knight'], ['t', 'Turnuva', 'p-rook'], ['takim', 'Takım', 'p-rook'], ['arsiv', 'Arşiv', 'p-bishop'], ['sorgu', 'UKD/ELO', 'p-queen'], ['kart', 'Kartlar', 'p-king'], ['kurallar', 'Kurallar', 'p-bishop'], ['yardim', 'Yardım', 'p-queen']];
+  const NAV = [['home', 'Anasayfa', 'p-knight'], ['t', 'Turnuva', 'p-rook'], ['takim', 'Takım', 'p-rook'], ['arsiv', 'Tüm turnuvalar', 'p-bishop'], ['sorgu', 'UKD/ELO', 'p-queen'], ['kart', 'Kartlar', 'p-king'], ['kurallar', 'Kurallar', 'p-bishop'], ['yardim', 'Yardım', 'p-queen']];
   function chrome() {
     const { tn } = A.ctx();
     const cur = DB.tournaments[DB.cur] ? DB.cur : null;
@@ -193,27 +193,38 @@
   const progress = (tn) => { let d = 0, t = 0; tn.cats.forEach(c => { const tr = M.totalRounds(c); if (tr) { t += tr; d += Math.min(M.completedRounds(c), tr); } }); return t ? Math.round(d * 100 / t) : 0; };
 
   /* ============================================================= DASHBOARD */
+  /* Ana sayfa / Takım sayfası ortak: durum kartları (Devam eden / Tamamlanan / Arşiv), seçilen duruma göre son 10 kayıt + "Tümü" */
+  const STF = { t: { f: 'aktif', all: false }, tm: { f: 'aktif', all: false } };
+  A.stState = STF;
+  const ST_TTL = { aktif: 'Devam eden turnuvalar', tamamlandi: 'Tamamlanan turnuvalar', arsiv: 'Arşivdeki turnuvalar' };
+  A.statCards = (scope, c) => `<div class="stats stf" role="group" aria-label="Turnuva durumu">${[['aktif', 'Devam eden'], ['tamamlandi', 'Tamamlanan'], ['arsiv', 'Arşiv']].map(([k, l]) => `<button type="button" class="stcard ${STF[scope].f === k ? 'on' : ''}" data-act="stF" data-a="${scope}|${k}" aria-pressed="${STF[scope].f === k}"><b>${c[k]}</b><small>${l}</small></button>`).join('')}</div>`;
+  A.stTitle = (scope) => ST_TTL[STF[scope].f];
+  A.moreBtn = (scope, total) => total > 10 ? `<div style="text-align:center;margin:8px 0"><button class="b sec" data-act="stAll" data-a="${scope}">${STF[scope].all ? 'Yalnız son 10’u göster' : 'Tümü (' + total + ')'}</button></div>` : '';
+  ACT.stF = (el) => { const [sc, f] = el.dataset.a.split('|'); STF[sc].f = f; STF[sc].all = false; A.render(); };
+  ACT.stAll = (el) => { const sc = el.dataset.a; STF[sc].all = !STF[sc].all; A.render(); };
+  const stStamp = (tn) => (tn.status === 'arsiv' ? tn.archivedAt : tn.status === 'tamamlandi' ? tn.completedAt : 0) || tn.updated || tn.created || 0;
   function vHome() {
-    const all = Object.values(DB.tournaments), act = sorted().filter(t => t.status !== 'arsiv' && t.status !== 'tamamlandi'), arch = all.filter(t => t.status !== 'aktif');
-    const pl = act.reduce((s, t) => s + M.countPlayers(t), 0), kc = act.reduce((s, t) => s + t.cats.length, 0);
+    const all = Object.values(DB.tournaments), cnt = { aktif: 0, tamamlandi: 0, arsiv: 0 }; all.forEach(t => { cnt[t.status] = (cnt[t.status] || 0) + 1; });
+    const F = STF.t.f, lst = F === 'aktif' ? sorted().filter(t => t.status === 'aktif') : all.filter(t => t.status === F).sort((a, b) => stStamp(b) - stStamp(a));
     const need = all.length && (!DB.lastBackup || Date.now() - DB.lastBackup > 864e5) && DB.dirty;
     const piece = (id) => `<svg class="pc"><use href="#${id}"/></svg>`;
     let h = `<section class="hero"><div class="heroin" style="position:relative">${window.esleApp ? '<button class="b sm sec" data-act="exitApp" style="position:absolute;top:10px;right:10px" title="Anlık yedek alıp programı kapatır">⏻ Çıkış</button>' : ''}<div class="pieces" aria-hidden="true">${['p-king', 'p-queen', 'p-rook', 'p-bishop', 'p-knight', 'p-pawn'].map(piece).join('')}</div>
       <h1>Eşle</h1><p>Satranç turnuvaları için İsviçre ve Berger eşlendirme, kayıt kontrol, yaka ve masa kartları.</p>
       <div class="row tight"><a class="b big" href="#/yeni">♟ Yeni turnuva</a><button class="b sec big" data-act="impBackup">Yedekten yükle</button><button class="b sec big" data-act="impSM" title="Swiss-Manager .TUNx dosyasını (birden çok seçilebilir, tek turnuvada birleşir) al">SM dosyası al (.TUNx)</button></div></div></section>
       <p class="muted ver" style="text-align:right;margin:4px 2px 0;font-size:12px">Sürüm v${A.VERSION.no} • ${A.VERSION.date} <button class="b sm sec" data-act="chkUpd" style="margin-left:6px">Güncellemeyi denetle</button></p>
-      <div class="stats"><div><b>${act.length}</b><small>Aktif turnuva</small></div><div><b>${pl}</b><small>Sporcu</small></div><div><b>${kc}</b><small>Kategori</small></div><div><b>${arch.length}</b><small>Arşiv</small></div></div>`;
+      ${A.statCards('t', cnt)}`;
     if (need) h += `<div class="note bn"><span>${DB.lastBackup ? 'Son yedek: ' + A.ago(DB.lastBackup) + ' ve sonrasında değişiklik yapıldı.' : 'Henüz yedek almadınız.'} Tarayıcı verisi silinirse turnuvalar kaybolur.</span><button class="b sm" data-act="backup">Yedek al</button></div>`;
     if (wizHasData() && (W.raw.length || W.manual.length || W.step > 1)) h += `<div class="note info bn"><span><b>Yarım kalan turnuva:</b> “${esc(W.info.name || 'adsız')}” (${W.raw.length + W.manual.length} sporcu, ${W.step}. adım)</span><span class="row tight"><a class="b sm" href="#/yeni">Devam et</a>${A.ib('wiDrop', null, 'del', 'Yarım kalan turnuvayı sil', 'red')}</span></div>`;
-    h += `<p class="muted" style="margin:6px 2px;font-size:12px;text-align:right"><a href="#/lisans">Lisans ve cihaz kodu</a></p><h2>Aktif turnuvalar</h2>`;
-    if (!act.length) h += `<div class="empty board"><div><h3>${all.length ? 'Aktif turnuva yok' : 'İlk turnuvanı oluştur'}</h3><p class="muted">Sporcu kayıt Excel’ini yükleyin; kategoriler ve sporcular otomatik oluşur.</p><a class="b big" href="#/yeni">Turnuva oluştur</a></div></div>`;
-    act.forEach(tn => {
+    h += `<p class="muted" style="margin:6px 2px;font-size:12px;text-align:right"><a href="#/lisans">Lisans ve cihaz kodu</a></p><h2>${ST_TTL[F]} <small class="muted">${lst.length}</small></h2>`;
+    if (!lst.length) h += `<div class="empty board"><div><h3>${all.length ? (F === 'aktif' ? 'Devam eden turnuva yok' : F === 'tamamlandi' ? 'Tamamlanan turnuva yok' : 'Arşivde turnuva yok') : 'İlk turnuvanı oluştur'}</h3><p class="muted">${all.length ? 'Yukarıdaki kartlardan başka bir durumu seçebilirsiniz.' : 'Sporcu kayıt Excel’ini yükleyin; kategoriler ve sporcular otomatik oluşur.'}</p>${F === 'aktif' || !all.length ? '<a class="b big" href="#/yeni">Turnuva oluştur</a>' : ''}</div></div>`;
+    M.pickRecent(lst, STF.t.all, 10).forEach(tn => {
       h += `<div class="card tcard"><div class="tc-top"><div><h3 style="margin:0"><a href="#/t/${tn.id}">${esc(tn.info.name)}</a> ${statusPill(tn)}</h3>
         <div class="muted">${esc(fmtDate(tn.info.date))}${tn.info.place ? ' · ' + esc(tn.info.place) : ''} · ${M.countPlayers(tn)} sporcu</div></div>
-        <div class="row tight"><a class="b" href="#/t/${tn.id}">Aç</a><button class="b sec" data-act="tnMenu" data-a="${tn.id}" aria-label="Diğer işlemler">⋯</button></div></div>
+        <div class="row tight"><a class="b" href="#/t/${tn.id}">Aç</a>${tn.status === 'arsiv' ? `<button class="b sec" data-act="setSt" data-a="${tn.id}|aktif">Arşivden çıkar</button>` : ''}<button class="b sec" data-act="tnMenu" data-a="${tn.id}" aria-label="Diğer işlemler">⋯</button></div></div>
         <div class="chips">${tn.cats.map(catLine).join('') || '<span class="muted">Kategori yok</span>'}</div>
         <div class="bar" title="İlerleme %${progress(tn)}"><i style="width:${progress(tn)}%"></i></div></div>`;
     });
+    h += A.moreBtn('t', lst.length);
     h += vData();
     return h;
   }
@@ -221,17 +232,19 @@
     const tn = DB.tournaments[el.dataset.a]; if (!tn) return;
     A.dialog(`<h3>${esc(tn.info.name)}</h3><div class="stack">
       <button class="b sec" data-act="dupT" data-a="${tn.id}">Kopyala (yalnız sporcular/ayarlar)</button>
-      <button class="b sec" data-act="setSt" data-a="${tn.id}|tamamlandi">Tamamlandı olarak işaretle</button>
-      <button class="b sec" data-act="setSt" data-a="${tn.id}|arsiv">Arşive taşı</button>
+      ${tn.status !== 'tamamlandi' ? `<button class="b sec" data-act="setSt" data-a="${tn.id}|tamamlandi">Tamamlandı olarak işaretle</button>` : `<button class="b sec" data-act="setSt" data-a="${tn.id}|aktif">Devam ediyor olarak işaretle</button>`}
+      ${tn.status === 'arsiv' ? `<button class="b sec" data-act="setSt" data-a="${tn.id}|aktif">Arşivden çıkar</button>` : `<button class="b sec" data-act="setSt" data-a="${tn.id}|arsiv">Arşive taşı</button>`}
       <button class="b sec" data-act="backup" data-a="${tn.id}">Yedek indir (JSON)</button>
       <button class="b red" data-act="delT" data-a="${tn.id}">Sil…</button><button class="b sec" data-close>Kapat</button></div>`, d => A.bind(d));
   };
   ACT.setSt = async (el) => {
-    const [id, st] = el.dataset.a.split('|'); const tn = DB.tournaments[id];
+    let [id, st] = el.dataset.a.split('|'); const tn = DB.tournaments[id];
     if (st === 'arsiv' && !(await A.ask(`“${tn.info.name}” arşive taşınsın mı? Arşivdeki turnuva salt okunur olur; istediğiniz zaman geri çıkarabilirsiniz.`, { ok: 'Arşive taşı' }))) return;
-    M.setStatus(tn, st); A.save(); $('#dlg').open && $('#dlg').close(); A.toast(st === 'arsiv' ? 'Arşive taşındı' : st === 'aktif' ? 'Aktif yapıldı' : 'Tamamlandı olarak işaretlendi'); A.render();
+    const fromArch = tn.status === 'arsiv';
+    if (st === 'aktif' && fromArch && M.allDone(tn)) st = 'tamamlandi';   // arşivden çıkan, bitmiş turnuva Tamamlanan listesine döner
+    M.setStatus(tn, st); A.save(); $('#dlg').open && $('#dlg').close(); A.toast(st === 'arsiv' ? 'Arşive taşındı' : fromArch ? 'Arşivden çıkarıldı' : st === 'aktif' ? 'Devam eden turnuvalara alındı' : 'Tamamlanan turnuvalara taşındı'); A.render();
   };
-  ACT.unarchive = () => { const { tn } = A.ctx(); M.setStatus(tn, 'aktif'); A.save(); A.toast('Arşivden çıkarıldı'); A.render(); };
+  ACT.unarchive = () => { const { tn } = A.ctx(); M.setStatus(tn, M.allDone(tn) ? 'tamamlandi' : 'aktif'); A.save(); A.toast('Arşivden çıkarıldı'); A.render(); };
   ACT.dupT = (el) => {
     const s = M.clone(DB.tournaments[el.dataset.a]); const tn = M.newTournament(s.info); tn.info.name += ' (kopya)'; tn.assets = {};
     tn.cats = s.cats.map(c => { const n = M.newCategory(c.name, c); n.settings = c.settings; n.settings.roundsManual = c.settings.roundsManual; n.schedule = c.schedule; M.addPlayers(n, c.players.map(p => { const q = M.newPlayer(Object.assign({}, p, { id: undefined })); q.kisiId = p.kisiId; return q; })); return n; });
@@ -413,34 +426,39 @@
   ACT.unlinkDb = async () => { await S.fsUnlink(); A.render(); };
 
   /* ============================================================= ARŞİV */
-  let archF = 'all', archQ = '';
+  let archF = 'arsiv', archQ = '', archTab = 't';
   function vArsiv() {
-    let l = sorted().filter(t => t.status !== 'aktif');
-    let tg = A.tmGroups ? A.tmGroups(st => st !== 'aktif') : [];
-    const counts = { all: l.length + tg.length, tamamlandi: l.filter(t => t.status === 'tamamlandi').length + tg.filter(g => g.st === 'tamamlandi').length, arsiv: l.filter(t => t.status === 'arsiv').length + tg.filter(g => g.st === 'arsiv').length };
-    if (archF !== 'all') { l = l.filter(t => t.status === archF); tg = tg.filter(g => g.st === archF); }
-    if (archQ) { const q = archQ.toLocaleLowerCase('tr'); l = l.filter(t => (t.info.name + ' ' + t.info.place).toLocaleLowerCase('tr').includes(q)); tg = tg.filter(g => ((g.ms[0].info.mainName || g.ms[0].info.name) + ' ' + (g.ms[0].info.place || '')).toLocaleLowerCase('tr').includes(q)); }
+    const ind = sorted(), tg = A.tmGroups ? A.tmGroups() : [];
+    const cnt = (arr, get) => ({ all: arr.length, aktif: arr.filter(x => get(x) === 'aktif').length, tamamlandi: arr.filter(x => get(x) === 'tamamlandi').length, arsiv: arr.filter(x => get(x) === 'arsiv').length });
+    const ci = cnt(ind, t => t.status), ct = cnt(tg, g => g.st), counts = archTab === 'tm' ? ct : ci;
+    let l = ind, g2 = tg;
+    if (archF !== 'all') { l = l.filter(t => t.status === archF); g2 = g2.filter(g => g.st === archF); }
+    if (archQ) { const q = archQ.toLocaleLowerCase('tr'); l = l.filter(t => (t.info.name + ' ' + t.info.place).toLocaleLowerCase('tr').includes(q)); g2 = g2.filter(g => ((g.ms[0].info.mainName || g.ms[0].info.name) + ' ' + (g.ms[0].info.place || '')).toLocaleLowerCase('tr').includes(q)); }
+    const stBtn = (st, on, off) => st === 'arsiv' ? `<button class="b sec" data-act="${on[0]}" data-a="${on[1]}|aktif">Arşivden çıkar</button>` : `<button class="b sec" data-act="${off[0]}" data-a="${off[1]}|arsiv">Arşive taşı</button>`;
     const tcard = (g) => { const f = g.ms[0], nm = f.info.mainName || f.info.name;
       return `<div class="card acard"><div class="ac-main"><h3 style="margin:0">${esc(nm)} <span class="pill">takım</span> ${A.tmStatusPill(g.st)}</h3>
         <div class="muted">${esc(fmtDate(f.info.date)) || 'tarih yok'}${f.info.place ? ' · ' + esc(f.info.place) : ''}</div>
         <div class="ac-meta"><span><b>${g.ms.length}</b> kategori</span><span><b>${g.ms.reduce((n, m) => n + m.teams.length, 0)}</b> takım</span><span><b>${g.ms.reduce((n, m) => n + m.teams.reduce((k, x) => k + x.players.length, 0), 0)}</b> sporcu</span></div>
         <div class="chips">${g.ms.map(m => `<span class="pill gray">${esc(m.info.kategori || m.info.name)}</span>`).join('')}</div></div>
         <div class="ac-act"><a class="b" href="#/takim/${g.ms[0].groupId ? 'grup/' + g.key : g.key}">Aç</a><button class="b sec" data-act="tmBackup" data-a="${g.key}">Yedek indir</button>
-        ${g.st === 'arsiv' ? `<button class="b sec" data-act="tmSetSt" data-a="${g.key}|aktif">Arşivden çıkar</button>` : `<button class="b sec" data-act="tmSetSt" data-a="${g.key}|arsiv">Arşive taşı</button>`}</div></div>`; };
-    const chip = (k, lb) => `<button class="b sm ${archF === k ? '' : 'sec'}" data-act="archF" data-a="${k}">${lb} (${counts[k]})</button>`;
-    return `<h2>Arşiv</h2><div class="card noprint"><div class="row" style="align-items:center">${chip('all', 'Tümü')}${chip('tamamlandi', 'Tamamlandı')}${chip('arsiv', 'Arşiv')}
-      <div style="flex:1 1 200px"><input type="search" placeholder="Turnuva ara…" value="${esc(archQ)}" data-act="archQ" aria-label="Turnuva ara"></div></div>
-      <p class="muted" style="margin:8px 0 0">Tamamlanan veya arşive taşınan turnuvalar burada listelenir. Aktif turnuvalar Ana sayfadadır.</p></div>
-      ${tg.map(tcard).join('')}${l.length ? l.map(tn => `<div class="card acard"><div class="ac-main"><h3 style="margin:0">${esc(tn.info.name)} ${statusPill(tn)}</h3>
+        ${stBtn(g.st, ['tmSetSt', g.key], ['tmSetSt', g.key])}</div></div>`; };
+    const icard = (tn) => `<div class="card acard"><div class="ac-main"><h3 style="margin:0">${esc(tn.info.name)} ${statusPill(tn)}</h3>
         <div class="muted">${esc(fmtDate(tn.info.date)) || 'tarih yok'}${tn.info.place ? ' · ' + esc(tn.info.place) : ''}</div>
         <div class="ac-meta"><span><b>${tn.cats.length}</b> kategori</span><span><b>${M.countPlayers(tn)}</b> sporcu</span></div>
         <div class="chips">${tn.cats.map(catLine).join('')}</div></div>
         <div class="ac-act"><a class="b" href="#/t/${tn.id}">Aç</a><button class="b sec" data-act="backup" data-a="${tn.id}">Yedek indir</button>
-        ${tn.status === 'tamamlandi' ? `<button class="b sec" data-act="setSt" data-a="${tn.id}|arsiv">Arşive taşı</button>` : `<button class="b sec" data-act="setSt" data-a="${tn.id}|aktif">Arşivden çıkar</button>`}
-        <button class="b red" data-act="delT" data-a="${tn.id}">Sil</button></div></div>`).join('') :
-      tg.length ? '' : `<div class="empty board"><div><h3>${archQ || archF !== 'all' ? 'Sonuç bulunamadı' : 'Arşiv boş'}</h3><p class="muted">Bir turnuvayı “Tamamlandı” yaptığınızda veya arşive taşıdığınızda burada görünür.</p></div></div>`}`;
+        ${stBtn(tn.status, ['setSt', tn.id], ['setSt', tn.id])}<button class="b red" data-act="delT" data-a="${tn.id}">Sil</button></div></div>`;
+    const chip = (k, lb) => `<button class="b sm ${archF === k ? '' : 'sec'}" data-act="archF" data-a="${k}">${lb} (${counts[k]})</button>`;
+    const tab = (k, lb, n) => `<button class="b ${archTab === k ? '' : 'sec'}" data-act="archTab" data-a="${k}" role="tab" aria-selected="${archTab === k}">${lb} (${n})</button>`;
+    const items = archTab === 'tm' ? g2.map(tcard) : l.map(icard);
+    return `<h2>Tüm turnuvalar</h2><div class="card noprint"><div class="row tight" role="tablist" style="margin-bottom:8px">${tab('t', 'Bireysel turnuvalar', ci.all)}${tab('tm', 'Takım turnuvaları', ct.all)}</div>
+      <div class="row" style="align-items:center">${chip('all', 'Tümü')}${chip('aktif', 'Devam eden')}${chip('tamamlandi', 'Tamamlanan')}${chip('arsiv', 'Arşiv')}
+      <div style="flex:1 1 200px"><input type="search" placeholder="Turnuva ara…" value="${esc(archQ)}" data-act="archQ" aria-label="Turnuva ara"></div></div>
+      <p class="muted" style="margin:8px 0 0">Bireysel ve takım turnuvaları ayrı sekmelerde listelenir. Arşivdeki turnuvaları “Arşivden çıkar” ile geri alabilirsiniz.</p></div>
+      ${items.length ? items.join('') : `<div class="empty board"><div><h3>${archQ || archF !== 'all' ? 'Sonuç bulunamadı' : 'Henüz turnuva yok'}</h3><p class="muted">Durum düğmelerinden başka bir listeyi seçebilirsiniz.</p></div></div>`}`;
   }
   ACT.archF = (el) => { archF = el.dataset.a; A.render(); };
+  ACT.archTab = (el) => { archTab = el.dataset.a; A.render(); };
   ACT.archQ = (el) => { archQ = el.value.trim(); A.render(); const i = $('input[type=search]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } };
 
   /* Akış şeridi: turnuva kurulumundan çapraz tabloya adım adım */

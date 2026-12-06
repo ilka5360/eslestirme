@@ -466,6 +466,8 @@
     if (st === 'aktif') { delete tn.archivedAt; delete tn.completedAt; }
   }
   const allDone = (tn) => tn.cats.length > 0 && tn.cats.every(c => c.started && totalRounds(c) > 0 && completedRounds(c) >= totalRounds(c));
+  /* Ana sayfa / Takım listesi: varsayılan son n kayıt; all=true ise hepsi */
+  const pickRecent = (list, all, n) => (all ? list.slice() : list.slice(0, n || 10));
   const countPlayers = (tn) => tn.cats.reduce((s, c) => s + c.players.length, 0);
 
   /* ------------------------------------------------------------ KVKK */
@@ -587,6 +589,6 @@
 
   const API = { deletePlayers, canReorder, resortStart, fixNames, addToRound1, addStage, effDouble, SCHEMA, ID_RE, uid, clone, emptyDB, newSettings, newCategory, newTournament, newPlayer, shortOf, n2, stateOf, suggest, sysOf, totalRounds, completedRounds,
     setByePoints, markSkip, halfByeCount, addExtraPairing, freeAfterStart, recalcRounds, drawBerger, buildBerger, startCategory, unstartCategory, pairRound, noShows, setResult, setRounds, resetRounds, setSystem, renumber, canDelete, canAddPlayer, addPlayers, deletePlayer, withdrawPlayer, noShows, reactivatePlayer,
-    categorize, uniqueName, addCategoriesTo, deleteCategory, movePlayer, pullByAge, setStatus, allDone, countPlayers, stripPII, maskTC, migrate, mergeDB, exportBundle, GR_NONE };
+    categorize, uniqueName, addCategoriesTo, deleteCategory, movePlayer, pullByAge, setStatus, allDone, pickRecent, countPlayers, stripPII, maskTC, migrate, mergeDB, exportBundle, GR_NONE };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Model = API;
 })(typeof window !== 'undefined' ? window : globalThis);
