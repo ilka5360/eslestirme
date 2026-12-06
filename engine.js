@@ -676,11 +676,11 @@
       let w, bl, rule, why;
       if (firstRound) {
         // pair index'e göre değil, S1'in sırasına göre: üstteki oyuncunun sırası tek ise ilk renk
-        // SM UYUMU İÇİN BİLİNÇLİ SAPMA: SM, renkleri listedeki sıraya göre verir; manual 5.2.5 TPN paritesi ister ('fide2026')
-        const idxHi = fideP ? hi.no - 1 : list.indexOf(hi);
+        // 1. turda eşlenmeyen (gelmedi/geç) sporcu listeden çıkarılır; kalanlar yukarıdan aşağı TPN alır (SM ile aynı, 5.2.5). İki modda da liste sırası.
+        const idxHi = list.indexOf(hi);
         const hiWhite = (idxHi % 2 === 0) ? initW : !initW;
         w = hiWhite ? hi : lo; bl = hiWhite ? lo : hi;
-        rule = '5.2.5'; why = 'ilk tur: ' + (fideP ? 'üstteki sporcunun başlangıç sıra numarası paritesine' : 'üstteki sporcunun listedeki sırasına') + ' göre başlangıç rengi (1 numaralı sporcu ' + (initW ? 'beyaz' : 'siyah') + ' başlar)';
+        rule = '5.2.5'; why = 'ilk tur: ' + (fideP ? 'üstteki sporcunun eşlenen sporcular arasındaki sıra numarası (TPN) paritesine' : 'üstteki sporcunun listedeki sırasına') + ' göre başlangıç rengi (1 numaralı sporcu ' + (initW ? 'beyaz' : 'siyah') + ' başlar)';
       } else {
         const col = assignColors(hi, lo, initW);
         w = col.w; bl = col.b; rule = col.rule; why = col.why;

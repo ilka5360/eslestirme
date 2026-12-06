@@ -18,7 +18,7 @@
   const guard = A.mut;
 
   A.views.kurallar = () => vHelp();
-  A.views.cat = (tab, tn, c) => ({ ayar: vAyar, spor: vSpor, rounds: vRounds, stand: vStand, cross: vCross, help: vHelp, kayit: (t, k) => A.views.kayit({ tn: t, cat: k, tid: t.id, embed: true }) }[tab] || vSpor)(tn, c);
+  A.views.cat = (tab, tn, c) => ({ ayar: vAyar, spor: vSpor, rounds: vRounds, sonuc: vSonuc, stand: vStand, cross: vCross, help: vHelp, kayit: (t, k) => A.views.kayit({ tn: t, cat: k, tid: t.id, embed: true }) }[tab] || vSpor)(tn, c);
   const onlyDone = () => { const { tn } = CT(); return tn; };
   ACT.goR = (el) => { rv[CAT().id] = +el.dataset.a; if (+el.dataset.a >= 1) sr[CAT().id] = +el.dataset.a; A.render(); };
   ACT.goAyar = () => { const { tn, cat } = CT(); A.go(A.tnPath(tn, cat.id, 'ayar')); };
@@ -573,6 +573,40 @@
     let out = h + (!rd ? pairPanel(tn, c, view) : roundPanel(tn, c, rd, view));
     if (rd && view >= 1 && view <= cr) out += `<h2 class="noprint" style="margin-top:18px">${view}. tur sonrası <small class="muted">sıralama ve çapraz tablo</small></h2><h3>${view}. tur sonrası sıralama</h3>${standCard(tn, c, view)}<h3>${view}. tur sonrası çapraz tablo</h3>${crossCard(tn, c, view)}`;
     return out;
+  }
+
+  /* ============================================================= SONUÇLAR (tur sonuç listesi, Swiss-Manager "Tur sonuçları" biçimi) */
+  const hf = (v) => { v = +v || 0; const w = Math.floor(v + 1e-9), h = Math.abs(v - w) > 0.25; return h ? (w ? String(w) : '') + '½' : String(w); };   // 4½, ½, 3
+  const dmy = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : (d || ''); };
+  const sonR = {};
+  ACT.sonR = (el) => { sonR[CAT().id] = +el.value; A.render(); };
+  function ratingAvg(c) { const r = c.players.map(p => E.startRating(p)).filter(x => x > 0); return r.length ? Math.round(r.reduce((a, b) => a + b, 0) / r.length) : 0; }
+  function sonucTable(tn, c, round) {
+    const rd = c.rounds[round - 1]; if (!rd) return '';
+    const hist = E.buildHistory(M.stateOf(c), round - 1), pts = (p) => E.totalPoints(hist.get(p.id) || []);
+    const RS = { '1-0': '1 - 0', '1/2': '½ - ½', '0-1': '0 - 1', '+-': '+ - -', '-+': '- - +', '--': '- - -' };
+    const RS2 = { '+-': '+ / -', '-+': '- / +', '--': '- / -' };
+    const inf = tn.info, sx = (c.schedule && c.schedule.rounds[round - 1]) || {};
+    const when = sx.d ? dmy(sx.d) + (sx.t ? ' da ' + sx.t : '') : '';
+    const dates = inf.date ? dmy(inf.date) + (inf.dateEnd && inf.dateEnd !== inf.date ? " 'e " + dmy(inf.dateEnd) : '') : '';
+    const row = (k, v) => v ? `<tr><td style="border:0;padding:1px 14px 1px 0;font-weight:700;white-space:nowrap">${k}</td><td style="border:0;padding:1px 0">: ${esc(v)}</td></tr>` : '';
+    const ra = ratingAvg(c);
+    let h = `<div class="card sonuc"><div class="row tight noprint" style="margin-bottom:8px"><select data-act="sonR" style="width:auto">${Array.from({ length: c.rounds.length }, (_, i) => `<option value="${i + 1}" ${round === i + 1 ? 'selected' : ''}>${i + 1}. tur</option>`).join('')}</select><button class="b sec" data-act="print">Yazdır</button></div>
+      <div style="font-weight:700;font-size:15px">${esc(inf.name || '')}</div><div style="font-weight:700;font-size:15px;margin-bottom:8px">${esc(c.name)}</div>
+      <table style="border:0;width:auto;margin-bottom:10px">${row('Organizatör(ler)', inf.organizer)}${row('Turnuva Direktörü', inf.director)}${row('Başhakem', inf.arbiter)}${row('Hakem', inf.referees)}${row('Şehir', inf.place)}${row('Rating-Ø', ra ? String(ra) : '')}${row('Tarih', dates)}</table>
+      <div style="font-weight:700;margin:12px 0 6px">Tur ${round}${when ? ' de ' + esc(when) : ''}</div>
+      <div class="tblw"><table class="sont"><tr><th class="n">MASA</th><th class="n">B.NO.</th><th>White</th><th class="n">PUAN</th><th class="c">SONUÇ</th><th class="n">PUAN</th><th>Black</th><th class="n">B.NO.</th></tr>`;
+    rd.pairings.forEach(pr => {
+      const w = pById(c, pr.w), b = pById(c, pr.b); if (!w || !b) return;
+      h += `<tr><td class="n">${pr.board}</td><td class="n">${w.no}</td><td>${esc(nmt(w))}</td><td class="n">${hf(pts(w))}</td><td class="c">${pr.result ? (RS[pr.result] === undefined ? '' : (RS2[pr.result] || RS[pr.result])) : ''}</td><td class="n">${hf(pts(b))}</td><td>${esc(nmt(b))}</td><td class="n">${b.no}</td></tr>`;
+    });
+    (rd.byes || []).forEach(by => { const p = pById(c, by.p); if (p) h += `<tr><td class="n">–</td><td class="n">${p.no}</td><td>${esc(nmt(p))}</td><td class="n">${hf(pts(p))}</td><td class="c muted" colspan="3">${by.type === 'bye' ? 'bye (dinleniyor)' : by.type === 'half' ? 'yarım puan (gelmedi)' : 'eşlenmedi (0 puan)'}</td><td></td></tr>`; });
+    return h + '</table></div></div>';
+  }
+  function vSonuc(tn, c) {
+    if (!c.started || !c.rounds.length) return '<h2>Sonuçlar</h2><div class="card"><div class="note">Henüz eşlendirilmiş tur yok.</div></div>';
+    const view = Math.min(Math.max(sonR[c.id] || c.rounds.length, 1), c.rounds.length); sonR[c.id] = view;
+    return `<h2>Sonuçlar <small class="muted">${view}. tur • ${esc(c.name)}</small></h2>${sonucTable(tn, c, view)}`;
   }
   /* Berger: tüm turların eşlendirmesi tek sayfada (salt okunur; sonuç girişi tur sekmelerinden) */
   function allRoundsPanel(tn, c) {

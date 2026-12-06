@@ -88,11 +88,11 @@ t("hükmenle biten çift: 'sm'de tekrar eşlenemez (hata), 'fide2026'da eşlenir
   assert.throws(() => E.pairSwiss(pend, OPT(2, 3)));
 });
 /* ---- 1. tur rengi */
-t("1. tur rengi: 'sm' listedeki sıraya, 'fide2026' TPN paritesine göre", () => {
+t("1. tur rengi: 1. turda eşlenmeyenler çıkarılır, kalanlar yukarıdan aşağı sıralanır; iki modda da aynı (Rize 14 yaş turnuvası)", () => {
   const pls = mk(6);
   const st = (pm) => ({ players: pls, rounds: [{ pairings: [], byes: [], skip: ['p2', 'p5'] }], settings: { byePoints: 1, pairMode: pm } });
   const sm = E.pairSwiss(st('sm'), OPT(1, 3)), f = E.pairSwiss(st('fide2026'), OPT(1, 3));
-  assert.equal(pr(sm), 'p1-p4 p6-p3'); assert.equal(pr(f), 'p1-p4 p3-p6');
+  assert.equal(pr(sm), 'p1-p4 p6-p3'); assert.equal(pr(f), 'p1-p4 p6-p3');
 });
 /* ---- PAB kuralları */
 t('[C2] PAB değeri 0 iken de PAB almış sporcu tekrar PAB alamaz (pts>0 şartı kaldırıldı)', () => {
