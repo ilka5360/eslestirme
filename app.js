@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 145, date: '05.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 146, date: '06.12.2026' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -724,7 +724,7 @@
   };
 
   /* ============================================================= TURNUVA ÇERÇEVESİ */
-  const TABS = [['spor', 'Sporcular'], ['ayar', 'Kategori ve tur başlat'], ['rounds', 'Eşlendirme ve sonuç'], ['stand', 'Sıralama'], ['cross', 'Çapraz Tablo'], ['kayit', 'Kayıt kontrol']];
+  const TABS = [['spor', 'Sporcular'], ['ayar', 'Kategori ve tur başlat'], ['rounds', 'Eşlendirme ve sonuç'], ['sonuc', 'Sonuçlar'], ['stand', 'Sıralama'], ['cross', 'Çapraz Tablo'], ['kayit', 'Kayıt kontrol']];
   function vTournament(ctx) {
     const { tn, cat } = ctx;
     if (!tn) return '<div class="note">Turnuva bulunamadı.</div>';
@@ -738,7 +738,7 @@
     h += `<nav class="maintabs noprint" aria-label="Turnuva bölümleri">${mainTabs.map(([k, l, ic, href, on]) => href ? `<a class="${on ? 'on' : ''}" href="${href}" ${on ? 'aria-current="page"' : ''}>${l.replace('Kategori ve tur başlat', '<span class="lg">Kategori ve tur başlat</span><span class="sm">Tur başlat</span>')}</a>` : `<span class="dis" title="Önce kategori ekleyin">${l}</span>`).join('')}</nav>`;
     h += `<div class="cattabs noprint" role="tablist" aria-label="Kategoriler">${tn.cats.map(c => `<a role="tab" class="ctab ${cat && c.id === cat.id && !home ? 'on' : ''}" href="#/t/${tn.id}/${c.id}/${!home && R_.tab ? R_.tab : 'spor'}">${esc(c.name)} <span>${c.players.length}</span></a>`).join('')}
         <button class="ctab add" data-act="addCat">+ Kategori</button></div>`;
-    h += `<div class="subtabs noprint">${TABS.filter(t => ['rounds', 'stand', 'cross', 'kayit'].includes(t[0])).map(([k, l]) => c0 ? `<a class="${!home && R_.tab === k ? 'on' : ''}" href="${cb}/${k}">${l}</a>` : `<span class="dis">${l}</span>`).join('')}</div>`;
+    h += `<div class="subtabs noprint">${TABS.filter(t => ['rounds', 'sonuc', 'stand', 'cross', 'kayit'].includes(t[0])).map(([k, l]) => c0 ? `<a class="${!home && R_.tab === k ? 'on' : ''}" href="${cb}/${k}">${l}</a>` : `<span class="dis">${l}</span>`).join('')}</div>`;
     if (home) return h + vTnSettings(tn);
     if (!cat) return h + '<div class="note">Bu turnuvada henüz kategori yok. “+ Kategori” ile ekleyin.</div>';
     const v = A.views.cat;
