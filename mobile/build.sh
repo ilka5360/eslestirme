@@ -57,6 +57,8 @@ GRADLE
 fi
 ( cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon --console=plain )
 cp android/app/build/outputs/apk/debug/app-debug.apk out/Esle.apk
-keytool -printcert -jarfile out/Esle.apk | grep -E 'Owner|SHA256'
-keytool -printcert -jarfile out/Esle.apk | grep -q 'CN=Esle Debug' || { echo 'HATA: APK sabit Esle anahtarıyla imzalanmadı'; exit 1; }
+# minSdk ≥ 24'te yalnız v2/v3 imza vardır (keytool -jarfile görmez): apksigner ile denetle
+AS="$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)"
+CERT="$("$AS" verify --print-certs out/Esle.apk)"; echo "$CERT" | grep -E 'DN|SHA-256' || true
+echo "$CERT" | grep -q 'CN=Esle Debug' || { echo 'HATA: APK sabit Esle anahtarıyla imzalanmadı'; exit 1; }
 ls -la out
