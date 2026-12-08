@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eşle – Satranç eşlendirme programı</title>
+<meta name="claude:search" content="Eşle satranç turnuva eşlendirme programının tanıtım sitesi: İsviçre ve Berger eşlendirme, takım turnuvaları, TSF eşitlik bozma yöntemleri ve Swiss-Manager dosya uyumu. Koyu yeşil ve turuncu satranç tahtası temalı, gerçek ekran görüntüleri, indirme bağlantıları, lisans ve sık sorulan sorular bölümleri var.">
+<meta name="description" content="Eşle: satranç turnuvaları için İsviçre ve Berger eşlendirme, takım turnuvaları, TSF eşitlik bozma yöntemleri, Swiss-Manager (.TUNx) uyumu. Web, Android ve Windows'ta internetsiz çalışır.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: kendinden emin, hakem masasındaki sakin düzen; abartısız Türkçe.
+   IDEA: satranç tahtası + turnuva sonuç çizelgesi: kareler ve tablolar.
+   PICTURE: koyu yeşil tahta zemin üstünde gerçek ekran görüntüleri (bilgisayar + telefon).
+   COLOUR and TYPE: orman yeşili #0f2a24 baskın, açık gri kareler, turuncu #ff8a3d vurgu; Sora başlık, Inter metin.
+   LAYOUT: tam genişlik yeşil başlık bandı, sonra beyaz/açık bantlar, en altta yeşil kapanış. */
+:root{color-scheme:light dark;--g:#0f2a24;--g2:#16443a;--o:#ff8a3d;--bg:light-dark(#f6f7f4,#0b1714);--card:light-dark(#ffffff,#12231f);--ink:light-dark(#14211d,#e6eee9);--mut:light-dark(#566660,#9fb2aa);--line:light-dark(#dfe5e1,#23362f);--sq:light-dark(#e9eee9,#16261f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;line-height:1.08;text-wrap:balance;margin:0}
+h2{font-size:clamp(28px,3.6vw,42px)}h3{font-size:19px;line-height:1.25}
+a{color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,16px)}
+.band{padding:clamp(48px,7vw,96px) 0}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;border-radius:12px;font-weight:600;text-decoration:none;border:1.5px solid transparent;white-space:nowrap}
+.btn svg{width:20px;height:20px;flex:none}
+:focus-visible{outline:3px solid var(--o);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--g) 94%,transparent);backdrop-filter:blur(8px);color:#fff}
+.top .wrap{display:flex;align-items:center;gap:18px;height:64px}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;font:800 22px Sora,sans-serif}
+.logo img{width:36px;height:36px;border-radius:9px}
+.nav{display:flex;gap:4px;margin-left:auto;overflow-x:auto;scrollbar-width:none}
+.nav a{padding:10px 12px;border-radius:9px;text-decoration:none;font-weight:500;color:#d7e6df;white-space:nowrap}
+.nav a:hover{background:#ffffff14;color:#fff}
+.nav .cta{background:var(--o);color:#1d1206;font-weight:700}
+@media(max-width:760px){.nav a:not(.cta){display:none}}
+</style>
+<header class="top"><div class="wrap">
+  <a class="logo" href="#"><img src="icon.svg" alt="">Eşle</a>
+  <nav class="nav" aria-label="Bölümler"><a href="#ozellikler">Özellikler</a><a href="#ekranlar">Ekranlar</a><a href="#dogrulama">Doğrulama</a><a href="#lisans">Lisans</a><a href="#sss">SSS</a><a class="cta" href="#indir">İndir</a></nav>
+</div></header>
+
+<style>
+.hero{background:var(--g);color:#fff;position:relative;overflow:hidden;padding:clamp(40px,6vw,80px) 0 0}
+.hero::before{content:"";position:absolute;inset:0;background-image:conic-gradient(#ffffff0d 25%,transparent 0 50%,#ffffff0d 0 75%,transparent 0);background-size:72px 72px;mask-image:linear-gradient(180deg,#000 30%,transparent 95%)}
+.hero .wrap{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(28px,4vw,48px);text-align:center}
+.hero h1{font-size:clamp(36px,5.6vw,64px);max-width:16ch;margin:0 auto}
+.hero h1 span{color:var(--o)}
+.lead{font-size:clamp(17px,1.6vw,20px);color:#cfe1d9;max-width:62ch;margin:18px auto 0}
+.acts{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:28px}
+.b1{background:var(--o);color:#1d1206}.b1:hover{background:#ff9c5a}
+.b2{border-color:#ffffff55;color:#fff}.b2:hover{background:#ffffff14}
+.note{font-size:14px;color:#a9c3b8;margin-top:14px}
+.stage{position:relative;margin:8px auto 0;width:min(100%,1000px)}
+.pc{border-radius:14px 14px 0 0;background:#0a1d18;padding:10px 10px 0;box-shadow:0 30px 80px #0008;border:1px solid #ffffff22;border-bottom:0}
+.pc .bar{display:flex;gap:6px;padding:2px 4px 10px}.pc .bar i{width:10px;height:10px;border-radius:50%;background:#ffffff30}
+.pc img{display:block;width:100%;height:auto;border-radius:8px 8px 0 0}
+.ph{position:absolute;right:-2%;bottom:-2%;width:22%;border-radius:26px;background:#05110e;padding:9px;box-shadow:0 24px 60px #000a;border:1px solid #ffffff2a}
+.ph img{display:block;width:100%;height:auto;border-radius:18px}
+@media(max-width:600px){.ph{width:36%;right:-2%;bottom:-4%}}
+</style>
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <h1>Satranç turnuvanızı <span>dakikalar içinde</span> eşlendirin</h1>
+      <p class="lead">Eşle; İsviçre ve Berger eşlendirme, takım turnuvaları, sonuç girişi, sıralama ve çapraz tabloyu tek bir programda toplar. Telefonda, tablette ve bilgisayarda internetsiz çalışır.</p>
+      <div class="acts">
+        <a class="btn b1" href="#indir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Ücretsiz indir</a>
+        <a class="btn b2" href="https://ilka5360.github.io/eslestirme/" rel="noopener">Tarayıcıda dene</a>
+      </div>
+      <p class="note">Web · Android · Windows — kurulum gerektirmeyen tarayıcı sürümü dahil</p>
+    </div>
+    <div class="stage">
+      <div class="pc"><div class="bar"><i></i><i></i><i></i></div><img src="img/pc-eslendirme.webp" alt="Eşle'de 5. tur eşlendirme ve sonuç girişi ekranı" width="1200" height="800"></div>
+      <div class="ph"><img src="img/tel-siralama.webp" alt="Telefonda sıralama ekranı" width="800" height="1260"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin-top:36px}
+.f{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px}
+.f .ic{width:44px;height:44px;border-radius:11px;display:grid;place-items:center;background:var(--g);color:#fff;margin-bottom:14px}
+.f .ic svg{width:24px;height:24px}
+.f p{margin:8px 0 0;color:var(--mut)}
+.sub{color:var(--mut);max-width:64ch;margin-top:12px;font-size:17.5px}
+</style>
+<section class="band" id="ozellikler"><div class="wrap">
+  <h2>Hakem masasında ihtiyacınız olan her şey</h2>
+  <p class="sub">Kayıttan ödül listesine kadar turnuvanın bütün adımları tek programda. Verileriniz yalnızca kendi cihazınızda kalır.</p>
+  <div class="feat" id="feat"></div>
+</div></section>
+
+<style>
+.shots{background:var(--card);border-block:1px solid var(--line)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:28px 0 18px}
+.tabs button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--g);border-color:var(--g);color:#fff}
+.view{border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--sq)}
+.view img{display:block;width:100%;height:auto}
+.cap{color:var(--mut);margin-top:12px;font-size:15px}
+</style>
+<section class="band shots" id="ekranlar"><div class="wrap">
+  <h2>Ekranlardan örnekler</h2>
+  <p class="sub">Görüntüler programın kendisinden alındı; turnuva ve sporcu adları örnektir.</p>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="view"><img id="shot" src="img/pc-siralama.webp" alt="" width="1200" height="540"></div>
+  <p class="cap" id="cap"></p>
+</div></section>
+
+<style>
+.ver{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:18px;margin-top:32px}
+.v{border-left:4px solid var(--o);padding:6px 0 6px 18px}
+.v b{display:block;font:800 clamp(30px,3.4vw,40px) Sora,sans-serif;color:var(--ink);line-height:1.1}
+.v span{color:var(--mut)}
+.tb{margin-top:36px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px}
+.tb .f ol{margin:10px 0 0;padding-left:22px;color:var(--mut)}
+.tb .f li{margin:4px 0}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.92em;background:var(--sq);padding:1px 6px;border-radius:5px;color:var(--ink)}
+</style>
+<section class="band" id="dogrulama"><div class="wrap">
+  <h2>Swiss-Manager ile karşılaştırılarak test edildi</h2>
+  <p class="sub">Eşle'nin ürettiği turnuva dosyaları Swiss-Manager'da açıldı, final sıralamaları birebir karşılaştırıldı. Eşitlik bozma yöntemleri TSF'nin 26/11/2026'dan itibaren geçerli belgesine göre varsayılan gelir.</p>
+  <div class="ver">
+    <div class="v"><b>34 / 34</b><span>bireysel turnuvada final sırası aynı (703 sporcu)</span></div>
+    <div class="v"><b>128 / 128</b><span>takımda sıra ve tüm eşitlik bozma değerleri aynı (6 Okul Sporları finali)</span></div>
+    <div class="v"><b>FIDE 2026</b><span>Hakem Kılavuzu (Arbiter Manual) esas alınarak geliştirildi</span></div>
+  </div>
+  <div class="tb">
+    <div class="f"><h3>Bireysel turnuva varsayılanları</h3>
+      <ol><li>İsviçre: Doğrudan karşılaşma <code>[81]</code> → Buchholz-1 <code>[84]</code> → Sonneborn-Berger <code>[85]</code> → Rakiplerin Buchholz ortalaması <code>[77]</code> → Galibiyet sayısı <code>[68]</code></li><li>Berger: <code>[81]</code> → <code>[85]</code> → <code>[68]</code></li></ol></div>
+    <div class="f"><h3>Takım turnuvası varsayılanları</h3>
+      <ol><li>İsviçre: Maç puanı <code>[13]</code> → Aralarındaki maç <code>[14]</code> → MPSum <code>[56]</code> → Masa eşitlik bozma <code>[15]</code> → Masa puanı <code>[1]</code></li><li>Berger: <code>[13]</code> → <code>[14]</code> → <code>[1]</code> → <code>[15]</code></li></ol></div>
+  </div>
+</div></section>
+
+<style>
+.dl{background:var(--g);color:#fff}
+.dl .sub{color:#c2d8ce}
+.plat{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px;margin-top:32px}
+.p{background:#ffffff0d;border:1px solid #ffffff24;border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:10px}
+.p h3{font-size:22px}
+.p p{margin:0;color:#c2d8ce;flex:1}
+.p .btn{align-self:flex-start;margin-top:8px}
+</style>
+<section class="band dl" id="indir"><div class="wrap">
+  <h2>İndirin ve hemen başlayın</h2>
+  <p class="sub">Üç sürüm de aynı programdır. Lisanssız kullanımda istediğiniz kadar turnuva açabilir, her kategoride ilk 3 turu oynatabilirsiniz.</p>
+  <div class="plat" id="plat"></div>
+</div></section>
+
+<style>
+.lic{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:22px;margin-top:32px;align-items:start}
+.steps{counter-reset:s;list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.steps li{counter-increment:s;position:relative;padding-left:52px;min-height:38px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:-2px;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--sq);font:800 17px Sora,sans-serif;color:var(--ink)}
+.mail{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+</style>
+<section class="band" id="lisans"><div class="wrap">
+  <h2>Lisans</h2>
+  <p class="sub">Lisans yıllıktır ve cihaz başınadır; 1, 2 veya 3 cihazlık paketler vardır. Fiyat ve kurum teklifleri için e-postayla ulaşın.</p>
+  <div class="lic">
+    <div class="f"><h3>Lisanssız kullanım</h3><p>Programı kurduğunuzda bütün özellikler açıktır. Her kategoride ilk 3 tur eşlendirilip sonuçları girilebilir; 4. tur ve sonrası için lisans gerekir.</p></div>
+    <div class="f"><h3>Lisans nasıl alınır?</h3>
+      <ol class="steps">
+        <li>Programda <b>Anasayfa › Lisans ve cihaz kodu</b> sayfasını açın.</li>
+        <li>Cihaz kodunu <span class="mail">esle5360@gmail.com</span> adresine <a href="mailto:esle5360@gmail.com?subject=E%C5%9Fle%20lisans">e-postayla</a> gönderin.</li>
+        <li>Gelen lisans anahtarını aynı sayfaya yapıştırın; lisans hemen etkinleşir.</li>
+      </ol></div>
+  </div>
+</div></section>
+
+<style>
+.faq{max-width:820px;margin-top:28px}
+details{border-bottom:1px solid var(--line);padding:4px 0}
+summary{cursor:pointer;list-style:none;font:600 17.5px Inter,sans-serif;padding:16px 36px 16px 0;position:relative;min-height:44px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";position:absolute;right:6px;top:12px;font:400 26px Sora,sans-serif;color:var(--mut)}
+details[open] summary::after{content:"−"}
+details p{margin:0 0 18px;color:var(--mut)}
+</style>
+<section class="band" id="sss" style="padding-top:0"><div class="wrap">
+  <h2>Sık sorulan sorular</h2>
+  <div class="faq" id="faq"></div>
+</div></section>
+
+<style>
+.foot{background:var(--g);color:#b9d0c6;padding:40px 0;font-size:15px}
+.foot .wrap{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center;justify-content:space-between}
+.foot a{color:#fff}
+.foot small{display:block;margin-top:6px;color:#8fab9f;font-size:13px}
+</style>
+<footer class="foot"><div class="wrap">
+  <div><a class="logo" href="#" style="color:#fff"><img src="icon.svg" alt="">Eşle</a><small>Swiss-Manager, sahibinin markasıdır; Eşle ile bağlantılı değildir.</small></div>
+  <div>İletişim: <a href="mailto:esle5360@gmail.com">esle5360@gmail.com</a> · <a href="gizlilik.html">Gizlilik politikası</a></div>
+</div></footer>
+
+<script>
+{
+const APP = 'https://ilka5360.github.io/eslestirme/';
+const APK = 'https://github.com/ilka5360/eslestirme/releases/download/android-latest/Esle.apk';
+const WIN = 'https://github.com/ilka5360/eslestirme/releases/download/windows-latest/Esle-Windows.zip';
+const I = {
+  sw: '<path d="M4 6h7M4 12h10M4 18h6M15 5l5 3-5 3M17 14l3 3-3 3"/>',
+  tm: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-3 2.5-5 5-5s5 2 5 5M11 20c0-3 2.5-5 5-5s5 2 5 5"/>',
+  tb: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  sm: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 15l2 2 4-4"/>',
+  xl: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>',
+  cd: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h6M7 14h4"/>',
+  el: '<path d="M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2l.9-5.5-4-3.9 5.5-.8z"/>',
+  of: '<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 3l18 18"/>',
+  bk: '<path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/>'
+};
+const ico = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[k]}</svg>`;
+const FEAT = [
+  ['sw', 'İsviçre ve Berger eşlendirme', 'FIDE Dutch sistemiyle İsviçre, 8 sporcuya kadar tek/çift devre Berger. Renk, bye, geç gelen ve çekilen sporcu kuralları; her eşleşme için “neden bu eşleşme?” açıklaması.'],
+  ['tm', 'Takım turnuvaları', 'Okul sporları yönergesine uygun takım turnuvası: 4+2 kadro, maça çıkış listeleri, esame güncelleme, terfi onayı, masa sonuçları ve maç kartları.'],
+  ['tb', 'TSF eşitlik bozma', 'Yeni TSF yöntemleri varsayılan gelir; parametreler Swiss-Manager ayarlarıyla aynıdır. Ölçütleri seçip sırasını değiştirebilirsiniz.'],
+  ['sm', 'Swiss-Manager dosyaları', 'Swiss-Manager (.TUNx) turnuvalarını içe alın; Eşle’de hazırladığınız kategoriyi eşitlik bozma ayarlarıyla birlikte .TUNx olarak verin. TRF çıktısı da var.'],
+  ['xl', 'Excel ile kayıt', 'TSF sporcu kayıt Excel’ini yükleyin; sporcular yaşa göre kategorilere kendiliğinden yerleşir. Kayıt kontrol listesi Excel/PDF olarak çıkar.'],
+  ['cd', 'Yaka ve masa kartları', 'Her sporcu için yaka kartı ve masa kartı; kendi logolarınızla, yazdırmaya hazır.'],
+  ['el', 'UKD / ELO güncelleme', 'FIDE aylık derecelendirme listesini indirip turnuvadaki sporcuların ELO’larını FIDE numarasıyla tek seferde güncelleyin; TSF UKD sorgusuna hızlı bağlantı.'],
+  ['of', 'İnternetsiz çalışır', 'Salonda bağlantı olmasa da sorun yok: program ve veriler cihazınızdadır. Telefon, tablet ve bilgisayarda aynı görünüm.'],
+  ['bk', 'Yedek ve arşiv', 'Turnuvanın her an tam yedeğini alın, başka cihazda geri yükleyin. Biten turnuvalar arşivde salt okunur saklanır.']
+];
+document.getElementById('feat').innerHTML = FEAT.map(([k, t, d]) => `<div class="f"><div class="ic">${ico(k)}</div><h3>${t}</h3><p>${d}</p></div>`).join('');
+
+const SHOTS = [
+  ['pc-siralama', 'Sıralama', 'Sıralama: puan ve TSF eşitlik bozma sütunları; Excel, Swiss-Manager (.TUNx), TRF çıktısı ve yazdırma.', 540],
+  ['pc-eslendirme', 'Eşlendirme', 'Eşlendirme ve sonuç girişi: masa masa tek dokunuşla sonuç; hükmen ve “neden bu eşleşme?” açıklaması.', 800],
+  ['pc-capraz', 'Çapraz tablo', 'Çapraz tablo: her turdaki rakip, renk ve sonuç; eşitlik bozma değerleriyle birlikte.', 540],
+  ['tel-eslendirme', 'Telefonda', 'Telefonda da tüm turnuva yönetimi: tur seçimi, eşlendirme ve sonuç girişi.', 1600]
+];
+const tabs = document.getElementById('tabs'), shot = document.getElementById('shot'), cap = document.getElementById('cap');
+tabs.innerHTML = SHOTS.map(([f, t], i) => `<button role="tab" id="t${i}" aria-selected="${i === 0}">${t}</button>`).join('');
+const show = (i) => {
+  const [f, t, c, h] = SHOTS[i];
+  shot.src = 'img/' + f + '.webp'; shot.alt = c; shot.height = h; shot.width = f.startsWith('tel') ? 800 : 1200;
+  shot.style.maxWidth = f.startsWith('tel') ? '380px' : ''; shot.style.margin = f.startsWith('tel') ? '0 auto' : '';
+  cap.textContent = c;
+  tabs.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-selected', String(k === i)));
+};
+tabs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) show(+b.id.slice(1)); });
+tabs.addEventListener('keydown', (e) => { const cur = SHOTS.findIndex((_, k) => tabs.children[k].getAttribute('aria-selected') === 'true'); if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = (cur + (e.key === 'ArrowRight' ? 1 : SHOTS.length - 1)) % SHOTS.length; show(n); tabs.children[n].focus(); } });
+show(0);
+
+const PLAT = [
+  ['Web (tarayıcı)', 'Kurulum yok: Chrome veya Edge ile açın. “Ana ekrana ekle” ile telefonda uygulama gibi çalışır; ilk açılıştan sonra internet gerekmez.', APP, 'Tarayıcıda aç'],
+  ['Android', 'Esle.apk dosyasını indirip dokunun. Kurulumda “bilinmeyen kaynaklara izin ver” sorulabilir. Yeni sürüm eskisinin üzerine veri kaybı olmadan kurulur.', APK, 'APK indir'],
+  ['Windows', 'Esle-Windows.zip dosyasını indirin, sağ tık › “Tümünü ayıkla” deyin ve klasördeki Esle.exe’yi çalıştırın.', WIN, 'Windows paketini indir']
+];
+document.getElementById('plat').innerHTML = PLAT.map(([t, d, u, b], i) => `<div class="p"><h3>${t}</h3><p>${d}</p><a class="btn ${i ? 'b2' : 'b1'}" href="${u}" rel="noopener">${b}</a></div>`).join('');
+
+const FAQ = [
+  ['Verilerim nerede saklanıyor?', 'Turnuva ve sporcu bilgileri yalnızca kendi cihazınızda saklanır; hiçbir sunucuya gönderilmez. Başka cihaza geçmek için programdaki Yedek düğmesiyle yedek alıp diğer cihazda yükleyin.'],
+  ['İnternet bağlantısı gerekir mi?', 'Hayır. Eşlendirme, sonuç ve çıktılar internetsiz çalışır. Yalnızca FIDE listesini indirmek veya UKD sorgusu yapmak için bağlantı gerekir.'],
+  ['Swiss-Manager ile birlikte kullanabilir miyim?', 'Evet. Swiss-Manager’da hazırlanmış bir turnuvayı (.TUNx) Eşle’ye alabilir, Eşle’deki kategoriyi .TUNx olarak Swiss-Manager’da açabilirsiniz. Eşitlik bozma sırası ve parametreleri dosyaya yazılır.'],
+  ['Resmî UKD/ELO turnuvalarında kullanılır mı?', 'Eşle özel turnuvalar, kulüp ve okul çalışmaları için tasarlanmıştır. Resmî UKD/ELO raporlarında federasyonun istediği program ve dosyalar kullanılmalıdır; Eşle’nin .TUNx çıktısı bu dosyaları hazırlamayı kolaylaştırır.'],
+  ['Kaç sporcu ve kategoriyle çalışır?', 'Bir turnuvada birden fazla kategori açabilirsiniz; her kategorinin kendi tur sayısı ve sistemi olur. 8 sporcuya kadar Berger, 9 ve üstü İsviçre önerilir; tur sayısı sporcu sayısına göre önerilir, isterseniz değiştirebilirsiniz.'],
+  ['Lisans başka cihaza taşınır mı?', 'Lisans cihaz başınadır. Android ve Windows’ta cihaz kodu donanımdan üretildiği için program silinip yeniden kurulsa da lisans geçerli kalır. Yeni cihaz için o cihazın kodunu gönderip anahtar istemeniz gerekir.']
+];
+document.getElementById('faq').innerHTML = FAQ.map(([q, a], i) => `<details${i === 0 ? ' open' : ''}><summary>${q}</summary><p>${a}</p></details>`).join('');
+}
+</script>
+</body>
+</html>
