@@ -98,6 +98,9 @@
     meta.email = post.find(x => /@/.test(x)) || '';
     meta.web = post.find(x => !/@/.test(x) && /^[\w.\-\/:]+\.[a-z]{2,}/i.test(x)) || '';
     meta.deputy = post.find(x => x !== meta.federation && x !== meta.email && x !== meta.web) || '';
+    /* 95[27..]: Swiss-Manager eşitlik bozma listesi (u16 adet + u16 SM numaraları, örn. 81,84,85,77,68) */
+    meta.tb = [];
+    if (s95 && s95.a + 29 <= s95.b) { const n = dv.getUint16(s95.a + 27, true); if (n <= 12) for (let k = 0; k < n; k++) meta.tb.push(dv.getUint16(s95.a + 29 + 2 * k, true)); }
     const times = sA3 ? strs(sA3.a, sA3.b).filter(s => /^\d{1,2}:\d{2}$/.test(s)) : [];
     return { meta, players, rounds, times };
   }
@@ -125,6 +128,8 @@
     const byNo = new Map(c.players.map(p => [p.no, p.id]));
     if (berger) c.bergerDrawn = true;
     const warnings = [];
+    /* Dosyadaki eşitlik bozma sırası (SM numaraları → Eşle anahtarları); tanınmayan numara atlanır, liste boşsa varsayılan kalır */
+    if (M.tbKeysFromSm && px.meta.tb && px.meta.tb.length) { const ks = M.tbKeysFromSm(px.meta.tb); if (ks.length) c.settings[berger ? 'tbBerger' : 'tbSwiss'] = ks; }
     c.rounds = px.rounds.map((r, ri) => {
       const pairings = [], byes = [];
       r.forEach(([w, b, x]) => {

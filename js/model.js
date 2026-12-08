@@ -506,6 +506,7 @@
     ['tbSwiss', 'tbBerger'].forEach(k => { if (!Array.isArray(o.settings[k])) o.settings[k] = E.DEFAULT_TB[k === 'tbSwiss' ? 'swiss' : 'berger'].slice(); });
     // TSF belgesi (26/11/2026): eski varsayılan sıra ([11] vb.) olduğu gibi duruyorsa yeni varsayılana taşınır; hakemin elle değiştirdiği sıraya dokunulmaz.
     if (E.OLD_DEFAULT_TB.swiss.some(d => d.join() === o.settings.tbSwiss.join())) o.settings.tbSwiss = E.DEFAULT_TB.swiss.slice();
+    if (E.OLD_DEFAULT_TB.berger.some(d => d.join() === o.settings.tbBerger.join())) o.settings.tbBerger = E.DEFAULT_TB.berger.slice();
     ['tbSwiss', 'tbBerger'].forEach(k => { o.settings[k] = o.settings[k].filter(x => E.TB_DEFS[x]); });
     if (!Array.isArray(c.players) || !Array.isArray(c.rounds || [])) throw new Error('Kategori verisi bozuk.');
     const idMap = new Map();
@@ -587,7 +588,7 @@
     return d;
   }
 
-  const API = { deletePlayers, canReorder, resortStart, fixNames, addToRound1, addStage, effDouble, SCHEMA, ID_RE, uid, clone, emptyDB, newSettings, newCategory, newTournament, newPlayer, shortOf, n2, stateOf, suggest, sysOf, totalRounds, completedRounds,
+  const API = { tbKeysFromSm: E.tbKeysFromSm, deletePlayers, canReorder, resortStart, fixNames, addToRound1, addStage, effDouble, SCHEMA, ID_RE, uid, clone, emptyDB, newSettings, newCategory, newTournament, newPlayer, shortOf, n2, stateOf, suggest, sysOf, totalRounds, completedRounds,
     setByePoints, markSkip, halfByeCount, addExtraPairing, freeAfterStart, recalcRounds, drawBerger, buildBerger, startCategory, unstartCategory, pairRound, noShows, setResult, setRounds, resetRounds, setSystem, renumber, canDelete, canAddPlayer, addPlayers, deletePlayer, withdrawPlayer, noShows, reactivatePlayer,
     categorize, uniqueName, addCategoriesTo, deleteCategory, movePlayer, pullByAge, setStatus, allDone, pickRecent, countPlayers, stripPII, maskTC, migrate, mergeDB, exportBundle, GR_NONE };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Model = API;

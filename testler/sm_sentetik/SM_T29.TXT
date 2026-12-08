@@ -1,0 +1,16 @@
+ESLE SM TEST 29
+T29
+
+Turnuva Direktörü            : TEST HAKEM
+Şehir                        : TEST
+Rating-Ø                     : 1560
+Tarih                        : 08.12.2026
+
+Final sıralaması
+
+SIRA	B.NO.	İSİM	RTG	PUAN	DE/P	SB	WIN:GP/P
+1	2	AYDIN MEHMET	1771	4	0	6,5	4
+2	3	DEMIR MEHMET	1816	2½	0	2,75	2
+3	1	TEKIN AYŞE	1676	2	0	1,5	2
+4	4	YILDIZ AYŞE	1466	1½	0	1,5	1
+5	5	KOÇ AYŞE	1069	0	0	0	0

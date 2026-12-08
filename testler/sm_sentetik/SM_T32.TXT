@@ -1,0 +1,19 @@
+ESLE SM TEST 32
+T32
+
+Turnuva Direktörü            : TEST HAKEM
+Şehir                        : TEST
+Rating-Ø                     : 1477
+Tarih                        : 08.12.2026
+
+Final sıralaması
+
+SIRA	B.NO.	İSİM	RTG	PUAN	DE/P	SB	WIN:GP/P
+1	7	KILIÇ AYŞE	1866	7	0	21	7
+2	5	TEKIN MEHMET	1808	5	0	14	5
+3	1	KOÇ MEHMET	1603	4½	0	9,5	4
+4	3	AYDIN ZEYNEP	1476	4	0	8,25	3
+5	6	YILDIZ MEHMET	1413	3	0	5,25	2
+6	4	ERDOĞAN AYŞE	1647	2½	0	3,5	2
+7	2	DEMIR ZEYNEP	0	2	0	2	2
+8	8	TURAN AYŞE	0	0	0	0	0

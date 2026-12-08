@@ -320,7 +320,7 @@
     const pend = ageIssues(tn).filter(x => x.ok == null); if (pend.length) throw new Error(`${pend.length} sporcunun yaş/terfi kararı bekliyor (Takımlar sayfası).`);
     const bad = validate(tn).filter(w => /en az|en çok/.test(w)); if (bad.length) throw new Error('Kadro hatası: ' + bad[0]);
     const nums = act.map(t => t.tpn).sort((a, b) => a - b); if (nums.some((n, i) => n !== i + 1)) throw new Error('Başlangıç sırası 1..N olmalı: "Başlangıç sırasını hesapla" düğmesine basın.');
-    const sp = startPlan(tn); tn.settings.system = sp.sys;
+    const sp = startPlan(tn); tn.settings.system = sp.sys; syncTieDefault(tn, sp.sys);
     if (sp.sys === 'isvicre' && sp.rounds > act.length - 1) throw new Error(`Tur sayısı (${sp.rounds}) takım sayısından (${act.length}) fazla: İsviçre'de en çok ${act.length - 1} tur eşlenebilir.`);
     if (sp.sys !== 'isvicre' && sp.rounds > 12) throw new Error(`Berger bu takım sayısı için ${sp.rounds} tur gerektirir (en çok 12); İsviçre seçin.`);
     tn.settings.rounds = Math.max(1, Math.min(+o.rounds || sp.rounds, 12)); tn.started = true; return tn;
@@ -332,7 +332,12 @@
     const sys = s.sysPref || pl.type, sug = E.roundsFor(sys, n), manualRounds = sys === 'isvicre' && !!s.roundsPref;
     return { n, sys, rounds: manualRounds ? s.roundsPref : sug, sugSys: pl.type, sugRounds: sug, manualSys: !!s.sysPref && s.sysPref !== pl.type, manualRounds };
   }
-  function setSysPref(tn, v) { guardStart(tn); tn.settings.sysPref = ['isvicre', 'berger', 'cift-berger'].includes(v) ? v : null; if (tn.settings.sysPref !== 'isvicre') tn.settings.roundsPref = null; }
+  /** TSF belgesi (26/11/2026): İsviçre ve Berger'in varsayılan sıraları farklıdır. Hakem sırayı elle değiştirmediyse (varsayılanlardan biri duruyorsa) sisteme uygun varsayılana geçilir. */
+  function syncTieDefault(tn, sys) {
+    const E = eng(), cur = (tn.settings.tieOrder || []).join(), isDef = [E.TB_DEFAULT, E.TB_BERGER].some(d => d.join() === cur);
+    if (isDef && sys) tn.settings.tieOrder = (sys === 'isvicre' ? E.TB_DEFAULT : E.TB_BERGER).slice();
+  }
+  function setSysPref(tn, v) { guardStart(tn); tn.settings.sysPref = ['isvicre', 'berger', 'cift-berger'].includes(v) ? v : null; if (tn.settings.sysPref !== 'isvicre') tn.settings.roundsPref = null; syncTieDefault(tn, startPlan(tn).sys); }
   function setRoundsPref(tn, v) { guardStart(tn); v = Math.round(+v); tn.settings.roundsPref = v >= 1 ? Math.min(12, v) : null; }
   function setInitialWhite(tn, v) { guardStart(tn); tn.settings.initialWhite = !!v; }
   function setBye(tn, mp, gp) { guardStart(tn); mp = +mp; gp = +gp; if (!isFinite(mp) || !isFinite(gp) || mp < 0 || gp < 0) throw new Error('Bye puanı geçersiz.'); tn.settings.bye = { mp, gp }; }
@@ -570,7 +575,7 @@
   /** Sıralama: MP → Res. → MPSum → BT (SM ile doğrulandı). Masa sonuçları (bd) girilmediyse BT 0 olur. */
   const TB_LABEL = { res: 'Aralarındaki maç (Res.) [14]', mpsum: 'Olympiad Khanty Mansysk Matchpoints (MPSum) [56]', bt: 'Masa eşitlik bozma (BT, 100/94/90/88) [15]', gp: 'Masa puanı (OP) [1]', sb: 'Sonneborn-Berger (SB, maç puanı)', wins: 'Kazanılan maç sayısı', bh: 'Buchholz (rakip maç puanları toplamı)', bh1: 'Buchholz -1 (en düşük rakip hariç)', bhgp: 'Buchholz masa puanı (rakiplerin OP toplamı)', gsb: 'Sonneborn-Berger (masa puanı)', bc: 'Masa sayısı (BC) [78]: masa no × masada alınan puan toplamı, düşük olan üstte', tbr: 'Üst masa sonuçları (TBR) [89]: 1. masa puanı, eşitse 2., 3., 4. masa', bbe: 'Alt masa eleme (BBE) [90]: alt masa çıkarılarak toplam (1-3, sonra 1-2, sonra 1. masa)' };
   /** Swiss-Manager eşitlik bozma numaraları (yalnız karşılığı kesin olanlar). Maç puanı = 13. */
-  const TB_NO = { mp: 13, gp: 1, res: 14, bt: 15, bc: 78, tbr: 89, bbe: 90 };
+  const TB_NO = { mp: 13, gp: 1, res: 14, mpsum: 56, bt: 15, bc: 78, tbr: 89, bbe: 90 };
   const TB_SHORT = { res: 'Res.', mpsum: 'MPSum', bt: 'BT', gp: 'OP', sb: 'SB', wins: 'Gal.', bh: 'BH', bh1: 'BH-1', bhgp: 'BH-OP', gsb: 'SB-OP', bc: 'BC', tbr: 'TBR', bbe: 'BBE' };
   const tbOrder = (tn) => eng().cleanOrder(tn.settings && tn.settings.tieOrder);
   /** Eşitlik bozma ölçütlerinin seçimi/sırası (Maç puanı her zaman ilk; en sonda kura). Turnuva sırasında da değişebilir: yalnız sıralamayı etkiler. */

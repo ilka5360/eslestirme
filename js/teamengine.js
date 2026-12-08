@@ -234,7 +234,7 @@
     const out = {};
     const opps = (t) => sbl[t].map(([u]) => (S[u] ? S[u].mp : 0));
     ids.forEach(t => {
-      const v = Array.from(S[t].played).map(u => S[u].mp);
+      const v = sbl[t].map(([u]) => S[u].mp);   // her maç bir girdi (çift Berger'de aynı rakip iki kez sayılır)
       for (let i = 0; i < byeN[t]; i++) v.push(S[t].mp + 1);
       const unplayed = nR - S[t].n - byeN[t]; for (let i = 0; i < unplayed; i++) v.push(0);
       // aynı rakibe iki kez karşı oynama (çift Berger) için played kümesi yetmez: maç sayısı kadar girdi

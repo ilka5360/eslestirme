@@ -1,0 +1,15 @@
+ESLE SM TEST 28
+T28
+
+Turnuva Direktörü            : TEST HAKEM
+Şehir                        : TEST
+Rating-Ø                     : 1703
+Tarih                        : 08.12.2026
+
+Final sıralaması
+
+SIRA	B.NO.	İSİM	RTG	PUAN	DE/P	SB	WIN:GP/P
+1	4	KAYA MEHMET	1797	5	0	10	5
+2	3	AKSOY AYŞE	1712	4	0	9	4
+3	1	KURT AYŞE	1686	2	0	3	2
+4	2	ŞAHIN AYŞE	1616	1	0	2	1
