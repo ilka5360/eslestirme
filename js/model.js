@@ -120,7 +120,13 @@
   const canDelete = (c) => c.rounds.length === 0;
   const canAddPlayer = (c) => !c.started || (c.system === 'swiss' && c.rounds.length <= 1);
 
+  /* Sürüm sınırları (Google Play sürümü: kategori başına en çok 10 sporcu). null = sınırsız. */
+  const LIMITS = { players: null };
+  const setLimits = (o) => { LIMITS.players = o && +o.players > 0 ? +o.players : null; };
+  const limitMsg = () => 'Bu sürüm kategori başına en çok ' + LIMITS.players + ' sporcuyu destekler.';
+  function checkRoom(c, n) { if (LIMITS.players && c.players.length + n > LIMITS.players) throw new Error(limitMsg() + ' Bu kategoride ' + c.players.length + ' sporcu var' + (n > 1 ? ', ' + n + ' sporcu eklenemedi.' : '.')); }
   function addPlayers(c, list) {
+    checkRoom(c, list.length);
     let late = 0;
     const jr = c.started ? c.rounds.length + 1 : 1;
     list.forEach(p => {
@@ -140,6 +146,7 @@
   function addToRound1(c, p) {
     if (!round1Open(c)) throw new Error('1. tura ekleme yalnızca 1. tur eşlendikten sonra, 1. turun sonuçları tamamlanmadan yapılabilir.');
     const rd = c.rounds[0], bi = rd.byes.findIndex(b => b.type === 'bye');
+    checkRoom(c, 1);
     const q = (p.status && p.no !== undefined && p.joinRound) ? p : newPlayer(p);
     q.joinRound = 1; q.no = c.players.reduce((m, x) => Math.max(m, x.no), 0) + 1; c.players.push(q);
     if (bi >= 0) {
@@ -412,6 +419,7 @@
   }
   /** specs: [{name,short,kind,ageMax,refYear,players:[ham sporcu]}] -> turnuvaya kategori olarak ekler (sporcular kopyalanır). */
   function addCategoriesTo(tn, specs) {
+    if (LIMITS.players) { const big = specs.find(s => s.players.length > LIMITS.players); if (big) throw new Error(limitMsg() + ' “' + big.name + '” kategorisinde ' + big.players.length + ' sporcu var.'); }
     for (const s of specs) {
       const c = newCategory(uniqueName(tn, s.name), { kind: s.kind, ageMax: s.ageMax, refYear: s.refYear, short: s.short });
       c.short = c.short || c.name;
@@ -435,6 +443,7 @@
     if (a.rounds.length || b.rounds.length) throw new Error('Kategorilerden birinde eşleştirme yapılmış; sporcu taşınamaz.');
     const i = a.players.findIndex(p => p.id === pid);
     if (i < 0) throw new Error('Sporcu bulunamadı.');
+    checkRoom(b, 1);
     const [p] = a.players.splice(i, 1);
     a.bergerDrawn = false; renumber(a); recalcRounds(a);
     p.no = 0; b.players.push(p); b.bergerDrawn = false; renumber(b); recalcRounds(b);
@@ -449,6 +458,7 @@
       if (src === cat || src.rounds.length) continue;
       for (const p of src.players.slice()) {
         if (p.status !== 'active' || have.has(p.kisiId) || !R.inAgeGroup(p.birthYear, ref, o.max)) continue;
+        if (LIMITS.players && cat.players.length >= LIMITS.players) throw new Error(limitMsg() + ' ' + cnt + ' sporcu alındı, kalanlar alınamadı.');
         if (o.copy) { const q = clone(p); q.id = uid(); q.no = 0; q.joinRound = 1; q.ratingLog = []; addPlayers(cat, [q]); }
         else { src.players.splice(src.players.indexOf(p), 1); src.bergerDrawn = false; renumber(src); recalcRounds(src); p.no = 0; addPlayers(cat, [p]); }
         have.add(p.kisiId); cnt++;
@@ -588,7 +598,7 @@
     return d;
   }
 
-  const API = { tbKeysFromSm: E.tbKeysFromSm, deletePlayers, canReorder, resortStart, fixNames, addToRound1, addStage, effDouble, SCHEMA, ID_RE, uid, clone, emptyDB, newSettings, newCategory, newTournament, newPlayer, shortOf, n2, stateOf, suggest, sysOf, totalRounds, completedRounds,
+  const API = { LIMITS, setLimits, tbKeysFromSm: E.tbKeysFromSm, deletePlayers, canReorder, resortStart, fixNames, addToRound1, addStage, effDouble, SCHEMA, ID_RE, uid, clone, emptyDB, newSettings, newCategory, newTournament, newPlayer, shortOf, n2, stateOf, suggest, sysOf, totalRounds, completedRounds,
     setByePoints, markSkip, halfByeCount, addExtraPairing, freeAfterStart, recalcRounds, drawBerger, buildBerger, startCategory, unstartCategory, pairRound, noShows, setResult, setRounds, resetRounds, setSystem, renumber, canDelete, canAddPlayer, addPlayers, deletePlayer, withdrawPlayer, noShows, reactivatePlayer,
     categorize, uniqueName, addCategoriesTo, deleteCategory, movePlayer, pullByAge, setStatus, allDone, pickRecent, countPlayers, stripPII, maskTC, migrate, mergeDB, exportBundle, GR_NONE };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Model = API;

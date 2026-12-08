@@ -90,7 +90,11 @@
   const WIN = location.protocol === 'app:', WIN_URL = 'https://github.com/ilka5360/eslestirme/releases/download/windows-latest/Esle-Windows.zip';   // Windows masaüstü paketi (Electron, app://)
   const BASE = 'https://ilka5360.github.io/eslestirme/', APK_URL = 'https://github.com/ilka5360/eslestirme/releases/download/android-latest/Esle.apk';
   let upd = null;
+  /* Google Play sürümü (window.ESLE_PLAY, yalnız Play paketinde): güncellemeler mağazadan gelir; uygulama dışı indirme/lisans yönlendirmesi yok. */
+  A.PLAY = !!window.ESLE_PLAY;
+  if (A.PLAY) { try { window.Model.setLimits({ players: 10 }); window.Team.setLimits({ teams: 5 }); } catch (e) { /* modüller yok */ } }
   A.checkUpdate = async (manual) => {
+    if (A.PLAY) { if (manual) A.toast('Güncellemeler Google Play üzerinden gelir.'); return; }
     try {
       if (navigator.onLine === false) throw new Error('offline');
       const r = await fetch(BASE + 'version.json?t=' + Date.now(), { cache: 'no-store' });
@@ -211,11 +215,11 @@
     let h = `<section class="hero"><div class="heroin" style="position:relative">${window.esleApp ? '<button class="b sm sec" data-act="exitApp" style="position:absolute;top:10px;right:10px" title="Anlık yedek alıp programı kapatır">⏻ Çıkış</button>' : ''}<div class="pieces" aria-hidden="true">${['p-king', 'p-queen', 'p-rook', 'p-bishop', 'p-knight', 'p-pawn'].map(piece).join('')}</div>
       <h1>Eşle</h1><p>Satranç turnuvaları için İsviçre ve Berger eşlendirme, kayıt kontrol, yaka ve masa kartları.</p>
       <div class="row tight"><a class="b big" href="#/yeni">♟ Yeni turnuva</a><button class="b sec big" data-act="impBackup">Yedekten yükle</button><button class="b sec big" data-act="impSM" title="Swiss-Manager .TUNx dosyasını (birden çok seçilebilir, tek turnuvada birleşir) al">SM dosyası al (.TUNx)</button></div></div></section>
-      <p class="muted ver" style="text-align:right;margin:4px 2px 0;font-size:12px">Sürüm v${A.VERSION.no}${A.VERSION.label ? ' ' + A.VERSION.label : ''} • ${A.VERSION.date} <button class="b sm sec" data-act="chkUpd" style="margin-left:6px">Güncellemeyi denetle</button></p>
+      <p class="muted ver" style="text-align:right;margin:4px 2px 0;font-size:12px">Sürüm v${A.VERSION.no}${A.VERSION.label ? ' ' + A.VERSION.label : ''} • ${A.VERSION.date} ${A.PLAY ? '' : '<button class="b sm sec" data-act="chkUpd" style="margin-left:6px">Güncellemeyi denetle</button>'}</p>
       ${A.statCards('t', cnt)}`;
     if (need) h += `<div class="note bn"><span>${DB.lastBackup ? 'Son yedek: ' + A.ago(DB.lastBackup) + ' ve sonrasında değişiklik yapıldı.' : 'Henüz yedek almadınız.'} Tarayıcı verisi silinirse turnuvalar kaybolur.</span><button class="b sm" data-act="backup">Yedek al</button></div>`;
     if (wizHasData() && (W.raw.length || W.manual.length || W.step > 1)) h += `<div class="note info bn"><span><b>Yarım kalan turnuva:</b> “${esc(W.info.name || 'adsız')}” (${W.raw.length + W.manual.length} sporcu, ${W.step}. adım)</span><span class="row tight"><a class="b sm" href="#/yeni">Devam et</a>${A.ib('wiDrop', null, 'del', 'Yarım kalan turnuvayı sil', 'red')}</span></div>`;
-    h += `<p class="muted" style="margin:6px 2px;font-size:12px;text-align:right"><a href="#/lisans">Lisans ve cihaz kodu</a></p><h2>${ST_TTL[F]} <small class="muted">${lst.length}</small></h2>`;
+    h += `${A.PLAY ? '' : '<p class="muted" style="margin:6px 2px;font-size:12px;text-align:right"><a href="#/lisans">Lisans ve cihaz kodu</a></p>'}<h2>${ST_TTL[F]} <small class="muted">${lst.length}</small></h2>`;
     if (!lst.length) h += `<div class="empty board"><div><h3>${all.length ? (F === 'aktif' ? 'Devam eden turnuva yok' : F === 'tamamlandi' ? 'Tamamlanan turnuva yok' : 'Arşivde turnuva yok') : 'İlk turnuvanı oluştur'}</h3><p class="muted">${all.length ? 'Yukarıdaki kartlardan başka bir durumu seçebilirsiniz.' : 'Sporcu kayıt Excel’ini yükleyin; kategoriler ve sporcular otomatik oluşur.'}</p>${F === 'aktif' || !all.length ? '<a class="b big" href="#/yeni">Turnuva oluştur</a>' : ''}</div></div>`;
     M.pickRecent(lst, STF.t.all, 10).forEach(tn => {
       h += `<div class="card tcard"><div class="tc-top"><div><h3 style="margin:0"><a href="#/t/${tn.id}">${esc(tn.info.name)}</a> ${statusPill(tn)}</h3>

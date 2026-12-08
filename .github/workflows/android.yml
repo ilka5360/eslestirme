@@ -21,12 +21,12 @@ jobs:
       - uses: actions/setup-node@v4
         if: env.WEB_ONLY != 'true'
         with:
-          node-version: 20
+          node-version: 24
       - uses: actions/setup-java@v4
         if: env.WEB_ONLY != 'true'
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
       - name: APK derle
         if: env.WEB_ONLY != 'true'
         run: bash mobile/build.sh

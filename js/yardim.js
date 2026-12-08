@@ -6,7 +6,7 @@
   function vGuide() {
     return `<div class="card help"><h2>Yardım</h2>
     <p class="muted" style="margin-top:0">Eşle, satranç turnuvalarında İsviçre ve Berger eşlendirme yapar; sonuçları, sıralamayı ve çapraz tabloyu tutar. Başlıklara dokunarak açın. Sürüm v${A.VERSION.no}${A.VERSION.label ? ' ' + A.VERSION.label : ''}.</p>
-    ${S('1. Kurulum', `
+    ${A.PLAY ? S('1. Kurulum', `<ul><li>Eşle’yi Google Play’den kurdunuz; güncellemeler de Google Play üzerinden gelir.</li><li>Aynı program bilgisayarda tarayıcıdan ve Windows uygulaması olarak da kullanılabilir.</li></ul><p><b>Önemli:</b> Veriler bu cihazda saklanır (başka cihaza kendiliğinden geçmez). Aşağıdaki “Yedek” başlığını okuyun.</p>`, true) : S('1. Kurulum', `
       <ul><li><b>İnternet tarayıcısı (en kolayı):</b> Uygulamanın adresini Chrome veya Edge ile açın. Adres çubuğundaki “Yükle” simgesiyle veya menüden “Ana ekrana ekle” ile uygulama gibi kurulur; sonra internetsiz de çalışır.</li>
       <li><b>Android telefon/tablet:</b> Projenin GitHub sayfasındaki “Releases” bölümünden <code>Esle.apk</code> dosyasını indirin, dokunup kurun (“bilinmeyen kaynaklara izin ver” sorulabilir). Yeni sürüm eskisinin üzerine, verileriniz silinmeden kurulur.</li>
       <li><b>Windows bilgisayar:</b> “Releases” bölümünden <code>Esle-Windows.zip</code> dosyasını indirin, sağ tık › “Tümünü ayıkla” deyin, açılan klasördeki <code>Esle.exe</code> dosyasına çift tıklayın. Kurulum gerekmez; masaüstüne kısayol yapabilirsiniz.</li></ul>
@@ -54,7 +54,7 @@
       <li>Chrome/Edge masaüstünde “Otomatik JSON dosyası” seçeneği, değişiklikleri sizin seçtiğiniz dosyaya (örn. OneDrive klasörü) kendiliğinden yazar.</li>
       <li>“Anlık yedekler” tur sonuçları tamamlanınca otomatik alınır; hatalı bir işlemi bunlardan geri yükleyebilirsiniz.</li>
       <li>Turnuva bitince <b>Arşive taşı</b>: salt okunur olur; “Arşivden çıkar” ile geri açılır.</li></ul>`)}
-    ${S('9. Güncelleme', `
+    ${A.PLAY ? S('9. Güncelleme', `<p>Anasayfada sürüm numarası görünür. Yeni sürümler Google Play üzerinden gelir; Play Store’daki otomatik güncellemeyi açık tutun. Güncellemeden önce yedek almanız önerilir.</p>`) : S('9. Güncelleme', `
       <p>Anasayfada sürüm numarası görünür. “Güncellemeyi denetle” yeni sürüm olup olmadığına bakar; yeni sürüm varsa üstte bildirim çıkar ve tek dokunuşla güncellenir. Turnuva verileriniz korunur. Android ve Windows’ta güncelleme için yeni <code>Esle.apk</code> / <code>Esle-Windows.zip</code> dosyasını indirip aynı şekilde kurun (Windows’ta eski klasörün üzerine ayıklayın; veriler silinmez).</p>`)}
     ${S('Takım turnuvası', `
       <p>Üstteki <b>Takım</b> menüsü okul sporları takım turnuvaları içindir (yönerge: 4+2 sporcu, 4 masa).</p>
@@ -67,7 +67,7 @@
       <li><b>UKD/ELO:</b> takım sporcularının UKD ve ELO değerlerini TSF listesi ve FIDE listesiyle günceller; turnuva başladıktan sonra değer değiştirilemez.</li>
       <li><b>Yedek ve arşiv:</b> Takım sayfasında “Yedek indir (JSON)”; “Yedekten yükle” takım turnuvalarını da geri getirir. “Arşive taşı” turnuvayı salt okunur yapar ve <b>Tüm turnuvalar</b> sayfasında (Bireysel / Takım sekmeleri) listeler; oradan “Arşivden çıkar” ile geri alınır.</li></ol>
       <p>Kurallar sayfasının “Takım turnuvası kuralları” bölümünde puanlama ve eşlendirme ayrıntıları vardır.</p>`)}
-    ${S('10. Lisans', `
+    ${A.PLAY ? S('10. Lisans', `<p>Google Play (Android) sürümü ücretsizdir ve şu sınırlarla çalışır:</p><ul><li><b>Bireysel turnuva:</b> kategori başına en çok <b>10 sporcu</b> (kategori sayısı sınırsız).</li><li><b>Takım turnuvası:</b> turnuva başına en çok <b>5 takım</b>.</li></ul><p>Diğer bütün özellikler (eşlendirme, sonuçlar, sıralama, eşitlik bozma, çıktılar, yedek, Swiss-Manager dosyaları) sınırsızdır.</p>`) : S('10. Lisans', `
       <ul><li>Program kurulunca istediğiniz kadar turnuva başlatabilirsiniz. Lisanssız kullanımda her kategoride <b>ilk 3 tur</b> eşlendirilip sonuçları girilebilir; <b>4. tur ve sonrası için lisans anahtarı</b> gerekir. Bu kural web, Android ve Windows sürümlerinde aynıdır.</li>
       <li>Lisans <b>yıllıktır ve cihaz başınadır</b> (1, 2 veya 3 cihaz paketi). Her cihaz için ayrı anahtar gerekir.</li>
       <li><b>Anasayfa › Lisans ve cihaz kodu</b> sayfasındaki cihaz kodunu <b>esle5360@gmail.com</b> adresine gönderin; lisans anahtarı e-postayı gönderdiğiniz adrese iletilir. Anahtarı aynı sayfaya yapıştırıp “Etkinleştir” deyin.</li>
