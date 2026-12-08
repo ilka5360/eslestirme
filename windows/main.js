@@ -1,4 +1,4 @@
-/* Eşle – Windows sarmalayıcı (Electron). Web uygulaması ./app klasöründe yerel olarak çalışır; internet gerekmez.
+/* Eşlendir – Windows sarmalayıcı (Electron). Web uygulaması ./app klasöründe yerel olarak çalışır; internet gerekmez.
    Uygulama file:// yerine özel "app://esle" adresinden açılır: fetch/Worker/WASM (fotoğraftan okuma) ve kalıcı depolama güvenilir çalışır. */
 const { app, BrowserWindow, Menu, shell, protocol, net, ipcMain } = require('electron');
 const { execFile } = require('child_process');
@@ -24,7 +24,7 @@ function serve(req) {
 function create() {
   win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 900, minHeight: 600, backgroundColor: '#0f2a24',
-    title: 'Eşle', icon: path.join(ROOT, 'icon-512.png'), autoHideMenuBar: true,
+    title: 'Eşlendir', icon: path.join(ROOT, 'icon-512.png'), autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload.js') }
   });
   Menu.setApplicationMenu(null);

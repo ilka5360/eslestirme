@@ -1,6 +1,6 @@
 {
   "appId": "com.eslestirme.esle",
-  "appName": "Eşle",
+  "appName": "Eşlendir",
   "webDir": "www",
   "backgroundColor": "#0f2a24",
   "android": { "allowMixedContent": false }

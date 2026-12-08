@@ -2,9 +2,9 @@
   "name": "esle-windows",
   "version": "1.0.0",
   "private": true,
-  "description": "Eşle – Windows masaüstü paketi (Electron). Web uygulaması ../ klasöründedir.",
+  "description": "Eşlendir – Windows masaüstü paketi (Electron). Web uygulaması ../ klasöründedir.",
   "main": "main.js",
-  "author": "Eşle",
+  "author": "Eşlendir",
   "devDependencies": { "electron": "^33.2.0", "electron-builder": "^25.1.8" },
   "build": {
     "appId": "com.eslestirme.esle",

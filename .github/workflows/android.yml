@@ -44,8 +44,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
-          name: Eşle Android (APK)
+          name: Eşlendir Android (APK)
           body: |
-            Android için son Eşle sürümü. Telefonda `Esle.apk` dosyasına dokunup kurun (bilinmeyen kaynaklara izin vermeniz istenebilir). Yeni sürüm, eskisinin üzerine veri kaybı olmadan kurulur.
+            Android için son Eşlendir sürümü. Telefonda `Esle.apk` dosyasına dokunup kurun (bilinmeyen kaynaklara izin vermeniz istenebilir). Yeni sürüm, eskisinin üzerine veri kaybı olmadan kurulur.
           files: mobile/out/Esle.apk
           make_latest: true

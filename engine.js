@@ -1367,7 +1367,7 @@
     return final;
   }
 
-  /** Eşle anahtarı ↔ Swiss-Manager eşitlik bozma numarası (TUNx ayar bloğu, ekrandaki [n]). */
+  /** Eşlendir anahtarı ↔ Swiss-Manager eşitlik bozma numarası (TUNx ayar bloğu, ekrandaki [n]). */
   const SM_TB_NUM = { pts: 1, manual: 5, direct: 11, sumopp1: 23, mp: 44, rrp: 54, perf: 60, arranz: 61, gp: 65, wins: 68, mpbw: 76, aob: 77, rep: 79, avgr: 80, directfide: 81, buchc1: 84, sb: 85, prog: 86, koya: 87, tpr: 88 };
   const smTbNums = (order) => (order || []).map(k => SM_TB_NUM[k]).filter(Boolean);
   const tbKeysFromSm = (nums) => { const inv = {}; Object.keys(SM_TB_NUM).forEach(k => { inv[SM_TB_NUM[k]] = k; }); const r = []; (nums || []).forEach(n => { const k = inv[n]; if (k && k !== 'manual' && !r.includes(k)) r.push(k); }); return r; };

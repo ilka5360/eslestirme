@@ -791,7 +791,7 @@
       const dt = new Date(), z = (n) => String(n).padStart(2, '0'), stamp = dt.getFullYear() + z(dt.getMonth() + 1) + z(dt.getDate()) + '-' + z(dt.getHours()) + z(dt.getMinutes());
       A.download(new Blob([bytes], { type: 'application/octet-stream' }), nmf + '_' + stamp + '.TUNx');
       const wr = window.TunXOut.warnings ? window.TunXOut.warnings(c) : [];
-      A.toast('Kategori yedeği (.TUNx) hazır' + (c.rounds.length ? ' (' + c.rounds.length + ' tur, o anki sonuçlarla)' : '') + '. Swiss-Manager’da Dosya › Turnuvayı Aç ile açılır; Eşle’ye “SM dosyası” ile geri yüklenebilir.' + (wr.length ? ' UYARI: ' + wr.join(' ') : ''), wr.length ? 12000 : 6000);
+      A.toast('Kategori yedeği (.TUNx) hazır' + (c.rounds.length ? ' (' + c.rounds.length + ' tur, o anki sonuçlarla)' : '') + '. Swiss-Manager’da Dosya › Turnuvayı Aç ile açılır; Eşlendir’e “SM dosyası” ile geri yüklenebilir.' + (wr.length ? ' UYARI: ' + wr.join(' ') : ''), wr.length ? 12000 : 6000);
     } catch (e) { A.toast('SM dosyası üretilemedi: ' + e.message, 6000); }
   };
   ACT.expTRF = () => {

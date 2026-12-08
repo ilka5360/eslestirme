@@ -44,8 +44,8 @@
   /* ---------- ortak: bilgi alanları ve program ---------- */
   const fld = (k, l, ph, type, w) => `<div style="${w ? 'flex:' + w : ''}"><label>${l}</label><input data-act="tmwInfo" data-a="${k}" type="${type || 'text'}" value="${esc((k === 'name' && isGrp() ? target().mainName : (target() || {})[k]) == null ? '' : (k === 'name' && isGrp() ? target().mainName : target()[k]))}" ${ph ? `placeholder="${esc(ph)}"` : ''} maxlength="120"></div>`;
   function infoForm() {
-    return `<div class="row frm">${fld('name', 'Turnuva adı *', 'Örn. 2024 – 2025 Okullar Arası Mahalli Küçükler-Yıldızlar Satranç Yarışması', '', '3 1 320px')}${fld('date', 'Başlama tarihi', '', 'date')}${fld('dateEnd', 'Bitiş tarihi', '', 'date')}</div>
-      <div class="row frm" style="margin-top:10px">${fld('place', 'Yer', 'Yenişehir Spor Salonu')}${fld('city', 'İl', 'Rize')}${fld('district', 'İlçe', 'Merkez')}${fld('tempo', 'Zaman kontrolü', '45+30')}</div>
+    return `<div class="row frm">${fld('name', 'Turnuva adı *', 'Örn. Okullar Arası Küçükler-Yıldızlar Satranç Yarışması', '', '3 1 320px')}${fld('date', 'Başlama tarihi', '', 'date')}${fld('dateEnd', 'Bitiş tarihi', '', 'date')}</div>
+      <div class="row frm" style="margin-top:10px">${fld('place', 'Yer', 'Spor salonu adı')}${fld('city', 'İl', 'İl adı')}${fld('district', 'İlçe', 'İlçe adı')}${fld('tempo', 'Zaman kontrolü', '45+30')}</div>
       <div class="row frm" style="margin-top:10px">${fld('organizer', 'Organizasyon')}${fld('director', 'Yarışma direktörü')}${fld('directorTel', 'Direktör telefonu')}${fld('arbiter', 'Başhakem')}</div>
       <div class="row frm" style="margin-top:10px">${fld('deadline', 'Son başvuru', 'gg.aa.yyyy ss:dd')}${fld('season', 'Sezon başlangıç yılı', '2024', 'number')}${fld('forfeitMin', 'Hükmen süresi (dk)', '15', 'number')}${fld('lineupMin', 'Maça çıkış listesi (dk önce)', '30', 'number')}${fld('appealMin', 'İtiraz süresi (dk)', '15', 'number')}</div>`;
   }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Eşle Android APK derlemesi (GitHub Actions'ta çalışır). Web uygulaması telefona gömülür; internet gerekmez.
+# Eşlendir Android APK derlemesi (GitHub Actions'ta çalışır). Web uygulaması telefona gömülür; internet gerekmez.
 set -euo pipefail
 cd "$(dirname "$0")"; ROOT="$(cd .. && pwd)"
 rm -rf www out android node_modules; mkdir -p www out

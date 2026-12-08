@@ -97,7 +97,7 @@
     const fm = /hükmen\s+yenik\s+sayılma\s+süresi\s*(\d+)/i.exec(flat1); if (fm) { res.extra.forfeitMin = +fm[1]; res.found.push('Hükmen süresi'); }
     const aw = /(İlk\s[^.]*?(?:Madalya|Kupa|Plaket|Ödül)[^.]*\.)/.exec(flat1); if (aw) { res.extra.awards = aw[1].replace(/\s+/g, ' ').trim(); res.found.push('Ödüller'); }
 
-    /* ---- Paragraf biçimi: "…Rize ili, Merkez ilçesinde, 28.02-01.03.2026 tarihleri arasında, … Salonu'nda, İsviçre sistem ile, 35 dakika 30 saniye eklemeli …" ---- */
+    /* ---- Paragraf biçimi: "…<İl> ili, <İlçe> ilçesinde, 28.02-01.03.2026 tarihleri arasında, … Salonu'nda, İsviçre sistem ile, 35 dakika 30 saniye eklemeli …" ---- */
     if (!res.info.date) {
       const dr = /(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\s*[-–—]\s*(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(flat1) || /(\d{1,2})\.(\d{1,2})\.(\d{4})\s*tarihleri/i.exec(flat1);
       if (dr && dr.length > 4) { const y2 = +dr[6], y1 = dr[3] ? +dr[3] : (+dr[2] > +dr[5] ? y2 - 1 : y2); res.info.date = iso(dr[1], dr[2], y1); res.info.dateEnd = iso(dr[4], dr[5], y2); res.found.push('Tarih'); }

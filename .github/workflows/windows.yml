@@ -50,8 +50,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: windows-latest
-          name: Eşle Windows (ZIP)
+          name: Eşlendir Windows (ZIP)
           body: |
-            Windows için son Eşle sürümü. `Esle-Windows.zip` dosyasını indirin, sağ tık › Tümünü ayıkla, klasördeki `Esle.exe` dosyasını çalıştırın. Kurulum gerekmez. Ayrıntı: klasördeki OKU-BENI.txt.
+            Windows için son Eşlendir sürümü. `Esle-Windows.zip` dosyasını indirin, sağ tık › Tümünü ayıkla, klasördeki `Esle.exe` dosyasını çalıştırın. Kurulum gerekmez. Ayrıntı: klasördeki OKU-BENI.txt.
           files: windows/out/Esle-Windows.zip
           make_latest: false

@@ -5,7 +5,7 @@
    - Açık anahtar tanımlı değilse (LIC_PUB = null) lisanslama kapalıdır ve her şey serbesttir. */
 (function (root) {
   'use strict';
-  const TRIAL_ROUNDS = 3, GRACE_DAYS = 30, EPOCH = Date.UTC(2020, 0, 1), DAY = 864e5;
+  const TRIAL_ROUNDS = 3, GRACE_DAYS = 30, TRIAL_MAX_DAYS = 7, EPOCH = Date.UTC(2020, 0, 1), DAY = 864e5;
   const ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
   const ECDSA = { name: 'ECDSA', namedCurve: 'P-256' }, SIG = { name: 'ECDSA', hash: 'SHA-256' };
 
@@ -32,8 +32,9 @@
 
   function payloadBytes(devHex, pkg, issued, expiry) {
     const dev = unhex(devHex); if (!dev) throw new Error('Cihaz kodu geçersiz (16 onaltılık karakter olmalı).');
-    if (![1, 2, 3].includes(+pkg)) throw new Error('Paket 1, 2 veya 3 olmalıdır.');
+    if (![0, 1, 2, 3].includes(+pkg)) throw new Error('Paket 0 (deneme), 1, 2 veya 3 olmalıdır.');
     const a = dayNo(issued), b = dayNo(expiry); if (!(b >= a) || b > 65535 || a < 0) throw new Error('Tarihler geçersiz.');
+    if (+pkg === 0 && b - a > TRIAL_MAX_DAYS) throw new Error('Deneme lisansı en çok ' + TRIAL_MAX_DAYS + ' gün olabilir.');
     const p = new Uint8Array(14); p[0] = 1; p.set(dev, 1); p[9] = +pkg; p[10] = a >> 8; p[11] = a & 255; p[12] = b >> 8; p[13] = b & 255; return p;
   }
   /** Yönetici: özel anahtar (JWK) ile lisans anahtarı üretir. */
@@ -67,6 +68,7 @@
   }
 
   /** Uygulama içi lisans durumu. opts: {store:{get,set}, pub, now(), random(n)} */
+  const graceOf = (lic) => (lic && lic.pkg === 0 ? 0 : GRACE_DAYS);
   function make(opts) {
     const o = opts || {}, store = o.store, pub = o.pub || null, now = o.now || (() => new Date());
     const rnd = o.random || ((n) => { const u = new Uint8Array(n); root.crypto.getRandomValues(u); return u; });
@@ -86,10 +88,10 @@
         if (!lic) why = 'Lisans anahtarı geçersiz.'; else if (lic.dev !== device()) { why = 'Bu lisans başka bir cihaz için üretilmiş.'; lic = null; }
       }
       if (lic) {
-        const left = dayNo(lic.expiry) - dayNo(today);
+        const left = dayNo(lic.expiry) - dayNo(today), grace = graceOf(lic);   // deneme lisansında (paket 0) ek süre yok
         if (rolled) st = { state: 'expired', lic, left, why: 'Sistem saati geri alınmış görünüyor; tarihi düzeltin.' };
         else if (left >= 0) st = { state: 'valid', lic, left };
-        else if (-left <= GRACE_DAYS) st = { state: 'grace', lic, left, graceLeft: GRACE_DAYS + left };
+        else if (-left <= grace) st = { state: 'grace', lic, left, graceLeft: grace + left };
         else st = { state: 'expired', lic, left };
       } else st = { state: 'trial', why };
       return st;
@@ -99,7 +101,7 @@
       const lic = await verify(keyStr, pub);
       if (!lic) return { ok: false, msg: 'Lisans anahtarı geçersiz. Anahtarı eksiksiz yapıştırdığınızdan emin olun.' };
       if (lic.dev !== device()) return { ok: false, msg: 'Bu anahtar başka bir cihaz için üretilmiş. Bu cihazın kodunu gönderip yeni anahtar isteyin.' };
-      if (dayNo(lic.expiry) < dayNo(isoOf(now())) - GRACE_DAYS) return { ok: false, msg: 'Bu anahtarın süresi dolmuş (' + lic.expiry + ').' };
+      if (dayNo(lic.expiry) < dayNo(isoOf(now())) - graceOf(lic)) return { ok: false, msg: 'Bu anahtarın süresi dolmuş (' + lic.expiry + ').' };
       set('esle_lic', keyStr.trim()); await init(); return { ok: true, msg: 'Lisans etkinleştirildi. Bitiş: ' + lic.expiry };
     }
     /* Lisanssız (deneme / süresi bitmiş) kullanımda her kategoride ilk TRIAL_ROUNDS tur serbest; sonrası lisans ister. */
@@ -110,6 +112,6 @@
     }
     return { init, activate, allow, device, status: () => st, enforced: !!pub };
   }
-  const API = { make, sign, verify, derive, genKeyPair, b32enc, b32dec, fmtDev, unhex, hex, dayNo, dayIso, isoOf, TRIAL_ROUNDS, GRACE_DAYS };
+  const API = { make, sign, verify, derive, genKeyPair, b32enc, b32dec, fmtDev, unhex, hex, dayNo, dayIso, isoOf, TRIAL_ROUNDS, GRACE_DAYS, TRIAL_MAX_DAYS };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Lic = API;
 })(typeof window !== 'undefined' ? window : globalThis);

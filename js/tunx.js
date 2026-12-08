@@ -1,4 +1,4 @@
-/* Swiss-Manager (.TUNx) dosya okuyucu + Eşle kategorisine dönüştürücü. Saf mantık (UMD, tarayıcı/node).
+/* Swiss-Manager (.TUNx) dosya okuyucu + Eşlendir kategorisine dönüştürücü. Saf mantık (UMD, tarayıcı/node).
  * Biçim (tersine mühendislik): 4 baytlık bölüm etiketleri (xx FF 89 44). Sporcular a5, eşleşmeler b3 (21 bayt/kayıt: beyaz, siyah, sonuç),
  * başlık dizgeleri 93, tur saatleri a3. Metinler: uzunluk (u16) + UTF-16LE. */
 (function (root) {
@@ -128,7 +128,7 @@
     const byNo = new Map(c.players.map(p => [p.no, p.id]));
     if (berger) c.bergerDrawn = true;
     const warnings = [];
-    /* Dosyadaki eşitlik bozma sırası (SM numaraları → Eşle anahtarları); tanınmayan numara atlanır, liste boşsa varsayılan kalır */
+    /* Dosyadaki eşitlik bozma sırası (SM numaraları → Eşlendir anahtarları); tanınmayan numara atlanır, liste boşsa varsayılan kalır */
     if (M.tbKeysFromSm && px.meta.tb && px.meta.tb.length) { const ks = M.tbKeysFromSm(px.meta.tb); if (ks.length) c.settings[berger ? 'tbBerger' : 'tbSwiss'] = ks; }
     c.rounds = px.rounds.map((r, ri) => {
       const pairings = [], byes = [];

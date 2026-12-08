@@ -89,5 +89,14 @@ const clock = (iso) => { let d = new Date(iso + 'T12:00:00'); return { now: () =
     const same = L.make({ store: st, pub: kp.pub, now: c.now }); await same.init(); assert.equal(same.status().state, 'valid');
     const wiped = L.make({ store: mem(), pub: kp.pub, now: c.now }); await wiped.init(); assert.notEqual(wiped.device(), a.device()); assert.equal((await wiped.activate(key)).ok, false);
   });
+  await ok('1 hafta deneme lisansı (paket 0): en çok 7 gün, ek süre yok, bitince ilk 3 tur', async () => {
+    await assert.rejects(() => L.sign(kp.priv, '0123456789ABCDEF', 0, '2026-12-01', '2026-12-09'), /en çok 7/);
+    const c = clock('2026-12-01'), st = mem(), s = mk(st, c); await s.init();
+    const r = await s.activate(await L.sign(kp.priv, s.device(), 0, '2026-12-01', '2026-12-08')); assert.ok(r.ok, r.msg);
+    assert.equal(s.status().state, 'valid'); assert.equal(s.status().lic.pkg, 0); assert.ok(s.allow('k', 6).ok);
+    c.set('2026-12-08'); await s.init(); assert.equal(s.status().state, 'valid');
+    c.set('2026-12-09'); await s.init(); assert.equal(s.status().state, 'expired'); assert.ok(s.allow('k', 3).ok); assert.equal(s.allow('k', 4).ok, false);
+    const late = L.make({ store: mem(), pub: kp.pub, now: c.now }); await late.init(); assert.equal((await late.activate(await L.sign(kp.priv, late.device(), 0, '2026-12-01', '2026-12-08'))).ok, false);
+  });
   console.log(n + ' test geçti'); if (process.exitCode) process.exit(1);
 })();

@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 148, date: '08.12.2026', label: 'Beta' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 149, date: '09.12.2026', label: 'Beta' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -64,7 +64,7 @@
     const navA = ([k, l, ic]) => `<a href="${hrefs[k]}" class="${(R_.name === k || (k === 'home' && R_.name === 'yeni')) ? 'on' : ''}${TOPM.includes(k) ? ' tp' : ''}" ${R_.name === k ? 'aria-current="page"' : ''}><svg class="ic"><use href="#${ic}"/></svg><span>${l}</span></a>`;
     $('#nav').innerHTML = NAV.map(navA).join('');
     $('#nav2').innerHTML = NAV.filter(x => TOPM.includes(x[0])).map(navA).join('');
-    document.title = (tn ? tn.info.name + ' – ' : '') + 'Eşle';
+    document.title = (tn ? tn.info.name + ' – ' : '') + 'Eşlendir';
     const bb = $('#banner');
     const parts = [];
     if (banner) parts.push(`<div class="note ${banner.level === 'err' ? 'err' : 'ok'} bn"><span>${esc(banner.msg)}</span><button class="b sm sec" data-act="hideBanner">Tamam</button></div>`);
@@ -213,13 +213,13 @@
     const need = all.length && (!DB.lastBackup || Date.now() - DB.lastBackup > 864e5) && DB.dirty;
     const piece = (id) => `<svg class="pc"><use href="#${id}"/></svg>`;
     let h = `<section class="hero"><div class="heroin" style="position:relative">${window.esleApp ? '<button class="b sm sec" data-act="exitApp" style="position:absolute;top:10px;right:10px" title="Anlık yedek alıp programı kapatır">⏻ Çıkış</button>' : ''}<div class="pieces" aria-hidden="true">${['p-king', 'p-queen', 'p-rook', 'p-bishop', 'p-knight', 'p-pawn'].map(piece).join('')}</div>
-      <h1>Eşle</h1><p>Satranç turnuvaları için İsviçre ve Berger eşlendirme, kayıt kontrol, yaka ve masa kartları.</p>
+      <h1>Eşlendir</h1><p>Satranç turnuvaları için İsviçre ve Berger eşlendirme, kayıt kontrol, yaka ve masa kartları.</p>
       <div class="row tight"><a class="b big" href="#/yeni">♟ Yeni turnuva</a><button class="b sec big" data-act="impBackup">Yedekten yükle</button><button class="b sec big" data-act="impSM" title="Swiss-Manager .TUNx dosyasını (birden çok seçilebilir, tek turnuvada birleşir) al">SM dosyası al (.TUNx)</button></div></div></section>
       <p class="muted ver" style="text-align:right;margin:4px 2px 0;font-size:12px">Sürüm v${A.VERSION.no}${A.VERSION.label ? ' ' + A.VERSION.label : ''} • ${A.VERSION.date} ${A.PLAY ? '' : '<button class="b sm sec" data-act="chkUpd" style="margin-left:6px">Güncellemeyi denetle</button>'}</p>
       ${A.statCards('t', cnt)}`;
     if (need) h += `<div class="note bn"><span>${DB.lastBackup ? 'Son yedek: ' + A.ago(DB.lastBackup) + ' ve sonrasında değişiklik yapıldı.' : 'Henüz yedek almadınız.'} Tarayıcı verisi silinirse turnuvalar kaybolur.</span><button class="b sm" data-act="backup">Yedek al</button></div>`;
     if (wizHasData() && (W.raw.length || W.manual.length || W.step > 1)) h += `<div class="note info bn"><span><b>Yarım kalan turnuva:</b> “${esc(W.info.name || 'adsız')}” (${W.raw.length + W.manual.length} sporcu, ${W.step}. adım)</span><span class="row tight"><a class="b sm" href="#/yeni">Devam et</a>${A.ib('wiDrop', null, 'del', 'Yarım kalan turnuvayı sil', 'red')}</span></div>`;
-    h += `${A.PLAY ? '' : '<p class="muted" style="margin:6px 2px;font-size:12px;text-align:right"><a href="#/lisans">Lisans ve cihaz kodu</a></p>'}<h2>${ST_TTL[F]} <small class="muted">${lst.length}</small></h2>`;
+    h += `${A.PLAY ? '' : ((A.lic && A.lic.status().state === 'trial') ? `<div class="note info" style="margin:8px 0">Ücretsiz sürüm: her kategoride ilk <b>3 tur</b>. Bütün turlarıyla denemek için <a href="${A.licTrialMail ? A.licTrialMail() : '#/lisans'}"><b>1 hafta ücretsiz deneme lisansı isteyin</b></a> · <a href="#/lisans">Lisans ve cihaz kodu</a></div>` : '<p class="muted" style="margin:6px 2px;font-size:12px;text-align:right"><a href="#/lisans">Lisans ve cihaz kodu</a></p>')}<h2>${ST_TTL[F]} <small class="muted">${lst.length}</small></h2>`;
     if (!lst.length) h += `<div class="empty board"><div><h3>${all.length ? (F === 'aktif' ? 'Devam eden turnuva yok' : F === 'tamamlandi' ? 'Tamamlanan turnuva yok' : 'Arşivde turnuva yok') : 'İlk turnuvanı oluştur'}</h3><p class="muted">${all.length ? 'Yukarıdaki kartlardan başka bir durumu seçebilirsiniz.' : 'Sporcu kayıt Excel’ini yükleyin; kategoriler ve sporcular otomatik oluşur.'}</p>${F === 'aktif' || !all.length ? '<a class="b big" href="#/yeni">Turnuva oluştur</a>' : ''}</div></div>`;
     M.pickRecent(lst, STF.t.all, 10).forEach(tn => {
       h += `<div class="card tcard"><div class="tc-top"><div><h3 style="margin:0"><a href="#/t/${tn.id}">${esc(tn.info.name)}</a> ${statusPill(tn)}</h3>
@@ -507,8 +507,8 @@
       <p class="muted" style="margin-top:0">Yarışma yönergesi PDF’sini seçin: turnuva adı, tarih, yer, zaman kontrolü, kategoriler, tur sayısı ve tur saatleri otomatik doldurulur. Sporcuları sonra eklersiniz. Doldurulanları aşağıda kontrol edip düzeltebilirsiniz.</p>
       <button class="b sec" data-act="wiYon">📄 Yönerge PDF’si seç</button>
       ${yr ? `<div class="note ${yr.warnings.length ? '' : 'info'}" style="margin-top:10px"><b>${esc(W.yonFile || 'Yönerge')}</b> okundu: ${esc(yr.found.join(', ') || 'bilgi bulunamadı')}.${yr.cats.length ? `<br>Kategoriler: ${esc(yr.cats.map(c => c.name + (c.minYear ? ' (' + (c.minYear === c.maxYear ? c.minYear : c.minYear + '–' + c.maxYear) + ')' : '')).join(' · '))}` : ''}${yr.extra.quota ? `<br>Kontenjan: ${yr.extra.quota} sporcu` : ''}${yr.warnings.length ? `<br>⚠ ${esc(yr.warnings.join(' '))}` : ''}</div>` : ''}</div>`;
-    return yonCard + oldCard() + `<div class="card"><div class="row frm dates">${f('name', 'Turnuva adı *', 'Örn. 3. Mübin Boysan Anma Turnuvası')}${f('date', 'Başlama tarihi', '', 'date')}${f('dateEnd', 'Bitiş tarihi', '', 'date')}</div>
-      <div class="row frm" style="margin-top:10px">${f('place', 'Yer', 'Rize')}${f('arbiter', 'Başhakem')}${f('tempo', 'Zaman kontrolü', '35+30')}
+    return yonCard + oldCard() + `<div class="card"><div class="row frm dates">${f('name', 'Turnuva adı *', 'Örn. Bahar Kupası Satranç Turnuvası')}${f('date', 'Başlama tarihi', '', 'date')}${f('dateEnd', 'Bitiş tarihi', '', 'date')}</div>
+      <div class="row frm" style="margin-top:10px">${f('place', 'Yer', 'Spor salonu, şehir')}${f('arbiter', 'Başhakem')}${f('tempo', 'Zaman kontrolü', '35+30')}
       <div><label>Yaş hesabı yılı</label><input type="number" data-act="wi" data-a="refYear" min="1990" max="2100" value="${W.info.refYear}"><small class="muted">Yaş = bu yıl − doğum yılı</small></div></div><div class="note info">Başlama / bitiş tarihi ve zaman kontrolü, kategorilerin <b>Kategori ve tur başlat</b> sayfasına otomatik taşınır (1. tur 10:00, turlar arası 150 dk).</div></div>${wnav(0, 2, 'İleri →')}`;
   }
   /* Önceki / arşivdeki turnuvadan bilgi ve sporcu listesi al */

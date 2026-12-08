@@ -1,4 +1,4 @@
-/* Eşle kategorisini TRF (FIDE Tournament Report File) metnine yazar — saf mantık (UMD). FIDE Arbiter Manual B02 8.1: hakem raporu için TRF.
+/* Eşlendir kategorisini TRF (FIDE Tournament Report File) metnine yazar — saf mantık (UMD). FIDE Arbiter Manual B02 8.1: hakem raporu için TRF.
  * UYARI: Manual TRF alan düzenini TANIMLAMAZ; burada FIDE TRF-2006/TRF-16 ve JaVaFo/bbpPairings uzantılarına ilişkin bilgiyle yazılmıştır
  * (alan konumları 1-tabanlı sütun). Resmî "FIDE TRF" belgesi ve JaVaFo/bbpPairings okuyucusuyla hakem tarafından doğrulanmalıdır.
  * Oyuncu satırı (001): 1-3 '001' · 5-8 başlangıç no · 10 cinsiyet · 11-13 unvan · 15-47 'Soyad, Ad' · 49-52 FIDE rating · 54-56 fed · 58-68 FIDE no ·

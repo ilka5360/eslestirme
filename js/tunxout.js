@@ -1,4 +1,4 @@
-/* Eşle kategorisini Swiss-Manager (.TUNx) dosyasına yazar. Saf mantık (UMD).
+/* Eşlendir kategorisini Swiss-Manager (.TUNx) dosyasına yazar. Saf mantık (UMD).
  * Sabit parçalar (başlık sayıları, 95 bölümü, tur satırı, sporcu bloğu) js/tunxtpl.js içindedir; değişen kısımlar yeniden üretilir:
  *   93 başlık dizgeleri · 95[4,21,23] tur/sporcu sayıları · a3 tur saatleri · a5 sporcular · b3 eşleşmeler · d3 bölüm konumları · e3 son. */
 (function (root) {
