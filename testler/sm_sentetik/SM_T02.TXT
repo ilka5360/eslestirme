@@ -1,0 +1,21 @@
+ESLE SM TEST 2
+T2
+
+Turnuva Direktörü            : TEST HAKEM
+Şehir                        : TEST
+Rating-Ø                     : 1311
+Tarih                        : 08.12.2026
+
+Final sıralaması
+
+SIRA	B.NO.	İSİM	RTG	PUAN	DE/P	BH:GP/C1	SB	AOB	WIN:GP/P
+1	1	ÇELIK MEHMET	1837	4	0	12,5	10,5	13,4	4
+	2	ÖZDEMIR AYŞE	1729	4	0	12,5	10,5	13,4	4
+3	3	ÇETIN ALI	1678	4	0	12,5	9,5	13,3	4
+4	4	ARSLAN AYŞE	1331	2½	0	12,5	4,25	12,8	2
+5	9	DEMIR ALI	0	2½	0	9,5	4,25	12	2
+6	5	AYDIN ALI	1271	2	0	13	2	12,8	2
+7	6	ÖZTÜRK MEHMET	1139	2	0	9,5	3	12,67	2
+8	7	UZUN ALI	1077	2	0	9,5	3	12,17	2
+9	8	KARA MEHMET	1049	1	0	11	2,5	12,6	1
+10	10	GÜNEŞ AYŞE	0	1	0	7,5	1	12	1

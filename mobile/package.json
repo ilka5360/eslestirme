@@ -1,0 +1,14 @@
+{
+  "name": "esle-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Eşlendir – Android sarmalayıcı (Capacitor). Web uygulaması ../ klasöründedir.",
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/cli": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/device": "^9.0.2",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.2"
+  }
+}

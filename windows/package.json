@@ -1,0 +1,18 @@
+{
+  "name": "esle-windows",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Eşlendir – Windows masaüstü paketi (Electron). Web uygulaması ../ klasöründedir.",
+  "main": "main.js",
+  "author": "Eşlendir",
+  "devDependencies": { "electron": "^33.2.0", "electron-builder": "^25.1.8" },
+  "build": {
+    "appId": "com.eslestirme.esle",
+    "productName": "Esle",
+    "directories": { "output": "out" },
+    "files": ["main.js", "preload.js", "app/**/*"],
+    "win": { "target": [{ "target": "zip", "arch": ["x64"] }], "icon": "app/icon-512.png" },
+    "extraFiles": [{ "from": "OKU-BENI.txt", "to": "OKU-BENI.txt" }],
+    "artifactName": "Esle-Windows.${ext}"
+  }
+}

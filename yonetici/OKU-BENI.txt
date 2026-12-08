@@ -1,0 +1,4 @@
+Bu klasör yalnızca yöneticiye aittir; müşteriye verilmez.
+yonetim.html : müşteri kaydı + lisans üretimi + takip (bitiş, ek süre, yenileme, CSV). Veriler tarayıcıda saklanır; "Yedek indir" ile düzenli yedekleyin.
+Özel anahtar (ozel-anahtar.json) hiçbir yere yüklenmez, paylaşılmaz.
+Akış: müşteri cihaz kodunu esle5360@gmail.com adresine gönderir → müşteriyi ekleyin → lisans üretin → "E-posta" düğmesiyle anahtarı gönderin.
