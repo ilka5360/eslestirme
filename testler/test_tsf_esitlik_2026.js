@@ -64,8 +64,8 @@ t('takım: çift Berger’de MPSum aynı rakibi her maç için ayrı sayar', () 
   const ids = ['a', 'b', 'c'], m = (w, b, gw) => ({ w, b, gw, gb: 4 - gw, ff: false });
   const rounds = [{ pairings: [m('a', 'b', 3)], byes: ['c'] }, { pairings: [m('c', 'a', 2)], byes: ['b'] }, { pairings: [m('b', 'c', 1)], byes: ['a'] }, { pairings: [m('b', 'a', 2)], byes: ['c'] }];
   const tb = TE.tieBreaks(ids, rounds, { byeMP: 1, byeGP: 2 });
-  // a: rakipler b, c, b (MP b=2, c=5) + 1 bye (kendi MP 5 + 1 = 6) → [2,5,2,6], en küçüğü çıkar → 13 (b iki kez sayılır)
-  assert.strictEqual(tb.a.mp, 5); assert.strictEqual(tb.a.mpsum, 13);
+  // a: rakipler b, c, b (MP b=2, c=5) + 1 bye (SM gibi kendi MP = 5) → [2,5,2,5], en küçüğü çıkar → 12 (b iki kez sayılır)
+  assert.strictEqual(tb.a.mp, 5); assert.strictEqual(tb.a.mpsum, 12);
 });
 t('Rize 14 yaş (gerçek SM dosyası): varsayılan sırayla final sıralaması SM final PDF’iyle 22/22 aynı', () => {
   const c = T.toCategory(M, rize).cat;

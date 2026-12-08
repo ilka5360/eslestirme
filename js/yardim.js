@@ -5,7 +5,7 @@
   const S = (title, body, open) => `<details class="gd" ${open ? 'open' : ''}><summary><b>${title}</b></summary><div class="gdb">${body}</div></details>`;
   function vGuide() {
     return `<div class="card help"><h2>Yardım</h2>
-    <p class="muted" style="margin-top:0">Eşle, satranç turnuvalarında İsviçre ve Berger eşlendirme yapar; sonuçları, sıralamayı ve çapraz tabloyu tutar. Başlıklara dokunarak açın. Sürüm v${A.VERSION.no}.</p>
+    <p class="muted" style="margin-top:0">Eşle, satranç turnuvalarında İsviçre ve Berger eşlendirme yapar; sonuçları, sıralamayı ve çapraz tabloyu tutar. Başlıklara dokunarak açın. Sürüm v${A.VERSION.no}${A.VERSION.label ? ' ' + A.VERSION.label : ''}.</p>
     ${S('1. Kurulum', `
       <ul><li><b>İnternet tarayıcısı (en kolayı):</b> Uygulamanın adresini Chrome veya Edge ile açın. Adres çubuğundaki “Yükle” simgesiyle veya menüden “Ana ekrana ekle” ile uygulama gibi kurulur; sonra internetsiz de çalışır.</li>
       <li><b>Android telefon/tablet:</b> Projenin GitHub sayfasındaki “Releases” bölümünden <code>Esle.apk</code> dosyasını indirin, dokunup kurun (“bilinmeyen kaynaklara izin ver” sorulabilir). Yeni sürüm eskisinin üzerine, verileriniz silinmeden kurulur.</li>

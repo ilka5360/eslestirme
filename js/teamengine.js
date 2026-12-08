@@ -219,23 +219,32 @@
    *  BT = masa sonucu × ağırlık (100/94/90/88). Pairing'de bd: [[beyazın, siyahın masa puanı], ...] varsa BT hesaplanır. */
   function tieBreaks(ids, rounds, opt) {
     const o = Object.assign({ byeMP: 1, byeGP: 2, weights: [100, 94, 90, 88] }, opt || {}), S = stateOf(ids, rounds, o), nR = rounds.length;
-    const bt = {}, mm = {}, byeN = {}, sbl = {}, gsl = {}, wins = {}, draws = {}, brd = {}; ids.forEach(t => { brd[t] = [0, 0, 0, 0]; bt[t] = 0; byeN[t] = 0; sbl[t] = []; gsl[t] = []; wins[t] = 0; draws[t] = 0; });
-    rounds.forEach(r => {
+    const bt = {}, mm = {}, byeN = {}, sbl = {}, gsl = {}, wins = {}, draws = {}, brd = {}; const ent = {}, ffWins = {}; ids.forEach(t => { ent[t] = []; ffWins[t] = 0; }); ids.forEach(t => { brd[t] = [0, 0, 0, 0]; bt[t] = 0; byeN[t] = 0; sbl[t] = []; gsl[t] = []; wins[t] = 0; draws[t] = 0; });
+    const runMp = {}; ids.forEach(t => { runMp[t] = 0; });   // MPSum sanal rakibi için: o turdan önceki MP
+    rounds.forEach((r, ri) => {
+      const gain = {};
       (r.pairings || []).forEach(p => {
         if (!S[p.w] || !S[p.b]) return; const gw = +p.gw || 0, gb = +p.gb || 0;
+        gain[p.w] = mpOf(gw, gb, p.ff); gain[p.b] = mpOf(gb, gw, p.ff);
         mm[p.w + '|' + p.b] = mpOf(gw, gb, p.ff); mm[p.b + '|' + p.w] = mpOf(gb, gw, p.ff);
         gsl[p.w].push([p.b, gw]); gsl[p.b].push([p.w, gb]); if (mpOf(gw, gb, p.ff) === 2) wins[p.w]++; if (mpOf(gb, gw, p.ff) === 2) wins[p.b]++;
         if (mpOf(gw, gb, p.ff) === 1) { draws[p.w]++; draws[p.b]++; }
         sbl[p.w].push([p.b, mpOf(gw, gb, p.ff)]); sbl[p.b].push([p.w, mpOf(gb, gw, p.ff)]);
+        if (p.ff) { const wW = gw > gb, W = wW ? p.w : p.b, L = wW ? p.b : p.w; ent[W].push([L, 'ffw', ri, runMp[W], 2]); ent[L].push([W, 'ffl', ri, runMp[L], 0]); ffWins[W]++; }
+        else { ent[p.w].push([p.b, 'g']); ent[p.b].push([p.w, 'g']); }
         (p.bd || []).forEach((x, i) => { bt[p.w] += (o.weights[i] || 0) * x[0]; bt[p.b] += (o.weights[i] || 0) * x[1]; if (i < 4) { brd[p.w][i] += +x[0] || 0; brd[p.b][i] += +x[1] || 0; } });
       });
-      (r.byes || []).forEach(t => { if (S[t]) { byeN[t]++; for (let i = 0; i < 4; i++) brd[t][i] += 1; } });   // FIDE C.07 md.12: bye'de her masa standart galibiyet sayılır
+      (r.byes || []).forEach(t => { if (S[t]) { byeN[t]++; for (let i = 0; i < 4; i++) brd[t][i] += 1; ent[t].push([null, 'bye', ri, runMp[t], o.byeMP]); gain[t] = o.byeMP; } });   // FIDE C.07 md.12: bye'de her masa standart galibiyet sayılır
+      Object.keys(gain).forEach(t => { if (t in runMp) runMp[t] += gain[t]; });
     });
     const out = {};
     const opps = (t) => sbl[t].map(([u]) => (S[u] ? S[u].mp : 0));
     ids.forEach(t => {
-      const v = sbl[t].map(([u]) => S[u].mp);   // her maç bir girdi (çift Berger'de aynı rakip iki kez sayılır)
-      for (let i = 0; i < byeN[t]; i++) v.push(S[t].mp + 1);
+      // MPSum [56], oynanmamış maçlar Swiss-Manager gibi (7 gerçek SM takım turnuvasında 146/146 takım birebir):
+      //  oynanan maç → rakibin MP'si; rakibin her hükmen galibiyeti beraberlik sayılır (MP − 1);
+      //  kendi bye'ı ve hükmen galibiyeti → sanal rakip: o turdan önceki MP + (2 − o turda alınan MP) + kalan tur sayısı × 1;
+      //  kendi hükmen yenilgisi → kazananın MP'si − 2; eşlenmediği/gelmediği tur → 0. Her maç bir girdi (çift Berger'de aynı rakip iki kez).
+      const v = ent[t].map(([u, kind, r, before, got]) => kind === 'g' ? S[u].mp - ffWins[u] : kind === 'ffl' ? S[u].mp - 2 : before + (2 - got) + (nR - r - 1));
       const unplayed = nR - S[t].n - byeN[t]; for (let i = 0; i < unplayed; i++) v.push(0);
       // aynı rakibe iki kez karşı oynama (çift Berger) için played kümesi yetmez: maç sayısı kadar girdi
       while (v.length < nR) v.push(0);
