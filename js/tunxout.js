@@ -3,6 +3,7 @@
  *   93 başlık dizgeleri · 95[4,21,23] tur/sporcu sayıları · a3 tur saatleri · a5 sporcular · b3 eşleşmeler · d3 bölüm konumları · e3 son. */
 (function (root) {
   'use strict';
+  const ENG = (typeof module !== 'undefined' && module.exports) ? require('../engine.js') : root.Engine;
   const TPL = (typeof module !== 'undefined' && module.exports) ? require('./tunxtpl.js') : root.TunXTpl;
   const b64 = (s) => { if (typeof Buffer !== 'undefined') return new Uint8Array(Buffer.from(s, 'base64')); const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
   const CODE = { '1-0': 1, '1/2': 2, '0-1': 3, '+-': 4, '-+': 5, '--': 6 };
@@ -20,6 +21,27 @@
   const put32 = (b, o, v) => { b[o] = v & 255; b[o + 1] = (v >>> 8) & 255; b[o + 2] = (v >>> 16) & 255; b[o + 3] = (v >>> 24) & 255; };
   const cut = (s, n) => String(s || '').slice(0, n);
 
+  /** 95[31..46]: eşitlik bozma listesi (u16 adet + en çok 7 SM numarası).
+   *  95[651 + 19·k ..]: k. sıradaki ölçütün parametre kaydı (19 bayt; SM'de kaydedilmiş dosyalardan çözüldü):
+   *    +4 en kötü sonuç (Buchholz/SB "hesaplamaya alınmayan" en kötü), +5 bayraklar (bit0: hükmen /P veya WIN "hükmenleri say";
+   *    WIN için bit7 = WIN türü), +18 "Valid from 1 March 2026" (Buchholz/SB; WIN kaydında da 1 durur).
+   *  Doğrulama: TSF varsayılanıyla yazılan dosya SM'de "DE (P) [81]", "Buchholz (2026) (0,0,1,-,-,0,1) [84]", "SB (2026) (0,0,0,-,1) [85]",
+   *  "AOB (-) [77]", "WIN (GP,0,P) [68]" olarak açılır (TSF belgesi Şekil 1). */
+  function tbBlock(s95, cat) {
+    const st = cat.settings || {}, sys = cat.system === 'berger' ? 'tbBerger' : 'tbSwiss';
+    const keys = (Array.isArray(st[sys]) ? st[sys] : ENG.DEFAULT_TB[sys === 'tbBerger' ? 'berger' : 'swiss']).filter(k => ENG.SM_TB_NUM[k]).slice(0, 7);
+    for (let o = 31; o < 47; o++) s95[o] = 0;
+    s95[31] = keys.length; keys.forEach((k, i) => { const n = ENG.SM_TB_NUM[k]; s95[33 + 2 * i] = n & 255; s95[34 + 2 * i] = n >> 8; });
+    for (let o = TB_PAR; o < TB_PAR + 7 * 19; o++) s95[o] = 0;
+    const v26 = st.tbUnplayed !== 'sm';
+    keys.forEach((k, i) => {
+      const b = TB_PAR + 19 * i, pr = (st.tbParams && st.tbParams[k]) ? ENG.tbParamsOf(st, k) : (ENG.TB_PARAM_DEFS[k] ? Object.assign({}, ENG.TB_PARAM_DEFS[k].def) : null);
+      if (k === 'directfide') s95[b + 5] = pr && pr.forfP ? 1 : 0;
+      else if (k === 'buchc1' || k === 'sb') { s95[b + 4] = Math.max(0, Math.min(2, +(pr && pr.worst) || 0)); s95[b + 5] = pr && pr.forfP ? 1 : 0; s95[b + 18] = v26 ? 1 : 0; }
+      else if (k === 'wins') { s95[b + 5] = 128 | (pr && pr.forfWin === false ? 0 : 1); s95[b + 18] = 1; }
+    });
+  }
+  const TB_PAR = 651;
   /** cat: başlatılmış kategori (turlar ve sonuçlarla); info: { name, arbiter, organizer, place, referees, deputy, email, web, tempo, federation } */
   function build(cat, info) {
     info = info || {};
@@ -41,6 +63,7 @@
     W.push(new Uint8Array(212));   // başlık sonu: 212 sıfır bayt (SM bölüm boyutunu denetler)
     /* 95: sabit tablo; tur ve sporcu sayısı */
     const s95 = b64(TPL.s95).slice(); s95[4] = Math.max(4, R); s95[21] = R & 255; s95[22] = R >> 8; s95[23] = N & 255; s95[24] = N >> 8;
+    tbBlock(s95, cat);
     put32(s95, 11, d0); put32(s95, 17, d1); put32(s95, 75, rdate(0)); put32(s95, 79, rdate(Math.max(0, R - 1)));
     const at95 = W.pos(); W.push(s95);
     /* a3: tur saatleri */
@@ -76,7 +99,9 @@
     const game = (w, bb, x) => { const g = new Uint8Array(21); g[0] = w & 255; g[1] = w >> 8; g[2] = bb & 255; g[3] = bb >> 8; g[4] = x & 255; g[5] = x >> 8; W.push(g); };
     cat.rounds.forEach(rd => {
       rd.pairings.forEach(p => game(noOf.get(p.w), noOf.get(p.b), CODE[p.result] || 0));
-      (rd.byes || []).forEach(by => { if (by.type === 'bye') game(noOf.get(by.p), 65535, 9); else if (by.type === 'zero') game(noOf.get(by.p), 65534, 0); else if (by.type === 'half') game(noOf.get(by.p), 65534, 0); });
+      /* SM sırası: önce PAB (65535/9), sonra eşlenmeyen/gelmeyen (65534) kayıtlar */
+      (rd.byes || []).filter(by => by.type === 'bye').forEach(by => game(noOf.get(by.p), 65535, 9));
+      (rd.byes || []).filter(by => by.type !== 'bye').forEach(by => game(noOf.get(by.p), 65534, 0));
       /* SM her turda her sporcuyu bir kayıtla bekler: eşleşmeyen/bye almayan sporcu 0 puanlı (gelmedi) yazılır */
       const seen = new Set(); rd.pairings.forEach(p => { seen.add(p.w); seen.add(p.b); }); (rd.byes || []).forEach(by => seen.add(by.p));
       players.forEach(p => { if (!seen.has(p.id)) game(p.no, 65534, 0); });

@@ -1,0 +1,19 @@
+ESLE SM TEST 34
+T34
+
+Turnuva Direktörü            : TEST HAKEM
+Şehir                        : TEST
+Rating-Ø                     : 1460
+Tarih                        : 08.12.2026
+
+Final sıralaması
+
+SIRA	B.NO.	İSİM	RTG	PUAN	DE/P	SB	WIN:GP/P
+1	5	ÖZTÜRK AYŞE	1857	6½	0	19,75	6
+2	4	DOĞAN MEHMET	1718	6	0	15,5	6
+3	6	KURT ZEYNEP	1646	4½	0	10,25	4
+4	7	YILMAZ MEHMET	1408	3½	0	7,75	3
+5	3	KARA AYŞE	1368	3	0	6,5	3
+6	1	POLAT MEHMET	1152	1½	1	2,25	1
+7	8	BULUT MEHMET	1197	1½	2	3,75	1
+8	2	ŞAHIN ZEYNEP	1330	1½	3	3,75	1

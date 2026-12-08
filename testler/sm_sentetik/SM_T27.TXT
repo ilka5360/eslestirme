@@ -1,0 +1,14 @@
+ESLE SM TEST 27
+T27
+
+Turnuva Direktörü            : TEST HAKEM
+Şehir                        : TEST
+Rating-Ø                     : 1209
+Tarih                        : 08.12.2026
+
+Final sıralaması
+
+SIRA	B.NO.	İSİM	RTG	PUAN	DE/P	SB	WIN:GP/P
+1	2	KARA AYŞE	1236	3	0	5	2
+2	1	ÖZTÜRK AYŞE	1127	2	0	2	2
+3	3	ÇELIK AYŞE	1264	1	0	3,5	0

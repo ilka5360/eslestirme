@@ -1,0 +1,22 @@
+ESLE SM TEST 3
+T3
+
+Turnuva Direktörü            : TEST HAKEM
+Şehir                        : TEST
+Rating-Ø                     : 1313
+Tarih                        : 08.12.2026
+
+Final sıralaması
+
+SIRA	B.NO.	İSİM	RTG	PUAN	DE/P	BH:GP/C1	SB	AOB	WIN:GP/P
+1	1	KAYA ZEYNEP	1733	4	1	13,5	12,75	14,1	3
+2	3	ÖZTÜRK ALI	1578	4	2	12	9,5	14,5	4
+3	5	AKSOY MEHMET	1541	3½	0	11,5	9	14,5	2
+4	2	ÇELIK ALI	1618	3	0	13,5	7,75	13,8	2
+5	4	YILMAZ AYŞE	1549	3	0	12,5	6,5	13,3	3
+6	6	POLAT AYŞE	1136	2½	0	12	5	13,62	2
+7	9	KURT MEHMET	1052	2½	0	9,5	5	13,75	2
+8	10	BULUT AYŞE	0	2	0	12	5	12,75	1
+9	11	DOĞAN AYŞE	0	2	0	12	4,5	13,62	2
+10	7	KARA ALI	1133	2	0	10,5	4	14,12	1
+11	8	ŞAHIN MEHMET	1104	1½	0	11	3	12,7	1

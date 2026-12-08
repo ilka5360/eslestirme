@@ -1147,8 +1147,10 @@
       const h = hist.get(p.id);
       const pl = h.filter(x => x.played);
       TB.get(p.id).bb = pl.reduce((s, x) => s + TB.get(x.opp).buch, 0);
-      // AOB (Swiss-Manager): rakiplerin tam Buchholz'unun ortalaması; bu Buchholz'da oynanmamış her oyun = oyuncunun kendi puanı
-      TB.get(p.id).aob = pl.length ? pl.reduce((s, x) => s + (isBerg || fide || f26 ? TB.get(x.opp).buch : TB.get(x.opp).buchOwn), 0) / pl.length : 0;
+      // AOB (Swiss-Manager [77]): rakiplerin tam Buchholz'unun ortalaması; bu Buchholz'da oynanmamış her oyun = oyuncunun kendi puanı.
+      // SM'nin [77] ölçütünde "1 Mart 2026" seçeneği yoktur: TSF belgesi (26/11/2026) [77]'yi varsayılan SM ayarıyla istediği için
+      // fide2026 modunda da SM'nin Buchholz'u kullanılır (54 turnuvalık SM karşılaştırmasında 26/26 İsviçre turnuvası birebir).
+      TB.get(p.id).aob = pl.length ? pl.reduce((s, x) => s + (isBerg || fide ? TB.get(x.opp).buch : TB.get(x.opp).buchOwn), 0) / pl.length : 0;
     }
 
     /* ---- Parametreli ölçütler: yalnız settings.tbParams'ta kayıtlı olanlar (eski kayıtlar etkilenmez) ---- */
@@ -1365,6 +1367,10 @@
     return final;
   }
 
+  /** Eşle anahtarı ↔ Swiss-Manager eşitlik bozma numarası (TUNx ayar bloğu, ekrandaki [n]). */
+  const SM_TB_NUM = { pts: 1, manual: 5, direct: 11, sumopp1: 23, mp: 44, rrp: 54, perf: 60, arranz: 61, gp: 65, wins: 68, mpbw: 76, aob: 77, rep: 79, avgr: 80, directfide: 81, buchc1: 84, sb: 85, prog: 86, koya: 87, tpr: 88 };
+  const smTbNums = (order) => (order || []).map(k => SM_TB_NUM[k]).filter(Boolean);
+  const tbKeysFromSm = (nums) => { const inv = {}; Object.keys(SM_TB_NUM).forEach(k => { inv[SM_TB_NUM[k]] = k; }); const r = []; (nums || []).forEach(n => { const k = inv[n]; if (k && k !== 'manual' && !r.includes(k)) r.push(k); }); return r; };
   /** Varsayılan eşitlik bozma sıraları (TSF "Eşitlik bozma yöntemleri" belgesindeki öneriye göre). */
   const DEFAULT_TB = {
     swiss:  ['directfide', 'buchc1', 'sb', 'aob', 'wins'],   // TSF "Eşitlik Bozma ve Sıralama Yöntemleri" (26/11/2026~): [81] → Bh-1 [84] → SB [85] → AOB [77] → WIN [68] → kura
@@ -1373,12 +1379,12 @@
   /** Eski sürümlerin varsayılan sıraları: kayıtlı turnuvada AYNEN bunlardan biri duruyorsa (hakem elle değiştirmemişse) yeni varsayılana taşınır. */
   const OLD_DEFAULT_TB = {
     swiss: [['buch'], ['direct', 'buchc1', 'sb', 'aob', 'wins']],
-    berger: [],
+    berger: [['direct', 'sb', 'wins']],   // eski Berger varsayılanı ([11] ile)
   };
 
   const API = {
     sortStartingList, startRating, buildHistory, colorInfo, pairSwiss, assignColors,
-    bergerTable, computeStandings, resultPoints, colorFor, explainNot, TB_DEFS, TB_LIST, TB_PARAM_DEFS, tbParamsOf, defaultTbParams, tbParamLabel, DEFAULT_TB, OLD_DEFAULT_TB, totalPoints, isForfeit,
+    bergerTable, computeStandings, resultPoints, colorFor, explainNot, TB_DEFS, TB_LIST, TB_PARAM_DEFS, tbParamsOf, defaultTbParams, tbParamLabel, DEFAULT_TB, OLD_DEFAULT_TB, SM_TB_NUM, smTbNums, tbKeysFromSm, totalPoints, isForfeit,
     _t: { tableCmp, floatMark, floatMarks, f26Records, f26Contribs, cutLeast, dropMax, sbCut26 },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

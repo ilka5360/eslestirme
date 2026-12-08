@@ -1,5 +1,5 @@
 /* Swiss-Manager 3 tur sonu sıralaması (14 YAŞ ve altı, 22 sporcu; 1. turda eşlenmemiş oyuncu var) ile karşılaştırma.
- * 'sm' (Swiss-Manager gibi) modu SM ile birebir; FIDE 2026 modunda yalnız #8'e karşı oynayan iki sporcunun AOB'si farklıdır (Madde 16: oynanmamış tur ≤ ½·N). */
+ * 'sm' (Swiss-Manager gibi) modu SM ile birebir; v148'den beri FIDE 2026 modunda da AOB SM [77] gibi hesaplanır (TSF belgesi 26/11/2026), bu dosyada iki mod da SM ile birebir. */
 const fs = require('fs'), path = require('path');
 const { assert, t, done, M } = require('./_h');
 const T = require('../js/tunx.js'), E = require('../engine.js');
@@ -11,5 +11,5 @@ const diff = (rows) => { const d = []; rows.forEach((r, i) => { const s = SM[i];
   if (s[1] !== r.p.no) d.push(i + 1 + ': no'); if (Math.abs(num(s[3]) - r.tb.buchc1) > .01) d.push(i + 1 + ': bh1'); if (Math.abs(num(s[4]) - r.tb.sb) > .01) d.push(i + 1 + ': sb');
   if (Math.abs(num(s[5]) - r.tb.aob) > .01) d.push(i + 1 + ': aob'); if (Math.abs(num(s[6]) - r.tb.wins) > .01) d.push(i + 1 + ': win'); }); return d; };
 t('SM gibi mod: sıra, Bh-1, SB, AOB, WIN SM ile birebir', () => assert.deepEqual(diff(run('sm')), []));
-t('FIDE 2026 modu: yalnız 11. ve 14. sıradaki AOB farklı (SM yöntemi farkı)', () => assert.deepEqual(diff(run('fide2026')), ['11: aob', '14: aob']));
+t('FIDE 2026 modu (varsayılan, v148): AOB da SM [77] gibi; sıra, Bh-1, SB, AOB, WIN SM ile birebir', () => assert.deepEqual(diff(run('fide2026')), []));
 done('test_swissmanager_14yas');

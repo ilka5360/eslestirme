@@ -5,7 +5,7 @@
   const S = (title, body, open) => `<details class="gd" ${open ? 'open' : ''}><summary><b>${title}</b></summary><div class="gdb">${body}</div></details>`;
   function vGuide() {
     return `<div class="card help"><h2>Yardım</h2>
-    <p class="muted" style="margin-top:0">Eşle, satranç turnuvalarında İsviçre ve Berger eşlendirme yapar; sonuçları, sıralamayı ve çapraz tabloyu tutar. Başlıklara dokunarak açın. Sürüm v${A.VERSION.no}.</p>
+    <p class="muted" style="margin-top:0">Eşle, satranç turnuvalarında İsviçre ve Berger eşlendirme yapar; sonuçları, sıralamayı ve çapraz tabloyu tutar. Başlıklara dokunarak açın. Sürüm v${A.VERSION.no}${A.VERSION.label ? ' ' + A.VERSION.label : ''}.</p>
     ${S('1. Kurulum', `
       <ul><li><b>İnternet tarayıcısı (en kolayı):</b> Uygulamanın adresini Chrome veya Edge ile açın. Adres çubuğundaki “Yükle” simgesiyle veya menüden “Ana ekrana ekle” ile uygulama gibi kurulur; sonra internetsiz de çalışır.</li>
       <li><b>Android telefon/tablet:</b> Projenin GitHub sayfasındaki “Releases” bölümünden <code>Esle.apk</code> dosyasını indirin, dokunup kurun (“bilinmeyen kaynaklara izin ver” sorulabilir). Yeni sürüm eskisinin üzerine, verileriniz silinmeden kurulur.</li>
@@ -41,7 +41,7 @@
     ${S('6. Sistem, tur sayısı, eşitlik bozma', `
       <p>Berger en çok 8 sporcuda, daha fazlasında İsviçre sistemi önerilir; tur sayısı da sporcu sayısına göre önerilir (Kurallar sayfasındaki tabloya bakın). Bunları “Kategori ve tur başlat” sekmesinde değiştirebilirsiniz; kategori başladıktan sonra sistem ve tur sayısı değişmez.</p>
       <p><b>Eşlendirme modu:</b> varsayılan <b>FIDE 2026</b> (FIDE Arbiter Manual 2026 kurallarına uyar). Swiss-Manager ile birebir benzer masa istiyorsanız “Swiss-Manager uyumlu” seçilir.</p>
-      <p><b>Eşitlik bozma:</b> eşit puanlılar, seçtiğiniz ölçütlerle sırayla ayrılır (Buchholz, Sonneborn-Berger, galibiyet vb.). Sırayı yukarı/aşağı düğmeleriyle değiştirebilirsiniz. Ayrıntılar Kurallar sayfasındadır.</p>`)}
+      <p><b>Eşitlik bozma:</b> eşit puanlılar, seçtiğiniz ölçütlerle sırayla ayrılır (Buchholz, Sonneborn-Berger, galibiyet vb.). Sırayı yukarı/aşağı düğmeleriyle değiştirebilirsiniz. Yeni turnuvalarda TSF “Yeni Eşitlik Bozma ve Sıralama Yöntemleri” (26/11/2026) varsayılan gelir: bireysel İsviçre [81]→[84]→[85]→[77]→[68], bireysel Berger [81]→[85]→[68], takım İsviçre MP[13]→[14]→[56]→[15]→[1], takım Berger MP[13]→[14]→[1]→[15]; parametreler belgedeki Swiss-Manager ayarıyla aynıdır ve SM’ye verilen .TUNx dosyasına da yazılır. Ayrıntılar Kurallar sayfasındadır.</p>`)}
     ${S('7. Yazdırma ve dışa aktarma', `
       <ul><li><b>Yazdır:</b> eşlendirme listesi, sonuçlar, sıralama ve çapraz tablo sayfalarındaki “Yazdır” düğmesiyle (PDF olarak da kaydedilebilir).</li>
       <li><b>Excel’e aktar:</b> sıralama tablosu.</li>
