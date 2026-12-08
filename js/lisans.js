@@ -12,7 +12,7 @@
     } catch (e) { /* kimlik okunamadı: rastgele kayıtlı koda dönülür */ }
     return null;
   }
-  const base = { store, pub: window.LIC_PUB || null };
+  const base = { store, pub: window.ESLE_PLAY ? null : (window.LIC_PUB || null) };   // Google Play sürümü: bu lisans düzeni kapalı (Play ödeme kuralları)
   let lic = A.lic = window.Lic.make(base);   // başlangıç yer tutucusu; kimlik okununca gerçek örnekle değişir
   A.licReady = hwId().then(async (hw) => { lic = window.Lic.make(Object.assign({ hw }, base)); A.lic = lic; await lic.init(); try { A.render(); } catch (e) { /* ilk çizim öncesi */ } });
   const MAIL = 'esle5360@gmail.com';

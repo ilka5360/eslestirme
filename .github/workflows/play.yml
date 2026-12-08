@@ -1,0 +1,40 @@
+name: Google Play paketi (AAB)
+on:
+  push:
+    branches: ['claude/play-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: play-aab
+  cancel-in-progress: true
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: APK denemesi (Capacitor yükseltmesi sonrası yan yükleme paketi de derlenmeli)
+        run: bash mobile/build.sh && cp mobile/out/Esle.apk /tmp/Esle.apk
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+      - name: Play paketi (.aab) derle
+        run: bash mobile/build.sh
+        env:
+          PLAY: '1'
+          RUN_NUMBER: ${{ github.run_number }}
+          ESLE_UPLOAD_KEYSTORE_B64: ${{ secrets.ESLE_UPLOAD_KEYSTORE_B64 }}
+          ESLE_UPLOAD_PASSWORD: ${{ secrets.ESLE_UPLOAD_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Esle-play
+          path: |
+            mobile/out/Esle-play.aab
+            /tmp/Esle.apk
