@@ -6,6 +6,7 @@
   /* Donanım kimliği: Android → ANDROID_ID (Capacitor Device), Windows → makine kimliği (Electron). Web'de yok. */
   const isApp = !!(A.native || window.esleHw);
   async function hwId() {
+    if (window.ESLE_PLAY) return null;   // Google Play sürümünde lisans yok: cihaz kimliği okunmaz
     try {
       if (A.native) { const C = window.Capacitor, D = (C.Plugins && C.Plugins.Device) || C.registerPlugin('Device'); const r = await D.getId(); return (r && r.identifier) || null; }
       if (window.esleHw) return await window.esleHw.id();
