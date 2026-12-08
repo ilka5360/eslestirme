@@ -67,7 +67,7 @@
       <li><b>UKD/ELO:</b> takım sporcularının UKD ve ELO değerlerini TSF listesi ve FIDE listesiyle günceller; turnuva başladıktan sonra değer değiştirilemez.</li>
       <li><b>Yedek ve arşiv:</b> Takım sayfasında “Yedek indir (JSON)”; “Yedekten yükle” takım turnuvalarını da geri getirir. “Arşive taşı” turnuvayı salt okunur yapar ve <b>Tüm turnuvalar</b> sayfasında (Bireysel / Takım sekmeleri) listeler; oradan “Arşivden çıkar” ile geri alınır.</li></ol>
       <p>Kurallar sayfasının “Takım turnuvası kuralları” bölümünde puanlama ve eşlendirme ayrıntıları vardır.</p>`)}
-    ${A.PLAY ? S('10. Lisans', `<p>Google Play sürümünde tüm özellikler açıktır.</p>`) : S('10. Lisans', `
+    ${A.PLAY ? S('10. Lisans', `<p>Google Play (Android) sürümü ücretsizdir ve şu sınırlarla çalışır:</p><ul><li><b>Bireysel turnuva:</b> kategori başına en çok <b>10 sporcu</b> (kategori sayısı sınırsız).</li><li><b>Takım turnuvası:</b> turnuva başına en çok <b>5 takım</b>.</li></ul><p>Diğer bütün özellikler (eşlendirme, sonuçlar, sıralama, eşitlik bozma, çıktılar, yedek, Swiss-Manager dosyaları) sınırsızdır.</p>`) : S('10. Lisans', `
       <ul><li>Program kurulunca istediğiniz kadar turnuva başlatabilirsiniz. Lisanssız kullanımda her kategoride <b>ilk 3 tur</b> eşlendirilip sonuçları girilebilir; <b>4. tur ve sonrası için lisans anahtarı</b> gerekir. Bu kural web, Android ve Windows sürümlerinde aynıdır.</li>
       <li>Lisans <b>yıllıktır ve cihaz başınadır</b> (1, 2 veya 3 cihaz paketi). Her cihaz için ayrı anahtar gerekir.</li>
       <li><b>Anasayfa › Lisans ve cihaz kodu</b> sayfasındaki cihaz kodunu <b>esle5360@gmail.com</b> adresine gönderin; lisans anahtarı e-postayı gönderdiğiniz adrese iletilir. Anahtarı aynı sayfaya yapıştırıp “Etkinleştir” deyin.</li>

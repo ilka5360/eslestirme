@@ -92,6 +92,7 @@
   let upd = null;
   /* Google Play sürümü (window.ESLE_PLAY, yalnız Play paketinde): güncellemeler mağazadan gelir; uygulama dışı indirme/lisans yönlendirmesi yok. */
   A.PLAY = !!window.ESLE_PLAY;
+  if (A.PLAY) { try { window.Model.setLimits({ players: 10 }); window.Team.setLimits({ teams: 5 }); } catch (e) { /* modüller yok */ } }
   A.checkUpdate = async (manual) => {
     if (A.PLAY) { if (manual) A.toast('Güncellemeler Google Play üzerinden gelir.'); return; }
     try {
