@@ -1,9 +1,10 @@
-// Cloudflare Workers: tanıtım sitesi (eslendir.com). Yalnızca site/ klasöründeki statik dosyalar yayınlanır.
+// Cloudflare Workers: eslendir.com — tanıtım sitesi (site/) + uygulama (/app). Yayın klasörü dist/ derlemede üretilir.
 {
   "name": "eslendir",
   "compatibility_date": "2026-11-01",
+  "build": { "command": "sh tools/build-site.sh" },
   "assets": {
-    "directory": "./site",
+    "directory": "./dist",
     "not_found_handling": "none",
     "html_handling": "auto-trailing-slash"
   },

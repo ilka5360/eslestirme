@@ -1,6 +1,6 @@
 'use strict';
 {
-const APP = 'https://ilka5360.github.io/eslestirme/';
+const APP = '/app/';
 const APK = 'https://github.com/ilka5360/eslestirme/releases/download/android-latest/Esle.apk';
 const WIN = 'https://github.com/ilka5360/eslestirme/releases/download/windows-latest/Esle-Windows.zip';
 const I = {
