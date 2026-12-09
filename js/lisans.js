@@ -16,7 +16,7 @@
   const base = { store, pub: window.ESLE_PLAY ? null : (window.LIC_PUB || null) };   // Google Play sürümü: bu lisans düzeni kapalı (Play ödeme kuralları)
   let lic = A.lic = window.Lic.make(base);   // başlangıç yer tutucusu; kimlik okununca gerçek örnekle değişir
   A.licReady = hwId().then(async (hw) => { lic = window.Lic.make(Object.assign({ hw }, base)); A.lic = lic; await lic.init(); try { A.render(); } catch (e) { /* ilk çizim öncesi */ } });
-  const MAIL = 'esle5360@gmail.com';
+  const MAIL = 'info@eslendir.com';
   const PK = { 0: 'Deneme (1 hafta)', 1: '1 cihaz', 2: '2 cihaz', 3: '3 cihaz' };
   const TRIAL_MAIL = (dev) => `mailto:${MAIL}?subject=${encodeURIComponent('Eslendir 1 hafta deneme lisansi istegi')}&body=${encodeURIComponent('Merhaba,\n\nEslendir programini 1 hafta ucretsiz denemek istiyorum.\n\nCihaz kodu: ' + dev + '\n\nAd Soyad:\nKurum / il:\n')}`;
   A.licTrialMail = () => TRIAL_MAIL(window.Lic.fmtDev(lic.device()));
