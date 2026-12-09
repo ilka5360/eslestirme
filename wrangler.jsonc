@@ -1,0 +1,12 @@
+// Cloudflare Workers: tanıtım sitesi (eslendir.com). Yalnızca site/ klasöründeki statik dosyalar yayınlanır.
+{
+  "name": "eslendir",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./site",
+    "not_found_handling": "none",
+    "html_handling": "auto-trailing-slash"
+  },
+  "workers_dev": true,
+  "preview_urls": false
+}
