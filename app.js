@@ -4,7 +4,7 @@
   const A = window.App, { $, $$, esc, ACT, fmt, fmtDate } = A;
   const M = window.Model, S = window.Store, R = window.Rules, I = window.Importer, E = window.Engine;
   A.M = M; A.S = S; A.E = E;
-  A.VERSION = { no: 150, date: '09.12.2026', label: 'Beta' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
+  A.VERSION = { no: 151, date: '11.12.2026', label: 'Beta' };   // sw.js içindeki önbellek adıyla (eslestirme-vNN) aynı tutulur
 
   /* ------------------------------------------------------------- veri */
   const boot = S.load();
@@ -473,12 +473,22 @@
   function wizReset() {
     const d = today();
     W = { step: 1, files: [], info: { name: '', date: d, dateEnd: '', place: '', arbiter: '', tempo: '35+30', refYear: yearOf(d) }, refManual: false, raw: [], manual: [],
-      ageGroups: [], copy: false, stay: new Set(), names: {}, off: new Set(), merges: [], extra: [], lastCat: '', yon: null, yonRes: null, yonFile: '' };
+      ageGroups: [], copy: false, stay: new Set(), names: {}, off: new Set(), merges: [], extra: [], lastCat: '', yon: null, yonRes: null, yonFile: '', yonCats: [] };
   }
   const wizPlayers = () => W.raw.concat(W.manual);
+  /* Sihirbaz kategorileri: yönerge kategorileri (her biri ayrı: doğum aralığı + cinsiyet) + dosyası “ayrı kategori” seçilen Excel’ler + Gr / yaş grubuna göre dağıtılanlar. */
   function wizCats() {
-    const cz = M.categorize(wizPlayers(), { refYear: W.info.refYear, ageMaxes: W.ageGroups, copy: W.copy, stay: W.stay });
-    let cats = cz.cats;
+    const yc = W.yonCats || [], byKey = new Map(), fixed = [], sep = [], rest = [];
+    yc.forEach(c => { const o = { key: c.key, name: c.name, short: M.shortOf(c.name), kind: c.ageMax ? 'age' : 'custom', ageMax: c.ageMax, refYear: W.info.refYear, birthFrom: c.birthFrom, birthTo: c.birthTo, sex: c.sex, yon: true, files: [], players: [] }; byKey.set(c.key, o); fixed.push(o); });
+    W.files.forEach(f => {
+      const ps = f.players || [], t = f.target || 'gr';
+      if (byKey.has(t)) { const c = byKey.get(t); c.players.push(...ps); c.files.push(f.name); }
+      else if (t === 'new') sep.push({ key: 'f:' + f.fid, name: f.newName || fileCatName(f.name), short: M.shortOf(f.newName || fileCatName(f.name)), kind: 'custom', ageMax: null, files: [f.name], players: ps.slice() });
+      else rest.push(...ps);
+    });
+    W.manual.forEach(p => { const k = yc.length ? M.placeInCat(p, yc) : null; if (k) byKey.get(k).players.push(p); else rest.push(p); });
+    const cz = M.categorize(rest, { refYear: W.info.refYear, ageMaxes: W.ageGroups, copy: W.copy, stay: W.stay });
+    let cats = fixed.concat(sep, cz.cats);
     W.merges.forEach((m, i) => {
       const hit = cats.filter(c => m.keys.includes(c.key)); if (hit.length < 2) return;
       const seen = new Set(), ps = []; hit.forEach(c => c.players.forEach(p => { if (!seen.has(p.id)) { seen.add(p.id); ps.push(p); } }));
@@ -487,6 +497,10 @@
     W.extra.forEach((n, i) => cats.push({ key: 'x:' + i, name: n, short: M.shortOf(n), kind: 'custom', ageMax: null, players: [] }));
     return { cats, noBirth: cz.noBirth };
   }
+  const fileCatName = (n) => String(n || 'Kategori').replace(/\.[a-z0-9]+$/i, '').replace(/[_]+/g, ' ').trim().toLocaleUpperCase('tr').slice(0, 40) || 'KATEGORİ';
+  const sexTxt = (x) => (x === 'K' ? 'Kız' : x === 'E' ? 'Erkek' : 'Genel');
+  const rangeTxt = (c) => (c.birthFrom || c.birthTo ? `${c.birthFrom ? fmtDate(c.birthFrom) : '…'} – ${c.birthTo ? fmtDate(c.birthTo) : '…'}` : '');
+  const ycLabel = (c) => `${c.name}${rangeTxt(c) ? ' · ' + rangeTxt(c) : ''}${c.sex ? ' · ' + sexTxt(c.sex) : ''}`;
   const wName = (c) => (W.names[c.key] != null ? W.names[c.key] : c.name);
   const wizHasData = () => !!(W && (W.raw.length || W.manual.length || W.info.name.trim() || W.files.length));
   ACT.wiDrop = async () => { if (!(await A.ask('Yarım kalan turnuva taslağı (yüklenen Excel, eklenen sporcular, ayarlar) silinsin mi?', { ok: 'Taslağı sil', danger: true }))) return; W = null; A.render(); };
@@ -506,7 +520,7 @@
     const yonCard = `<div class="card"><h3>Yönergeden doldur <small class="muted">(isteğe bağlı)</small></h3>
       <p class="muted" style="margin-top:0">Yarışma yönergesi PDF’sini seçin: turnuva adı, tarih, yer, zaman kontrolü, kategoriler, tur sayısı ve tur saatleri otomatik doldurulur. Sporcuları sonra eklersiniz. Doldurulanları aşağıda kontrol edip düzeltebilirsiniz.</p>
       <button class="b sec" data-act="wiYon">📄 Yönerge PDF’si seç</button>
-      ${yr ? `<div class="note ${yr.warnings.length ? '' : 'info'}" style="margin-top:10px"><b>${esc(W.yonFile || 'Yönerge')}</b> okundu: ${esc(yr.found.join(', ') || 'bilgi bulunamadı')}.${yr.cats.length ? `<br>Kategoriler: ${esc(yr.cats.map(c => c.name + (c.minYear ? ' (' + (c.minYear === c.maxYear ? c.minYear : c.minYear + '–' + c.maxYear) + ')' : '')).join(' · '))}` : ''}${yr.extra.quota ? `<br>Kontenjan: ${yr.extra.quota} sporcu` : ''}${yr.warnings.length ? `<br>⚠ ${esc(yr.warnings.join(' '))}` : ''}</div>` : ''}</div>`;
+      ${yr ? `<div class="note ${yr.warnings.length ? '' : 'info'}" style="margin-top:10px"><b>${esc(W.yonFile || 'Yönerge')}</b> okundu: ${esc(yr.found.join(', ') || 'bilgi bulunamadı')}.${W.yonCats.length ? `<br>Kategoriler (${W.yonCats.length}): ${esc(W.yonCats.map(ycLabel).join('  |  '))}` : ''}${yr.extra.quota ? `<br>Kontenjan: ${yr.extra.quota} sporcu` : ''}${yr.warnings.length ? `<br>⚠ ${esc(yr.warnings.join(' '))}` : ''}</div>` : ''}</div>`;
     return yonCard + oldCard() + `<div class="card"><div class="row frm dates">${f('name', 'Turnuva adı *', 'Örn. Bahar Kupası Satranç Turnuvası')}${f('date', 'Başlama tarihi', '', 'date')}${f('dateEnd', 'Bitiş tarihi', '', 'date')}</div>
       <div class="row frm" style="margin-top:10px">${f('place', 'Yer', 'Spor salonu, şehir')}${f('arbiter', 'Başhakem')}${f('tempo', 'Zaman kontrolü', '35+30')}
       <div><label>Yaş hesabı yılı</label><input type="number" data-act="wi" data-a="refYear" min="1990" max="2100" value="${W.info.refYear}"><small class="muted">Yaş = bu yıl − doğum yılı</small></div></div><div class="note info">Başlama / bitiş tarihi ve zaman kontrolü, kategorilerin <b>Kategori ve tur başlat</b> sayfasına otomatik taşınır (1. tur 10:00, turlar arası 150 dk).</div></div>${wnav(0, 2, 'İleri →')}`;
@@ -554,10 +568,9 @@
     if (r.refOK && r.refYear) { W.info.refYear = r.refYear; W.refManual = true; }
     else if (r.info.date && !W.refManual) W.info.refYear = yearOf(r.info.date);
     W.ageGroups = []; W.extra = []; W.names = {}; W.off = new Set(); W.merges = []; W.stay = new Set(); W.copy = false;
-    r.cats.forEach(c => {
-      if (r.refOK && c.ageMax) { W.ageGroups.push(c.ageMax); W.names['age:' + c.ageMax] = c.name; }
-      else W.extra.push(c.name.slice(0, 40));
-    });
+    W.yonCats = M.yonCats(r.cats);   // her yönerge kategorisi ayrı satır (aynı yaştaki genel ve kız kategorileri karışmaz)
+    W.files.forEach(e => { e.ok = false; e.target = suggestTarget(e).def; });   // önceden yüklenen Excel'ler yeniden onaylanır
+    rebuildRaw();
     W.yon = { rounds: r.rounds, system: r.system, schedule: r.schedule }; W.yonRes = r; W.yonFile = fname;
   };
   ACT.wiYon = () => A.pickFile('.pdf,application/pdf', async (f) => {
@@ -578,6 +591,7 @@
     const to = +el.dataset.a;
     if (!to) { W = null; return A.go(''); }
     if (W.step === 1 && to > 1 && !W.info.name.trim()) return A.toast('Turnuva adı girin.');
+    if (W.step === 2 && to > 2) { const w = W.files.find(e => !e.ok); if (w) return A.toast(`“${w.name}” dosyasının hangi kategoriye gireceğini onaylayın.`, 5000); }
     W.step = to; A.render(); window.scrollTo(0, 0);
   };
   function issues(list, cls) { return list.length ? `<details class="iss ${cls}"><summary>${list.length} ${cls === 'err' ? 'hata' : 'uyarı'}</summary><ul>${list.slice(0, 60).map(x => `<li>${esc(x)}</li>`).join('')}${list.length > 60 ? `<li>… ${list.length - 60} satır daha</li>` : ''}</ul></details>` : ''; }
@@ -587,9 +601,9 @@
       <label class="drop" data-drop="wiFile"><input type="file" data-act="wiFile" accept=".xlsx,.xls,.csv" multiple hidden><b>Excel dosyalarını buraya bırakın</b><span>veya dokunup seçin (birden fazla dosya seçebilirsiniz; .xlsx, .xls, .csv · her biri en çok 5 MB)</span></label>`;
     W.files.forEach((s, i) => {
       h += `<div class="note ${s.res.errors.length && !s.res.players.length ? 'err' : 'ok'}"><b>${esc(s.name)}</b> <span class="pill ${s.res.info.mode === 'sablon' ? '' : 'warn'}">${s.res.info.mode === 'sablon' ? 'şablon biçimi' : 'tahmini eşleme'}</span>${s.sheets.length > 1 ? ` · sayfa: <select data-act="wiSheet" data-a="${i}" style="width:auto;display:inline-block">${s.sheets.map(n => `<option ${n === s.sheet ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}<br>${s.res.info.rows} satır okundu · ${s.res.players.length} sporcu alındı${s.dup ? ` (${s.dup} tanesi önceki dosyalarda olduğu için atlandı)` : ''} · ${s.res.errors.length} hata · ${s.res.warnings.length} uyarı
-        <button class="b sm sec" data-act="wiClear" data-a="${i}" style="margin-left:8px">Dosyayı kaldır</button></div>${issues(s.res.errors, 'err')}${issues(s.res.warnings, 'warn')}`;
+        <button class="b sm sec" data-act="wiClear" data-a="${i}" style="margin-left:8px">Dosyayı kaldır</button>${s.res.players.length ? tgtRow(s, i) : ''}</div>${issues(s.res.errors, 'err')}${issues(s.res.warnings, 'warn')}`;
     });
-    if (W.files.length > 1) h += `<div class="note info">Toplam <b>${W.raw.length}</b> sporcu (${W.files.length} dosya). Aynı kişi (TC no, yoksa ad + soyad + doğum tarihi) birden çok dosyada varsa bir kez alınır.</div>`;
+    if (W.files.length > 1) h += `<div class="note info">Toplam <b>${W.raw.length}</b> sporcu (${W.files.length} dosya). Her dosya onayladığınız kategoriye girer; dosyalar kendiliğinden birleştirilmez. Aynı kategoriye giren dosyalarda aynı kişi (TC no, yoksa ad + soyad + doğum tarihi) bir kez alınır.</div>`;
     h += `</div><div class="card"><h3>2) Elle sporcu ekle</h3>
       <div style="margin-bottom:8px"><label>Kategori (Gr)</label><input id="m_gr" list="grs" value="${esc(W.lastCat)}" placeholder="Örn. A KATEGORİSİ" maxlength="40"><datalist id="grs">${[...new Set(wizPlayers().map(p => p.src.gr).filter(Boolean))].map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
       ${A.pForm({}, 'm_')}
@@ -598,18 +612,85 @@
       <p class="muted">Excel yüklemeden, sporcu eklemeden de devam edebilirsiniz (boş kategorilerle başlanır).</p>`;
     return h + wnav(1, 3, 'İleri →');
   }
-  /* Dosyalardaki sporcuları birleştirir; aynı kişi (TC, yoksa ad+soyad+doğum) yalnız ilk dosyada kalır. */
+  /* Dosyalardaki sporcuları toplar; aynı kişi (TC, yoksa ad+soyad+doğum) aynı hedef kategoride yalnız ilk dosyada kalır.
+     Ayrı kategorilere giden dosyalar birbirini etkilemez. */
+  const scopeOf = (e) => (e.target === 'new' ? 'new:' + e.fid : e.target && e.target !== 'gr' ? e.target : 'gr');
   function rebuildRaw() {
     const seen = new Set(); W.raw = [];
     W.files.forEach(e => {
-      e.dup = 0;
+      e.dup = 0; e.players = []; const sc = scopeOf(e);
       e.res.players.forEach(p => {
-        const k = p.tc ? 'tc:' + p.tc : 'n:' + I.fold(p.firstname + p.surname) + '|' + (p.birthDate || p.birthYear || '');
+        const k = sc + '#' + (p.tc ? 'tc:' + p.tc : 'n:' + I.fold(p.firstname + p.surname) + '|' + (p.birthDate || p.birthYear || ''));
         if (seen.has(k)) { e.dup++; return; }
-        seen.add(k); W.raw.push(p);
+        seen.add(k); e.players.push(p); W.raw.push(p);
       });
     });
   }
+  /* Bir Excel dosyası için hedef önerisi. Yönerge kategorisi varsa doğum aralığı/cinsiyet/Gr/dosya adına göre; yoksa ilk dosya Gr'ye, sonrakiler ayrı kategoriye. */
+  function suggestTarget(e) {
+    const ps = e.res.players, yc = W.yonCats || [], others = W.files.filter(x => x !== e && x.ok);
+    const taken = new Map(); others.forEach(x => { if (x.target && x.target !== 'gr') taken.set(x.target, (taken.get(x.target) || []).concat(x.name)); });
+    if (!yc.length) return { def: others.length ? 'new' : 'gr', taken, sg: null };
+    const sg = M.suggestCat(ps, yc, { fileName: e.name, taken: new Set(taken.keys()) });
+    const bestTaken = sg.best && taken.has(sg.best.key);
+    return { def: sg.best && !bestTaken ? sg.best.key : (sg.free ? sg.free.key : 'new'), taken, sg, bestTaken };
+  }
+  const tgtOptions = (e, st, cur) => {
+    const n = e.res.players.length, yc = W.yonCats || [];
+    const o = yc.map(c => { const sc = st.sg && st.sg.scores.find(x => x.key === c.key), tk = st.taken.get(c.key);
+      return `<option value="${esc(c.key)}" ${cur === c.key ? 'selected' : ''}>${esc(ycLabel(c))}${sc ? ` — ${sc.fit}/${n} uygun` : ''}${tk ? ` — ${esc(tk.join(', '))} ile BİRLEŞİR` : ''}</option>`; }).join('');
+    return o + `<option value="new" ${cur === 'new' ? 'selected' : ''}>Ayrı yeni kategori (bu dosyanın sporcuları)</option>`
+      + `<option value="gr" ${cur === 'gr' ? 'selected' : ''}>Gr sütununa / yaş kategorilerine göre dağıt${W.files.filter(x => x !== e && x.ok && x.target === 'gr').length ? ' (diğer dosyalarla birleşebilir)' : ''}</option>`;
+  };
+  const fileSummary = (ps) => {
+    const ys = {}; let k = 0, er = 0, u = 0; ps.forEach(p => { const y = p.birthYear || '?'; ys[y] = (ys[y] || 0) + 1; if (p.female === true) k++; else if (p.female === false) er++; else u++; });
+    return `${ps.length} sporcu · doğum yılı: ${Object.keys(ys).sort().map(y => `${y} (${ys[y]})`).join(', ')} · Kız ${k}, Erkek ${er}${u ? `, cinsiyet belirsiz ${u}` : ''}`;
+  };
+  const misfitTxt = (ps, key) => {
+    const c = (W.yonCats || []).find(x => x.key === key); if (!c) return '';
+    const bad = ps.filter(p => !M.catFit(p, c).ok); if (!bad.length) return '';
+    return `⚠ ${bad.length} sporcu bu kategorinin doğum aralığına${c.sex ? ' / cinsiyetine' : ''} uymuyor: ${bad.slice(0, 6).map(p => `${p.surname} ${p.firstname} (${p.birthDate ? fmtDate(p.birthDate) : p.birthYear || '?'}${p.female === true ? ', K' : p.female === false ? ', E' : ''})`).join('; ')}${bad.length > 6 ? ' …' : ''}. Kategoriye yine alınırlar; hakem kontrol eder.`;
+  };
+  /** Excel → kategori onay penceresi. Promise<boolean> (false = dosya eklenmesin). */
+  function askTarget(e) {
+    return new Promise(res => {
+      const st = suggestTarget(e), ps = e.res.players, yc = W.yonCats || [];
+      if (!yc.length && st.def === 'gr') { e.target = 'gr'; e.ok = true; return res(true); }   // yönergesiz ilk dosya: eski akış (Gr sütunu)
+      const best = st.sg && st.sg.best && yc.find(c => c.key === st.sg.best.key);
+      const d = document.createElement('dialog'); d.className = 'askdlg';
+      d.innerHTML = `<h3>“${esc(e.name)}” hangi kategoriye girsin?</h3>
+        <p class="muted" style="margin-top:0">${esc(fileSummary(ps))}</p>
+        ${st.bestTaken && best ? `<div class="note warn">Bu dosya en çok <b>${esc(best.name)}</b> kategorisine uyuyor, ancak o kategoriye zaten <b>${esc(st.taken.get(best.key).join(', '))}</b> eşlendi. Otomatik birleştirilmedi: birleştirmek için listeden ${esc(best.name)} seçin, ayrı tutmak için başka bir kategori ya da “Ayrı yeni kategori” seçin.</div>` : ''}
+        ${!yc.length && st.def === 'new' ? '<div class="note warn">Bu, eklenen ikinci (veya sonraki) Excel dosyası. Önceki dosyalarla otomatik birleştirilmez; ayrı kategori mi olsun, Gr sütununa göre mi dağıtılsın seçin.</div>' : ''}
+        <label>Kategori</label><select id="tg_sel">${tgtOptions(e, st, st.def)}</select>
+        <div id="tg_nw" ${st.def === 'new' ? '' : 'hidden'} style="margin-top:8px"><label>Yeni kategori adı</label><input id="tg_name" maxlength="40" value="${esc(e.newName || fileCatName(e.name))}"></div>
+        <div id="tg_mis" class="note" hidden style="margin-top:8px"></div>
+        <div class="row tight" style="margin-top:14px"><button class="b" id="tg_ok">Onayla</button><button class="b sec" id="tg_no">Dosyayı ekleme</button></div>`;
+      document.body.appendChild(d);
+      const sel = $('#tg_sel', d), upd = () => { $('#tg_nw', d).hidden = sel.value !== 'new'; const m = misfitTxt(ps, sel.value), b = $('#tg_mis', d); b.hidden = !m; b.textContent = m; };
+      sel.onchange = upd; upd();
+      let fin = false; const done = (v) => { if (fin) return; fin = true; try { d.close(); } catch (er) {} d.remove(); res(v); };
+      $('#tg_ok', d).onclick = () => { e.target = sel.value; if (sel.value === 'new') e.newName = ($('#tg_name', d).value || '').trim().slice(0, 40) || fileCatName(e.name); e.ok = true; done(true); };
+      $('#tg_no', d).onclick = () => done(false);
+      d.addEventListener('cancel', (ev) => { ev.preventDefault(); done(false); });
+      d.showModal();
+    });
+  }
+  /* Adım 2'de dosya satırı: hedef kategori + onay durumu (değiştirilebilir). */
+  function tgtRow(e, i) {
+    const st = suggestTarget(e), cur = e.target || st.def, mis = misfitTxt(e.players || e.res.players, cur);
+    return `<div class="row tight" style="margin-top:6px;align-items:center"><span>→ Kategori:</span><select data-act="wiTgt" data-a="${i}" style="width:auto;max-width:100%">${tgtOptions(e, st, cur)}</select>
+      ${cur === 'new' ? `<input data-act="wiTgtName" data-a="${i}" value="${esc(e.newName || fileCatName(e.name))}" maxlength="40" style="width:auto" aria-label="Yeni kategori adı">` : ''}
+      ${e.ok ? '<span class="pill">onaylandı</span>' : `<span class="pill warn">onay bekliyor</span><button class="b sm" data-act="wiTgtOk" data-a="${i}">Onayla</button>`}</div>${mis ? `<div class="muted" style="margin-top:4px">${esc(mis)}</div>` : ''}`;
+  }
+  ACT.wiTgt = async (el) => {
+    const e = W.files[+el.dataset.a]; if (!e) return; const v = el.value;
+    const other = W.files.filter(x => x !== e && x.ok && x.target === v && v !== 'new');
+    if (other.length && v !== 'gr' && !(await A.ask(`“${e.name}” dosyası, “${other.map(x => x.name).join(', ')}” ile aynı kategoriye girecek ve sporcuları birleştirilecek. Onaylıyor musunuz?`, { title: 'Dosyalar birleşsin mi?', ok: 'Birleştir' }))) { A.render(); return; }
+    e.target = v; e.ok = true; rebuildRaw(); A.render();
+  };
+  ACT.wiTgtName = (el) => { const e = W.files[+el.dataset.a]; if (e) { e.newName = el.value.trim().slice(0, 40) || fileCatName(e.name); A.render(); } };
+  ACT.wiTgtOk = (el) => { const e = W.files[+el.dataset.a]; if (!e) return; e.target = e.target || suggestTarget(e).def; e.ok = true; rebuildRaw(); A.render(); };
   async function readWizFile(f, entry, sheetName) {
     if (f.size > I.LIMITS.bytes) throw new Error(`${f.name}: dosya çok büyük (${(f.size / 1048576).toFixed(1)} MB). En fazla 5 MB.`);
     let wb;
@@ -627,15 +708,26 @@
       ({ res, used } = pass(true));
     }
     res.players.forEach(p => { p.id = M.uid(); p.kisiId = p.id; });
-    if (!entry) { entry = { name: f.name, file: f, wb, sheets: wb.SheetNames }; W.files.push(entry); }
+    const isNew = !entry;
+    if (!entry) { entry = { name: f.name, file: f, wb, sheets: wb.SheetNames, fid: M.uid(), target: null, ok: false }; W.files.push(entry); }
     entry.res = res; entry.sheet = used;
+    if (isNew) entry.target = suggestTarget(entry).def;
     rebuildRaw();
     W.stay = new Set();
     if (res.errors.length && !res.players.length) A.toast(f.name + ': ' + res.errors[0], 6000);
+    return isNew ? entry : null;
   }
   ACT.wiFile = async (el) => {
     const fl = el.files ? [...el.files] : []; if (!fl.length) return;
-    for (const f of fl) { try { await readWizFile(f); } catch (e) { A.toast(e.message, 6000); } }
+    for (const f of fl) {
+      try {
+        const e = await readWizFile(f); if (!e) continue;
+        if (!e.res.players.length) { e.ok = true; continue; }
+        A.render();
+        if (!(await askTarget(e))) W.files.splice(W.files.indexOf(e), 1);
+        rebuildRaw();
+      } catch (er) { A.toast(er.message, 6000); }
+    }
     A.render();
   };
   ACT.wiSheet = async (el) => { const e = W.files[+el.dataset.a]; try { if (e) await readWizFile(e.file, e, el.value); } catch (er) { A.toast(er.message); } A.render(); };
@@ -655,14 +747,15 @@
     const rows = cats.map(c => {
       const sug = R.suggestRounds(c.players.length), on = !W.off.has(c.key);
       const grc = {}; c.players.forEach(p => { const k = M.shortOf(p.src.gr) || p.src.gr || '?'; grc[k] = (grc[k] || 0) + 1; });
-      const detail = c.kind === 'age' ? Object.entries(grc).map(([k, v]) => `${esc(k)}:${v}`).join(' ') : '';
+      const sx = () => { let k = 0, e = 0; c.players.forEach(p => { if (p.female === true) k++; else if (p.female === false) e++; }); return c.players.length ? `Kız ${k} · Erkek ${e}` : ''; };
+      const detail = c.yon ? sx() : c.kind === 'age' ? Object.entries(grc).map(([k, v]) => `${esc(k)}:${v}`).join(' ') : '';
       return `<tr class="${on ? '' : 'off'}"><td><input type="checkbox" data-act="wiOn" data-a="${esc(c.key)}" ${on ? 'checked' : ''} aria-label="Oluşturulsun"></td>
-        <td><input value="${esc(wName(c))}" data-act="wiName" data-a="${esc(c.key)}" maxlength="40" aria-label="Kategori adı"> ${c.kind === 'age' ? `<small class="muted">${c.ageMax} yaş ve altı · doğum yılı ≥ ${R.ageMinBirthYear(W.info.refYear, c.ageMax)}</small>` : ''}</td>
+        <td><input value="${esc(wName(c))}" data-act="wiName" data-a="${esc(c.key)}" maxlength="40" aria-label="Kategori adı"> ${c.yon ? yonCtl(c) : c.kind === 'age' ? `<small class="muted">${c.ageMax} yaş ve altı · doğum: ${fmtDate(R.ageMinBirthYear(W.info.refYear, c.ageMax) + '-01-01')} ve sonrası</small>` : c.files ? `<small class="muted">Excel: ${esc(c.files.join(', '))}</small>` : ''}</td>
         <td class="n"><b>${c.players.length}</b></td><td>${sug.system === 'swiss' ? 'İsviçre' : sug.system === 'berger' ? 'Berger' : '—'}</td><td class="n">${sug.rounds != null ? sug.rounds : (c.players.length >= 129 ? '<span class="pill warn">elle</span>' : '—')}</td>
         <td class="muted">${detail}</td><td><input type="checkbox" class="mg" data-key="${esc(c.key)}" aria-label="Birleştirmek için seç"></td></tr>`;
     }).join('');
     let h = `<div class="card"><h3>Kategoriler</h3>
-      ${W.files.length ? '<p class="muted" style="margin-top:0">Kategoriler Excel’deki <b>Gr</b> sütununa göre, Gr boş olan veya yaş kategorisine uyan sporcular doğum yılına göre oluşturuldu. Adı değiştirebilir, kategoriyi kapatabilir veya birleştirebilirsiniz.</p>' : ''}
+      ${W.yonCats.length ? `<p class="muted" style="margin-top:0">Kategoriler yönergeden alındı (${W.yonCats.length} kategori); her birinin doğum başlangıç–bitiş tarihi ve cinsiyeti ayrıdır, buradan düzeltebilirsiniz. Excel dosyaları 2. adımda onayladığınız kategoriye girer; kategoriler kendiliğinden birleştirilmez.</p>` : W.files.length ? '<p class="muted" style="margin-top:0">Kategoriler Excel’deki <b>Gr</b> sütununa göre, Gr boş olan veya yaş kategorisine uyan sporcular doğum yılına göre oluşturuldu. Adı değiştirebilir, kategoriyi kapatabilir veya birleştirebilirsiniz.</p>' : ''}
       <div class="tblw"><table class="cats"><tr><th></th><th>Kategori</th><th class="n">Sporcu</th><th>Sistem</th><th class="n">Tur (öneri)</th><th>Dağılım</th><th title="Birleştir">⇄</th></tr>${rows || '<tr><td colspan="7" class="muted">Henüz kategori yok. Aşağıdan boş kategori ekleyin veya geri dönüp sporcu ekleyin.</td></tr>'}</table></div>
       <div class="row tight" style="margin-top:8px"><button class="b sm sec" data-act="wiMerge">Seçilenleri birleştir</button>${W.merges.length ? '<button class="b sm sec" data-act="wiUnmerge">Birleştirmeleri geri al</button>' : ''}</div>
       ${W.extra.length || !cats.length ? '' : ''}
@@ -672,7 +765,7 @@
         <div><label>Referans yıl</label><input id="wa_ref" type="number" value="${W.info.refYear}"></div>
         <div style="flex:0 0 auto"><button class="b" data-act="wiAge">+ Ekle</button></div></div>
       ${W.raw.length || W.manual.length ? `<div class="chips" style="margin-top:8px"><span class="muted">Hızlı ekle:</span> ${[8, 10, 12, 14, 16, 18].filter(m => !W.ageGroups.includes(m)).map(m => `<button class="chip" data-act="wiAgeQ" data-a="${m}">+ ${m} yaş ve altı</button>`).join(' ')}<button class="chip" data-act="wiAgeQ" data-a="all">+ Hepsi (8-18)</button></div>` : ''}
-      ${!W.ageGroups.length && noGr ? `<div class="note info">${noGr} sporcunun Gr alanı boş. Yaş kategorisi eklerseniz bu sporcular doğum yılına göre uygun kategoriye atanır.</div>` : ''}
+      ${!W.ageGroups.length && noGr && !W.yonCats.length ? `<div class="note info">${noGr} sporcunun Gr alanı boş. Yaş kategorisi eklerseniz bu sporcular doğum yılına göre uygun kategoriye atanır.</div>` : ''}
       <label class="chk" style="margin-top:8px"><input type="checkbox" data-act="wiCopy" ${W.copy ? 'checked' : ''}> Aynı sporcu birden çok kategoride oynayabilsin <span class="muted">(Gr kategorisinde de kalır; varsayılan kapalı = sporcu en küçük yaş kategorisine <b>taşınır</b>)</span></label>
       ${W.ageGroups.length ? `<div class="chips" style="margin-top:8px">${W.ageGroups.slice().sort((a, b) => a - b).map(m => `<span class="chip">${m} yaş ve altı (doğum yılı ≥ ${R.ageMinBirthYear(W.info.refYear, m)}) <button class="x" data-act="wiAgeRm" data-a="${m}" aria-label="Kaldır">✕</button></span>`).join('')}</div>` : ''}
       ${noBirth && W.ageGroups.length ? `<div class="note">Doğum tarihi olmayan ${noBirth} sporcu yaş kategorilerine girmez.</div>` : ''}
@@ -681,6 +774,15 @@
     if (off) h += `<div class="note">Kapatılan kategorilerdeki ${off} sporcu turnuvaya alınmayacak.</div>`;
     return h + wnav(2, 4, 'İleri →');
   }
+  /* Yönerge kategorisi satırı: doğum başlangıç / bitiş tarihi, cinsiyet, Excel dosyaları, uymayan sporcu uyarısı */
+  function yonCtl(c) {
+    const bad = c.players.filter(p => !M.catFit(p, c).ok).length;
+    return `<div class="row tight" style="margin-top:4px;align-items:center;gap:6px"><small class="muted">Doğum</small><input type="date" data-act="wiBd" data-a="${esc(c.key)}|from" value="${esc(c.birthFrom || '')}" style="width:auto" aria-label="Doğum başlangıç tarihi"><small class="muted">–</small><input type="date" data-act="wiBd" data-a="${esc(c.key)}|to" value="${esc(c.birthTo || '')}" style="width:auto" aria-label="Doğum bitiş tarihi">
+      <select data-act="wiSex" data-a="${esc(c.key)}" style="width:auto" aria-label="Cinsiyet"><option value="" ${!c.sex ? 'selected' : ''}>Genel</option><option value="K" ${c.sex === 'K' ? 'selected' : ''}>Kız</option><option value="E" ${c.sex === 'E' ? 'selected' : ''}>Erkek</option></select></div>
+      <small class="muted">${c.files.length ? 'Excel: ' + esc(c.files.join(', ')) : 'Excel eşlenmedi'}</small>${bad ? ` <span class="pill warn" title="Doğum tarihi aralığına veya cinsiyete uymayan sporcu">⚠ ${bad} sporcu uymuyor</span>` : ''}`;
+  }
+  ACT.wiBd = (el) => { const [k, w] = el.dataset.a.split('|'), c = W.yonCats.find(x => x.key === k); if (!c) return; c[w === 'from' ? 'birthFrom' : 'birthTo'] = /^\d{4}-\d{2}-\d{2}$/.test(el.value) ? el.value : ''; A.render(); };
+  ACT.wiSex = (el) => { const c = W.yonCats.find(x => x.key === el.dataset.a); if (!c) return; c.sex = el.value === 'K' || el.value === 'E' ? el.value : null; A.render(); };
   function wizMoveList(cats) {
     const age = cats.filter(c => c.kind === 'age' && c.players.length); if (!age.length) return '';
     const stayList = W.stay.size;
@@ -719,7 +821,7 @@
     const tot = kept.reduce((s, c) => s + c.players.length, 0);
     return `<div class="card"><h3>${esc(W.info.name)}</h3><div class="muted">${esc(fmtDate(W.info.date))}${W.info.place ? ' · ' + esc(W.info.place) : ''}</div>
       <div class="stats" style="margin:10px 0"><div><b>${kept.length}</b><small>Kategori</small></div><div><b>${tot}</b><small>Sporcu kaydı</small></div></div>
-      <table><tr><th>Kategori</th><th class="n">Sporcu</th><th>Sistem</th><th class="n">Tur</th></tr>${kept.map(c => { const s = R.suggestRounds(c.players.length); return `<tr><td>${esc(wName(c))}</td><td class="n">${c.players.length}</td><td>${s.system === 'swiss' ? 'İsviçre' : s.system === 'berger' ? 'Berger' : '—'}</td><td class="n">${s.rounds != null ? s.rounds : '<span class="pill warn">elle girilecek</span>'}</td></tr>`; }).join('')}</table>
+      <table><tr><th>Kategori</th><th class="n">Sporcu</th><th>Sistem</th><th class="n">Tur</th></tr>${kept.map(c => { const s = R.suggestRounds(c.players.length); return `<tr><td>${esc(wName(c))}${rangeTxt(c) || c.sex ? ` <small class="muted">${esc([rangeTxt(c), c.sex ? sexTxt(c.sex) : ''].filter(Boolean).join(' · '))}</small>` : ''}</td><td class="n">${c.players.length}</td><td>${s.system === 'swiss' ? 'İsviçre' : s.system === 'berger' ? 'Berger' : '—'}</td><td class="n">${s.rounds != null ? s.rounds : '<span class="pill warn">elle girilecek</span>'}</td></tr>`; }).join('')}</table>
       ${excluded ? `<div class="note">${excluded} sporcu (kapatılan kategoriler) alınmayacak.</div>` : ''}
       <div class="note info">Tur sayıları öneridir; turnuva sayfasında her kategori için değiştirebilirsiniz.</div></div>
       ${wnav(3, 0)}<div class="row tight" style="margin-top:-6px"><button class="b big" data-act="wiCreate" ${kept.length ? '' : 'disabled'}>✔ Turnuvayı oluştur</button></div>`;
@@ -728,7 +830,7 @@
     const { kept } = wizFinal(); if (!kept.length) return A.toast('En az bir kategori gerekli.');
     const info = Object.assign({}, W.info, { name: W.info.name.trim() });
     const tn = M.newTournament(info);
-    M.addCategoriesTo(tn, kept.map(c => ({ name: wName(c) || c.name, short: c.short, kind: c.kind, ageMax: c.ageMax, refYear: c.refYear || W.info.refYear, players: c.players })));
+    M.addCategoriesTo(tn, kept.map(c => ({ name: wName(c) || c.name, short: c.short, kind: c.kind, ageMax: c.ageMax, refYear: c.refYear || W.info.refYear, birthFrom: c.birthFrom || '', birthTo: c.birthTo || '', sex: c.sex || null, players: c.players })));
     if (W.yon) tn.cats.forEach(c => {          // yönergeden gelen tur sayısı, sistem ve tur programı
       if (W.yon.system) c.sysPref = W.yon.system;
       if (W.yon.rounds && W.yon.system !== 'berger') { c.settings.rounds = W.yon.rounds; c.settings.roundsManual = true; }
@@ -777,7 +879,7 @@
       <div class="row" style="margin-top:10px">${inf('quota', 'Kontenjan (sporcu)', '', 'number')}${inf('deadline', 'Son başvuru', '2026-10-30 21:00')}${inf('forfeitMin', 'Hükmen yenik süresi (dk)', '15', 'number')}${inf('awards', 'Ödüller')}</div>
       <div class="row" style="margin-top:10px">${inf('web', 'İnternet sayfası')}${inf('email', 'E-posta')}<div><label>Yaş hesabı yılı</label><input type="number" data-act="info" data-a="refYear" value="${tn.info.refYear || yearOf(tn.info.date)}" min="1990" max="2100"></div></div></div>
       <h2>Kategoriler</h2><div class="card"><table><tr><th>Kategori</th><th class="n">Sporcu</th><th class="n">Tur</th><th>Durum</th><th></th></tr>
-      ${tn.cats.map(c => `<tr><td><input value="${esc(c.name)}" data-act="catName" data-a="${c.id}" maxlength="40" aria-label="Kategori adı"></td><td class="n">${c.players.length}</td><td class="n">${M.totalRounds(c) || '—'}</td><td>${c.started ? (M.completedRounds(c) >= M.totalRounds(c) && M.totalRounds(c) ? 'bitti' : M.completedRounds(c) + '. tur bitti') : 'başlamadı'}</td>
+      ${tn.cats.map(c => `<tr><td><input value="${esc(c.name)}" data-act="catName" data-a="${c.id}" maxlength="40" aria-label="Kategori adı">${rangeTxt(c) || c.sex ? `<br><small class="muted">Doğum: ${esc(rangeTxt(c) || '—')}${c.sex ? ' · ' + sexTxt(c.sex) : ''}</small>` : ''}</td><td class="n">${c.players.length}</td><td class="n">${M.totalRounds(c) || '—'}</td><td>${c.started ? (M.completedRounds(c) >= M.totalRounds(c) && M.totalRounds(c) ? 'bitti' : M.completedRounds(c) + '. tur bitti') : 'başlamadı'}</td>
         <td style="text-align:right">${A.ib('delCat', c.id, 'del', M.canDelete(c) ? 'Kategoriyi sil' : 'Eşleştirmesi yapılmış kategori silinemez', 'red', M.canDelete(c) ? '' : 'disabled')}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Kategori yok</td></tr>'}</table>
       <div style="margin-top:10px"><button class="b" data-act="addCat">+ Kategori ekle</button></div></div>
       <h2>Durum</h2><div class="card"><p style="margin-top:0">Durum: ${statusPill(tn)} ${M.allDone(tn) && tn.status === 'aktif' ? '<span class="pill">tüm kategoriler bitti</span>' : ''}</p>

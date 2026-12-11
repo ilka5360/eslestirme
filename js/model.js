@@ -34,7 +34,8 @@
   function newCategory(name, o) {
     o = o || {};
     return { id: uid(), name: name || 'Kategori', short: o.short || shortOf(name), kind: o.kind || 'custom', ageMax: o.ageMax == null ? null : o.ageMax,
-      refYear: o.refYear || null, settings: newSettings(), system: null, sysPref: null, started: false, bergerDrawn: false, skipNext: {},
+      refYear: o.refYear || null, birthFrom: o.birthFrom || '', birthTo: o.birthTo || '', sex: o.sex === 'K' || o.sex === 'E' ? o.sex : null,
+      settings: newSettings(), system: null, sysPref: null, started: false, bergerDrawn: false, skipNext: {},
       schedule: null, players: [], rounds: [] };   // schedule.defaultTime: Art. 6.7 default time (dk), null = belirtilmedi
   }
   function shortOf(name) {
@@ -411,6 +412,67 @@
     for (const m of ages) cats.push({ key: 'age:' + m, name: m + ' YAŞ VE ALTI', short: m + ' YAŞ', kind: 'age', ageMax: m, refYear: ref, players: ageMap.get(m) });
     return { cats, noBirth, moved };
   }
+  /* ------------------------------------------------------------ yönerge kategorileri (doğum aralığı + cinsiyet) */
+  const foldK = (s) => String(s == null ? '' : s).replace(/[İIıi]/g, 'i').toLowerCase().replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ö/g, 'o').replace(/ş/g, 's').replace(/ü/g, 'u')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+  /** Metinde kız/kadın ya da erkek kategorisi geçiyor mu: 'K' | 'E' | null (genel). */
+  function sexOfText(s) {
+    const w = ' ' + String(s || '').toLocaleUpperCase('tr').replace(/[^A-ZÇĞİÖŞÜ0-9]+/g, ' ') + ' ';
+    if (/ (KIZ|KIZLAR|KADIN|KADINLAR|BAYAN|BAYANLAR) /.test(w)) return 'K';
+    if (/ (ERKEK|ERKEKLER) /.test(w)) return 'E';
+    return null;
+  }
+  /** Yönerge ayrıştırıcısının kategorileri -> sihirbaz kategorileri: her biri ayrı anahtar, doğum başlangıç/bitiş tarihi ve cinsiyet. */
+  function yonCats(list) {
+    return (list || []).map((c, i) => ({ key: 'y:' + i, name: String(c.name || 'Kategori').slice(0, 40), ageMax: c.ageMax == null ? null : c.ageMax,
+      birthFrom: c.minYear ? c.minYear + '-01-01' : '', birthTo: c.maxYear ? c.maxYear + '-12-31' : '', sex: sexOfText(c.name) || sexOfText(c.crit) }));
+  }
+  /** Sporcu kategoriye uyuyor mu. age/sex: true | false | null (bilgi yok). ok = açıkça uymayan bir şey yok. */
+  function catFit(p, c) {
+    let age = null;
+    if (c.birthFrom || c.birthTo) {
+      if (p.birthDate) age = (!c.birthFrom || p.birthDate >= c.birthFrom) && (!c.birthTo || p.birthDate <= c.birthTo);
+      else if (p.birthYear) { const y = +p.birthYear; age = (!c.birthFrom || y >= +c.birthFrom.slice(0, 4)) && (!c.birthTo || y <= +c.birthTo.slice(0, 4)); }
+    }
+    let sex = null;
+    if (c.sex === 'K' && p.female != null) sex = p.female === true;
+    else if (c.sex === 'E' && p.female != null) sex = p.female === false;
+    return { age, sex, ok: age !== false && sex !== false };
+  }
+  const catKeyName = (n) => foldK(n).replace(/kategorisi?$/, '').replace(/veal(t|d)i$/, '');
+  /** Bir Excel dosyasının sporcuları için kategori önerisi (yalnız öneri; hakem onaylar).
+   *  Öncelik: Gr sütunu kategori adıyla eşleşiyor > dosya adında kategori adı geçiyor > sporcuların doğum tarihi/cinsiyeti uyuyor.
+   *  o: { fileName, taken: Set(key) başka dosyaya eşlenmiş kategoriler } -> { best, free, scores:[{key, fit, out, score}] } */
+  function suggestCat(players, cats, o) {
+    o = o || {}; const taken = o.taken || new Set();
+    const fn = foldK(String(o.fileName || '').replace(/\.[a-z0-9]+$/i, ''));
+    const grs = players.map(p => catKeyName(p.src && p.src.gr)).filter(Boolean);
+    const allF = players.length > 0 && players.every(p => p.female === true), anyM = players.some(p => p.female === false);
+    const scores = cats.map(c => {
+      const cn = catKeyName(c.name); let fit = 0, out = 0;
+      players.forEach(p => { if (catFit(p, c).ok) fit++; else out++; });
+      const grHit = !!cn && grs.length > 0 && grs.filter(g => g === cn).length * 2 > grs.length;
+      const nameHit = !!cn && fn.includes(cn);
+      let score = (grHit ? 10000 : 0) + (nameHit ? 2000 + cn.length * 100 : 0) + (players.length && !out ? 100 : 0) + fit * 2 - out * 5;
+      if (c.sex === 'K' && allF) score += 50;
+      if (!c.sex && anyM) score += 10;
+      return { key: c.key, fit, out, score, grHit, nameHit };
+    });
+    const ord = scores.slice().sort((a, b) => b.score - a.score);
+    const best = ord[0] || null;
+    const free = ord.find(s => !taken.has(s.key) && (s.grHit || s.nameHit || (s.fit > 0 && !s.out))) || null;
+    return { best, free, scores };
+  }
+  /** Elle eklenen tek sporcu için yönerge kategorisi: Gr adı eşleşirse o; değilse doğum tarihi (ve cinsiyet) kesin uyan kategori. Kız sporcu için kız kategorisi önce. */
+  function placeInCat(p, cats) {
+    const g = catKeyName(p.src && p.src.gr);
+    const byName = g && cats.find(c => catKeyName(c.name) === g); if (byName) return byName.key;
+    const fits = cats.filter(c => { const f = catFit(p, c); return f.ok && f.age === true; });
+    if (!fits.length) return null;
+    const pick = (p.female === true && fits.find(c => c.sex === 'K')) || fits.find(c => !c.sex) || fits[0];
+    return pick.key;
+  }
+
   function uniqueName(tn, name, exceptId) {
     const used = new Set(tn.cats.filter(c => c.id !== exceptId).map(c => c.name.toLocaleLowerCase('tr')));
     let n = String(name || 'Kategori').trim().slice(0, 40) || 'Kategori', k = 2, base = n;
@@ -421,7 +483,7 @@
   function addCategoriesTo(tn, specs) {
     if (LIMITS.players) { const big = specs.find(s => s.players.length > LIMITS.players); if (big) throw new Error(limitMsg() + ' “' + big.name + '” kategorisinde ' + big.players.length + ' sporcu var.'); }
     for (const s of specs) {
-      const c = newCategory(uniqueName(tn, s.name), { kind: s.kind, ageMax: s.ageMax, refYear: s.refYear, short: s.short });
+      const c = newCategory(uniqueName(tn, s.name), { kind: s.kind, ageMax: s.ageMax, refYear: s.refYear, short: s.short, birthFrom: s.birthFrom, birthTo: s.birthTo, sex: s.sex });
       c.short = c.short || c.name;
       tn.cats.push(c);
       const ps = s.players.map(raw => { if (!raw.kisiId) raw.kisiId = raw.id || uid(); return newPlayer(Object.assign({}, raw, { id: undefined })); });
@@ -600,6 +662,6 @@
 
   const API = { LIMITS, setLimits, tbKeysFromSm: E.tbKeysFromSm, deletePlayers, canReorder, resortStart, fixNames, addToRound1, addStage, effDouble, SCHEMA, ID_RE, uid, clone, emptyDB, newSettings, newCategory, newTournament, newPlayer, shortOf, n2, stateOf, suggest, sysOf, totalRounds, completedRounds,
     setByePoints, markSkip, halfByeCount, addExtraPairing, freeAfterStart, recalcRounds, drawBerger, buildBerger, startCategory, unstartCategory, pairRound, noShows, setResult, setRounds, resetRounds, setSystem, renumber, canDelete, canAddPlayer, addPlayers, deletePlayer, withdrawPlayer, noShows, reactivatePlayer,
-    categorize, uniqueName, addCategoriesTo, deleteCategory, movePlayer, pullByAge, setStatus, allDone, pickRecent, countPlayers, stripPII, maskTC, migrate, mergeDB, exportBundle, GR_NONE };
+    categorize, yonCats, sexOfText, catFit, suggestCat, placeInCat, uniqueName, addCategoriesTo, deleteCategory, movePlayer, pullByAge, setStatus, allDone, pickRecent, countPlayers, stripPII, maskTC, migrate, mergeDB, exportBundle, GR_NONE };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Model = API;
 })(typeof window !== 'undefined' ? window : globalThis);
