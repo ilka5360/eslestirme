@@ -1,13 +1,21 @@
 // Cloudflare Workers: eslendir.com — tanıtım sitesi (site/) + uygulama (/app). Yayın klasörü dist/ derlemede üretilir.
+// worker/index.js yalnızca /api/ziyaret (günlük/haftalık ziyaretçi sayacı) isteğini karşılar; sayılar Durable Object (SQLite) içinde.
 {
   "name": "eslendir",
+  "main": "worker/index.js",
   "compatibility_date": "2026-11-01",
   "build": { "command": "sh tools/build-site.sh" },
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     "not_found_handling": "none",
-    "html_handling": "auto-trailing-slash"
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": ["/api/*"]
   },
+  "durable_objects": {
+    "bindings": [{ "name": "SAYAC", "class_name": "Sayac" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sayac"] }],
   "workers_dev": true,
   "preview_urls": false
 }

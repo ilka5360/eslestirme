@@ -2,3 +2,4 @@ windows/app/
 windows/out/
 windows/node_modules/
 dist/
+.wrangler/

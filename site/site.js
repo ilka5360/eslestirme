@@ -65,3 +65,22 @@ const FAQ = [
 ];
 document.getElementById('faq').innerHTML = FAQ.map(([q, a], i) => `<details${i === 0 ? ' open' : ''}><summary>${q}</summary><p>${a}</p></details>`).join('');
 }
+
+// Ziyaretçi sayacı: aynı tarayıcı bir günde ve bir haftada yalnızca bir kez sayılır.
+// Tarayıcıda yalnızca en son sayıldığı gün/hafta anahtarı tutulur; kişisel veri yoktur.
+{
+  const box = document.getElementById('ziyaret');
+  if (box) {
+    let son = {};
+    try { son = JSON.parse(localStorage.getItem('eslendir-ziyaret') || '{}') || {}; } catch (e) { son = {}; }
+    const fmt = (n) => Number(n || 0).toLocaleString('tr-TR');
+    fetch('/api/ziyaret', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ g: son.g || '', h: son.h || '' }) })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((d) => {
+        document.getElementById('z-gun').textContent = fmt(d.gun);
+        document.getElementById('z-hafta').textContent = fmt(d.hafta);
+        try { localStorage.setItem('eslendir-ziyaret', JSON.stringify({ g: d.gk, h: d.hk })); } catch (e) { /* gizli mod */ }
+      })
+      .catch(() => { box.hidden = true; });
+  }
+}
