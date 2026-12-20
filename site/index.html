@@ -2,17 +2,17 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Eşlendir – Satranç eşlendirme programı</title>
-<meta name="claude:search" content="Eşlendir satranç turnuva eşlendirme programının tanıtım sitesi: İsviçre ve Berger eşlendirme, takım turnuvaları, TSF eşitlik bozma yöntemleri ve Swiss-Manager dosya uyumu. Koyu yeşil ve turuncu satranç tahtası temalı, gerçek ekran görüntüleri, indirme bağlantıları, lisans ve sık sorulan sorular bölümleri var.">
-<meta name="description" content="Eşlendir: satranç turnuvaları için İsviçre ve Berger eşlendirme, takım turnuvaları, TSF eşitlik bozma yöntemleri, Swiss-Manager (.TUNx) uyumu. Web, Android ve Windows'ta internetsiz çalışır.">
+<title>Eşlendir – Turnuva eşlendirme programı</title>
+<meta name="claude:search" content="Eşlendir turnuva eşlendirme programının tanıtım sitesi: İsviçre ve Berger eşlendirme, takım turnuvaları, TSF eşitlik bozma yöntemleri ve Swiss-Manager dosya uyumu. Koyu yeşil ve turuncu kareli tema, gerçek ekran görüntüleri, indirme bağlantıları, lisans, sık sorulan sorular ve sayfa altında günlük/haftalık ziyaretçi sayısı var.">
+<meta name="description" content="Eşlendir: turnuvalar için İsviçre ve Berger eşlendirme, takım turnuvaları, TSF eşitlik bozma yöntemleri, Swiss-Manager (.TUNx) uyumu. Web, Android ve Windows'ta internetsiz çalışır.">
 <link rel="canonical" href="https://eslendir.com/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://eslendir.com/">
-<meta property="og:title" content="Eşlendir – Satranç eşlendirme programı">
-<meta property="og:description" content="Eşlendir: satranç turnuvaları için İsviçre ve Berger eşlendirme, takım turnuvaları, TSF eşitlik bozma yöntemleri, Swiss-Manager (.TUNx) uyumu. Web, Android ve Windows'ta internetsiz çalışır.">
+<meta property="og:title" content="Eşlendir – Turnuva eşlendirme programı">
+<meta property="og:description" content="Eşlendir: turnuvalar için İsviçre ve Berger eşlendirme, takım turnuvaları, TSF eşitlik bozma yöntemleri, Swiss-Manager (.TUNx) uyumu. Web, Android ve Windows'ta internetsiz çalışır.">
 <meta property="og:image" content="https://eslendir.com/img/pc-eslendirme.webp">
 <meta property="og:locale" content="tr_TR">
 <meta name="twitter:card" content="summary_large_image">
@@ -32,7 +32,7 @@
 <section class="hero">
   <div class="wrap">
     <div>
-      <h1>Satranç turnuvanızı <span>dakikalar içinde</span> eşlendirin</h1>
+      <h1>Turnuvanızı <span>dakikalar içinde</span> eşlendirin</h1>
       <p class="lead">Eşlendir; İsviçre ve Berger eşlendirme, takım turnuvaları, sonuç girişi, sıralama ve çapraz tabloyu tek bir programda toplar. Telefonda, tablette ve bilgisayarda internetsiz çalışır.</p>
       <div class="acts">
         <a class="btn b1" href="#indir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Ücretsiz indir</a>
@@ -106,6 +106,10 @@
 <footer class="foot"><div class="wrap">
   <div><a class="logo" href="#"><img src="icon.svg" alt="">Eşlendir</a><small>Swiss-Manager, sahibinin markasıdır; Eşlendir ile bağlantılı değildir.</small></div>
   <div>İletişim: <a href="mailto:info@eslendir.com">info@eslendir.com</a> · <a href="gizlilik.html">Gizlilik politikası</a></div>
+</div>
+<div class="wrap ziyaret" id="ziyaret" aria-live="polite">
+  <span class="zk"><b id="z-gun">–</b> bugünkü ziyaretçi</span>
+  <span class="zk"><b id="z-hafta">–</b> bu haftaki ziyaretçi</span>
 </div></footer>
 
 <script src="site.js" defer></script>

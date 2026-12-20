@@ -1,5 +1,5 @@
 /* VOICE: kendinden emin, hakem masasındaki sakin düzen; abartısız Türkçe.
-   IDEA: satranç tahtası + turnuva sonuç çizelgesi: kareler ve tablolar.
+   IDEA: kareli zemin + turnuva sonuç çizelgesi: kareler ve tablolar.
    PICTURE: koyu yeşil tahta zemin üstünde gerçek ekran görüntüleri (bilgisayar + telefon).
    COLOUR and TYPE: orman yeşili #0f2a24 baskın, açık gri kareler, turuncu #ff8a3d vurgu; Sora başlık, Inter metin.
    LAYOUT: tam genişlik yeşil başlık bandı, sonra beyaz/açık bantlar, en altta yeşil kapanış. */
@@ -94,3 +94,7 @@ details p{margin:0 0 18px;color:var(--mut)}
 .trial .btn{margin-top:14px}
 .b3{background:var(--g);color:#fff}.b3:hover{background:var(--g2)}
 
+/* Ziyaretçi sayacı (sayfa altı) */
+.foot .ziyaret{justify-content:center;gap:10px 28px;margin-top:24px;padding-top:18px;border-top:1px solid #23463c;font-size:14px;color:#8fab9f}
+.foot .ziyaret[hidden]{display:none}
+.foot .zk b{color:var(--o);font:700 18px Sora,sans-serif;margin-right:6px;font-variant-numeric:tabular-nums}
