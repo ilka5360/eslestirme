@@ -37,8 +37,9 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         acik = this
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val servis = Intent(this, YayinServisi::class.java)
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(servis) else startService(servis)
+        // startForegroundService degil: WebView'in ilk acilisi ana is parcacigini uzun tutarsa Android sure
+        // asimindan uygulamayi kapatir. Ekran acikken startService yeter, servis kendini on plana alir.
+        startService(Intent(this, YayinServisi::class.java))
 
         kok = FrameLayout(this)
         web = WebView(this)
