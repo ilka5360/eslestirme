@@ -32,6 +32,12 @@ jobs:
           mkdir -p kamera/android/imza
           if [ -n "$SATRANC_IMZA" ]; then
             printf '%s' "$SATRANC_IMZA" | base64 -di > kamera/android/imza/debug.keystore
+            # Yanlış anahtarla çıkan APK telefondaki uygulamanın üstüne kurulmaz
+            if ! keytool -list -keystore kamera/android/imza/debug.keystore -storepass android -alias androiddebugkey | grep -q '8C:A0:D4:8B:93:87:43:FC:A4:C7:FB:27:1E:90:6D:4E:8A:C3:80:57:F6:38:55:D3:6F:D8:B6:94:D7:D5:8D:83'; then
+              echo '::error::SATRANC_IMZA içindeki anahtar doğru değil. Dosyadaki yazının tamamını yeniden yapıştırın.'
+              exit 1
+            fi
+            echo 'İmza anahtarı doğru.'
           elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             echo 'Deneme derlemesi: geçici anahtar kullanılıyor, APK yayınlanmaz.'
             keytool -genkeypair -keystore kamera/android/imza/debug.keystore -storepass android -keypass android \
