@@ -46,7 +46,7 @@ jobs:
           mkdir -p out
           for proje in android:SatrancKamera android_masalar:SatrancMasalari; do
             klasor=kamera/${proje%%:*}; ad=${proje##*:}
-            [ -d "$klasor" ] || continue
+            [ -f "$klasor/app/build.gradle.kts" ] || continue
             surum=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' "$klasor/app/build.gradle.kts")
             (cd "$klasor" && sh ./gradlew --no-daemon assembleDebug)
             cp "$klasor/app/build/outputs/apk/debug/app-debug.apk" "out/$ad-$surum.apk"
