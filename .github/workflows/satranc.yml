@@ -22,6 +22,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
+          cache-dependency-path: |
+            kamera/*/app/build.gradle.kts
+            kamera/*/build.gradle.kts
       - uses: actions/setup-python@v5
         with:
           python-version: '3.10'   # Chaquopy'nin OpenCV paketi 3.10 için
@@ -54,6 +58,11 @@ jobs:
             klasor=kamera/${proje%%:*}; ad=${proje##*:}
             [ -f "$klasor/app/build.gradle.kts" ] || continue
             surum=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' "$klasor/app/build.gradle.kts")
+            # Maven Central bazen eklentiyi "bulunamadı" diye yanıtlıyor: yalnız indirme yeniden denenir, derleme değil
+            for deneme in 1 2 3; do
+              (cd "$klasor" && sh ./gradlew --no-daemon -q :app:help > /dev/null) && break
+              [ "$deneme" = 3 ] || sleep 30
+            done
             (cd "$klasor" && sh ./gradlew --no-daemon assembleDebug)
             cp "$klasor/app/build/outputs/apk/debug/app-debug.apk" "out/$ad-$surum.apk"
           done
