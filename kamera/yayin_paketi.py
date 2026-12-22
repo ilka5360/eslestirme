@@ -48,11 +48,11 @@ def paketle(cikti, ad, dosyalar):
             "sha256": hashlib.sha256(oku(yol)).hexdigest()}
 
 
-def kaynaklari_kopyala(hedef):
+def kaynaklari_kopyala(hedef, urunler):
     shutil.rmtree(hedef, ignore_errors=True)
     os.makedirs(hedef)
     dosyalar = set(WINDOWS) | {"yayin_paketi.py"}
-    for proje, _ in UYGULAMALAR.values():
+    for proje in [p for u, (p, _) in UYGULAMALAR.items() if u in urunler]:      # listede olmayan uygulama derlenmez
         for kok, klasorler, adlar in os.walk(os.path.join(KLASOR, proje)):
             klasorler[:] = [k for k in klasorler if k not in ("imza", "build", ".gradle", ".idea", "__pycache__")]
             dosyalar.update(os.path.relpath(os.path.join(kok, a), KLASOR) for a in adlar if a != "local.properties")
@@ -66,7 +66,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("depo")
     p.add_argument("--notlar", default="", help="yalniz surumu degisen urunlere yazilir")
-    p.add_argument("--urunler", default="windows,masalar,telefon,tablet")
+    p.add_argument("--urunler", default="windows,masalar,telefon,tablet", help="yazilmayan urun sayfadan ve kamera/ klasorunden cikar")
     a = p.parse_args()
     site = os.path.join(a.depo, "site", "kamera")
     yol = os.path.join(site, "surum.json")
@@ -84,7 +84,7 @@ def main():
         b["notlar"] = e.get("notlar", "") if e.get("kod") == b["kod"] else a.notlar
         if e.get("kod") == b["kod"] and e.get("sha256") != b["sha256"]:
             print(f"UYARI: {urun} degisti ama surumu ayni ({b['surum']}); kurulu programlar guncellenmez.")
-    kaynaklari_kopyala(os.path.join(a.depo, "kamera"))
+    kaynaklari_kopyala(os.path.join(a.depo, "kamera"), bilgi)
     with open(yol, "w", encoding="utf-8") as f:
         f.write(json.dumps(bilgi, indent=2, ensure_ascii=False) + "\n")
     for urun, b in bilgi.items():

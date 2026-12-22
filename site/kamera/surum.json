@@ -19,12 +19,5 @@
     "dosya": "SatrancKamera-0.14.apk",
     "sha256": "",
     "notlar": "Video kaydı ve otomatik sürüm kontrolü"
-  },
-  "tablet": {
-    "kod": 1,
-    "surum": "0.1",
-    "dosya": "SatrancMasalari-0.1.apk",
-    "sha256": "",
-    "notlar": "İlk sürüm"
   }
 }
