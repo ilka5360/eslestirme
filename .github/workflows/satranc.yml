@@ -1,0 +1,95 @@
+name: Satranç Kamera APK
+# Kaynak kod kamera/ klasöründe. APK'lar satranc-latest yayınına konur; indirme sayfası eslendir.com/kamera/
+on:
+  push:
+    branches: [main]
+    paths: ['kamera/**', '.github/workflows/satranc.yml']
+  pull_request:
+    paths: ['kamera/**', '.github/workflows/satranc.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: satranc-apk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  derle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: |
+            kamera/*/app/build.gradle.kts
+            kamera/*/build.gradle.kts
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'   # Chaquopy'nin OpenCV paketi 3.10 için
+      - name: İmza anahtarı
+        env:
+          SATRANC_IMZA: ${{ secrets.SATRANC_IMZA }}
+        run: |
+          mkdir -p kamera/android/imza
+          if [ -n "$SATRANC_IMZA" ]; then
+            printf '%s' "$SATRANC_IMZA" | base64 -di > kamera/android/imza/debug.keystore
+            # Yanlış anahtarla çıkan APK telefondaki uygulamanın üstüne kurulmaz
+            if ! keytool -list -keystore kamera/android/imza/debug.keystore -storepass android -alias androiddebugkey | grep -q '8C:A0:D4:8B:93:87:43:FC:A4:C7:FB:27:1E:90:6D:4E:8A:C3:80:57:F6:38:55:D3:6F:D8:B6:94:D7:D5:8D:83'; then
+              echo '::error::SATRANC_IMZA içindeki anahtar doğru değil. Dosyadaki yazının tamamını yeniden yapıştırın.'
+              exit 1
+            fi
+            echo 'İmza anahtarı doğru.'
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo 'Deneme derlemesi: geçici anahtar kullanılıyor, APK yayınlanmaz.'
+            keytool -genkeypair -keystore kamera/android/imza/debug.keystore -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -validity 30 -dname 'CN=Deneme'
+          else
+            echo '::error::SATRANC_IMZA gizli ayarı yok. Settings > Secrets and variables > Actions bölümünden ekleyin.'
+            exit 1
+          fi
+          keytool -list -keystore kamera/android/imza/debug.keystore -storepass android -alias androiddebugkey
+      - name: APK'ları derle
+        run: |
+          mkdir -p out
+          for proje in android:SatrancKamera android_masalar:SatrancMasalari; do
+            klasor=kamera/${proje%%:*}; ad=${proje##*:}
+            [ -f "$klasor/app/build.gradle.kts" ] || continue
+            surum=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' "$klasor/app/build.gradle.kts")
+            # Maven Central bazen eklentiyi "bulunamadı" diye yanıtlıyor: yalnız indirme yeniden denenir, derleme değil
+            for deneme in 1 2 3; do
+              (cd "$klasor" && sh ./gradlew --no-daemon -q :app:help > /dev/null) && break
+              [ "$deneme" = 3 ] || sleep 30
+            done
+            (cd "$klasor" && sh ./gradlew --no-daemon assembleDebug)
+            cp "$klasor/app/build/outputs/apk/debug/app-debug.apk" "out/$ad-$surum.apk"
+          done
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: apk
+          path: out/*.apk
+          retention-days: 7
+  yayinla:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: derle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: out
+      - name: Yayınla (Releases)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: satranc-latest
+          name: Satranç Kamera (APK)
+          body: |
+            Satranç Kamera telefon ve tablet uygulamasının son sürümleri. İndirme sayfası: https://eslendir.com/kamera/
+          files: out/*.apk
+          make_latest: false

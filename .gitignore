@@ -3,3 +3,8 @@ windows/out/
 windows/node_modules/
 dist/
 .wrangler/
+kamera/**/imza/
+kamera/**/build/
+kamera/**/.gradle/
+kamera/**/local.properties
+__pycache__/
