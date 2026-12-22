@@ -16,6 +16,7 @@ import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -28,6 +29,7 @@ import android.widget.Toast
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var kok: FrameLayout
+    private var sayfaGitti = false
     private var tamEkran: View? = null
     private var tamEkranGeri: WebChromeClient.CustomViewCallback? = null
     private val ana = Handler(Looper.getMainLooper())
@@ -57,6 +59,13 @@ class MainActivity : Activity() {
                 return true
             }
 
+            // Bellek azalinca Android yalniz sayfa surecini kapatabilir. true donmezse butun uygulama, yani yayin da kapanir.
+            override fun onRenderProcessGone(view: WebView, ayrinti: RenderProcessGoneDetail): Boolean {
+                sayfaGitti = true
+                if (gorunuyor) recreate()
+                return true
+            }
+
             override fun onReceivedError(view: WebView, istek: WebResourceRequest, e: WebResourceError) {
                 if (!istek.isForMainFrame) return
                 if (istek.url.host == "127.0.0.1") {
@@ -80,8 +89,9 @@ class MainActivity : Activity() {
             }
         }
         web.setDownloadListener { url, _, _, _, _ -> disaridaAc(Uri.parse(url)) }
-        web.loadData("<body style='background:#161512;color:#e0e0e0;font:20px sans-serif;padding:2em'>Ba&#351;lat&#305;l&#305;yor...</body>",
-            "text/html", "utf-8")
+        web.loadDataWithBaseURL(null,       // loadData, icindeki # isaretinde metni keser
+            "<body style='background:#161512;color:#e0e0e0;font:20px sans-serif;padding:2em'>Başlatılıyor...</body>",
+            "text/html", "utf-8", null)
         sayfayiAc()
         izinler()
     }
@@ -144,7 +154,12 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onStart() { super.onStart(); gorunuyor = true }
+    override fun onStart() {
+        super.onStart()
+        gorunuyor = true
+        if (sayfaGitti) recreate()
+    }
+
     override fun onStop() { gorunuyor = false; super.onStop() }
 
     override fun onDestroy() {

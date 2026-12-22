@@ -24,6 +24,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.MediaController
@@ -43,12 +44,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.DynamicRange
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
@@ -314,10 +315,13 @@ class MainActivity : AppCompatActivity() {
             "1080" -> listOf("1080", "720", "480")
             else -> listOf("720", "480", "1080")
         }
-        for ((boy, denenenOran) in sira.map { it to oran } + (istenen to AspectRatio.RATIO_DEFAULT)) {
-            val kalite = when (boy) { "480" -> Quality.SD; "1080" -> Quality.FHD; else -> Quality.HD }
+        val kaliteler = mapOf("480" to Quality.SD, "720" to Quality.HD, "1080" to Quality.FHD)
+        val verilen = Recorder.getVideoCapabilities(saglayici.getCameraInfo(CameraSelector.DEFAULT_BACK_CAMERA))
+            .getSupportedQualities(DynamicRange.SDR)
+        val boylar = sira.filter { kaliteler[it] in verilen }
+        for ((boy, denenenOran) in boylar.map { it to oran } + boylar.map { it to AspectRatio.RATIO_DEFAULT }) {
             val yakala = VideoCapture.withOutput(Recorder.Builder()
-                .setQualitySelector(QualitySelector.from(kalite, FallbackStrategy.lowerQualityOrHigherThan(kalite)))
+                .setQualitySelector(QualitySelector.from(kaliteler.getValue(boy)))
                 .setAspectRatio(denenenOran)
                 .setTargetVideoEncodingBitRate(when (boy) { "480" -> 1_000_000; "1080" -> 4_500_000; else -> 2_200_000 })
                 .build())
@@ -554,7 +558,9 @@ class MainActivity : AppCompatActivity() {
         dugme("Kapat") { pencere.dismiss() }
         val kutu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         kutu.addView(ust, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        val orta = LinearLayout(this).apply { gravity = Gravity.CENTER; addView(oynatici) }
+        val orta = FrameLayout(this)        // kucuk video da ekrani doldurur, en-boy orani korunur
+        orta.addView(oynatici, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         kutu.addView(orta, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         pencere.setContentView(kutu)
         val kumanda = MediaController(this)
