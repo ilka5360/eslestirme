@@ -21,8 +21,8 @@ import urllib.request
 import zipfile
 
 # Bilgisayar programlarinin surumu. Her yayinda KOD bir artar (yayin_paketi.py bunlari okur).
-KOD = 1
-SURUM = "1.0"
+KOD = 2
+SURUM = "1.1"
 
 ADRES = "https://eslendir.com/kamera/surum.json"
 APK_ADRESI = "https://github.com/ilka5360/eslestirme/releases/download/satranc-latest/"
@@ -59,7 +59,8 @@ def _indir(adres, sinir, bekle):
 
 
 def _var_mi(adres):
-    istek = urllib.request.Request(adres, method="HEAD", headers={"User-Agent": "SatrancKamera"})
+    # HEAD olmaz: GitHub dosya varken de 401 yanitliyor. Yalniz ilk bayt istenir
+    istek = urllib.request.Request(adres, headers={"User-Agent": "SatrancKamera", "Range": "bytes=0-0"})
     try:
         with urllib.request.urlopen(istek, timeout=10, context=_baglam()):
             return True

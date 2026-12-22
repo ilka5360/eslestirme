@@ -73,10 +73,11 @@ def pgn_ayir(pgn):
     etiketler, satirlar = {}, pgn.replace("\r", "").strip().split("\n")
     i = 0
     while i < len(satirlar):
-        m = re.match(r'\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\s*$', satirlar[i])
+        # Telefondaki python-chess addaki tirnagi kacissiz yazar: [White "Ali "Usta""]
+        m = re.match(r'\[(\w+)\s+"(.*)"\]\s*$', satirlar[i])
         if not m:
             break
-        etiketler[m.group(1)] = re.sub(r"\\(.)", r"\1", m.group(2))
+        etiketler[m.group(1)] = re.sub(r'\\(["\\])', r"\1", m.group(2))
         i += 1
     return etiketler, "\n".join(satirlar[i:]).strip()
 
@@ -116,6 +117,7 @@ class Masa:
         self.kopyalanan = dict(k.get("kopyalanan", {}))    # telefondaki ad -> bilgisayardaki ad
         self.kopya = None                                  # suren kopyalama: (telefondaki ad, yuzde)
         self.kilit = threading.RLock()
+        self.okuma_kilidi = threading.Lock()
 
     def kayit(self):
         return {"kimlik": self.kimlik, "no": self.no, "adres": self.adres, "pin": self.pin,
@@ -129,6 +131,10 @@ class Masa:
 
     def oku(self, tur_no):
         """Telefondan durum ve PGN okur. Doner: oyun bilgisi degistiyse True (kaydetmek icin)."""
+        with self.okuma_kilidi:              # masa kapatilirken de okunur: eski yanit yenisini ezmesin
+            return self._oku(tur_no)
+
+    def _oku(self, tur_no):
         try:
             durum = json.loads(self.iste("/durum") or "{}")
             uci = durum.get("uci_listesi") or []
@@ -507,8 +513,13 @@ class Salon:
     def masa_kapat(self, kimlik, kapali):
         """Masayi ekrandan kaldirir (kimlik None: sonucu belli olan butun masalar) ya da geri getirir.
         O ana kadarki hamleler, gecikmeli olanlar dahil, Lichess'e gider; sonra o masanin yayini biter."""
+        masalar = [x for x in self.masalar if x.durum.get("sonuc")] if kimlik is None else [self.masa(kimlik)]
+        if kapali:
+            # Son okumadan sonra oynanmis hamle kaybolmasin: kapatmadan once bir kez daha okunur
+            with ThreadPoolExecutor(8) as havuz:
+                list(havuz.map(lambda m: m.oku(self.tur_no), [m for m in masalar if m.yayinda and m.hata is None]))
         with self.kilit:
-            for m in ([x for x in self.masalar if x.durum.get("sonuc")] if kimlik is None else [self.masa(kimlik)]):
+            for m in masalar:
                 with m.kilit:
                     m.kapali = kapali
                     if not kapali:
