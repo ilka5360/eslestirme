@@ -21,8 +21,8 @@ import urllib.request
 import zipfile
 
 # Bilgisayar programlarinin surumu. Her yayinda KOD bir artar (yayin_paketi.py bunlari okur).
-KOD = 1
-SURUM = "1.0"
+KOD = 2
+SURUM = "1.1"
 
 ADRES = "https://eslendir.com/kamera/surum.json"
 APK_ADRESI = "https://github.com/ilka5360/eslestirme/releases/download/satranc-latest/"

@@ -1,17 +1,17 @@
 {
   "windows": {
-    "kod": 1,
-    "surum": "1.0",
-    "dosya": "SatrancProgrami-1.0.zip",
-    "sha256": "a92444fd2ea9e2fa4dc8f6b6d284ae82d9983c37d9545fa46cf816d3c51313dd",
-    "notlar": "Otomatik sürüm kontrolü ve video kaydı"
+    "kod": 2,
+    "surum": "1.1",
+    "dosya": "SatrancProgrami-1.1.zip",
+    "sha256": "b260c84a101e5c463311916f650d27026da436d22e31f86954b0406a81829fc8",
+    "notlar": "Masa kapatılırken son hamle artık kaybolmuyor, tırnaklı oyuncu adları yayında bozulmuyor"
   },
   "masalar": {
-    "kod": 1,
-    "surum": "1.0",
-    "dosya": "SatrancMasalari-1.0.zip",
-    "sha256": "7501fde8370defe60e10ec0a7c67389c236e4cee928fb6b6cdd1c7d2ff31f0f0",
-    "notlar": "Otomatik sürüm kontrolü ve video kaydı"
+    "kod": 2,
+    "surum": "1.1",
+    "dosya": "SatrancMasalari-1.1.zip",
+    "sha256": "ee9d6dd4d675be0b0e3b27ef643488523fb3d6ee5fcec41ac4223692c55911db",
+    "notlar": "Masa kapatılırken son hamle artık kaybolmuyor, tırnaklı oyuncu adları yayında bozulmuyor"
   },
   "telefon": {
     "kod": 14,

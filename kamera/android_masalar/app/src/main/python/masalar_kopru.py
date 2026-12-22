@@ -19,6 +19,14 @@ class _Salon(coklu_masa.Salon):
         super().komut(v)
 
 
+# Eski WebView: replaceChildren (Chrome 86) burada tamamlanir. Chrome 80 oncesi sayfanin kodunu hic
+# okuyamaz: dugmeler sessizce olu kalmasin, ne yapilacagi yazilsin.
+_ESKI_WEBVIEW = r"""<script>
+if(!Element.prototype.replaceChildren)Element.prototype.replaceChildren=function(){while(this.firstChild)this.removeChild(this.firstChild);this.append.apply(this,arguments);};
+try{new Function('a','return a?.b??1');}catch(e){document.write('<p style="margin:0;padding:12px 16px;background:#8a1f1f;color:#fff;font-size:18px">Bu tabletin sayfa bileşeni eski, düğmeler çalışmaz. Play Store\'dan <b>Android System WebView</b> uygulamasını güncelleyip uygulamayı yeniden açın.</p>');}
+</script>"""
+
+
 def _tablet_sayfasi():
     s = coklu_masa.SAYFA
     s = s.replace("coklu_masa_ac.pyw dosyasını yeniden açın.", "Uygulamayı yeniden açın.")
@@ -29,7 +37,10 @@ def _tablet_sayfasi():
     s = s.replace("@MENU@", "Bilgisayardan yönet")
     # Eski WebView (Chrome 105 oncesi) cqw bilmez: once sabit boy
     s = s.replace("font-size:10.5cqw", "font-size:30px;font-size:10.5cqw")
-    return s
+    # Dugmeye biraz uzun basinca yazisi secilip kopyalama menusu acilmasin
+    s = s.replace("</head>", "<style>body{-webkit-user-select:none;user-select:none}"
+                  "input{-webkit-user-select:text;user-select:text}</style></head>", 1)
+    return s.replace("<body>", "<body>" + _ESKI_WEBVIEW, 1)
 
 
 def baslat(klasor, kod, surum):
