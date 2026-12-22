@@ -1,0 +1,16 @@
+{
+  "windows": {
+    "kod": 1,
+    "surum": "1.0",
+    "dosya": "SatrancProgrami-1.0.zip",
+    "sha256": "bfa56ee0cafa05be47a8f97ba097cddbb463bdb921a9b81096353ff6b96f06ce",
+    "notlar": "Otomatik sürüm kontrolü ve video kaydı"
+  },
+  "masalar": {
+    "kod": 1,
+    "surum": "1.0",
+    "dosya": "SatrancMasalari-1.0.zip",
+    "sha256": "f362ecde4934fcd3b19c2538c4f9c77f22ab95ee18204bde33beab64cfe262ae",
+    "notlar": "Otomatik sürüm kontrolü ve video kaydı"
+  }
+}

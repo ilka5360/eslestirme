@@ -10,6 +10,11 @@ Statik site (derleme yok) + küçük bir Worker (`worker/index.js`) yalnızca zi
 
 Uygulama bağlantıları `site.js` başındaki `APP` (/app/), `APK`, `WIN` sabitlerindedir.
 
+Satranç Kamera (`site/kamera/`, eslendir.com/kamera/):
+- `surum.json` son sürümleri tutar. Hem indirme sayfası hem de kurulu programlar bu dosyayı okur.
+- ZIP paketleri bu klasördedir. APK'lar Cloudflare'in 25 MB dosya sınırını aştığı için GitHub Releases'te `satranc-latest` etiketine yüklenir. Dosya adında sürüm yazar. Önce APK yüklenir, sonra `surum.json` güncellenir.
+- `surum.json` ve paketleri Satranç Kamera projesindeki `yayin_paketi.py` hazırlar.
+
 Güvenlik:
 - Sayfada satır içi (inline) betik veya stil yoktur; CSS `site.css`, JS `site.js` dosyasındadır.
 - `_headers` dosyasını Cloudflare kendiliğinden uygular: CSP (yalnızca kendi alan adı + Google Fonts), çerçeveye gömmeyi engelleme, nosniff, HSTS, Referrer ve Permissions politikaları. Aynı CSP sayfalarda `<meta>` olarak da vardır.
