@@ -12,5 +12,12 @@
     "dosya": "SatrancMasalari-1.0.zip",
     "sha256": "2d1ce3ccd7e451edb4a2cb476d7bec4cd87ae8b77edab5bbf931f73d0ab6a0fb",
     "notlar": "Otomatik sürüm kontrolü ve video kaydı"
+  },
+  "tablet": {
+    "kod": 1,
+    "surum": "0.1",
+    "dosya": "SatrancMasalari-0.1.apk",
+    "sha256": "",
+    "notlar": "İlk sürüm"
   }
 }
