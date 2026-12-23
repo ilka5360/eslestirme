@@ -12,7 +12,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Size
 import android.view.Gravity
 import android.view.WindowManager
@@ -60,6 +62,8 @@ import androidx.camera.video.VideoRecordEvent
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
@@ -91,6 +95,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var baslaDugme: Button
     private var duraklatildi = false
     private var sonHamleMetni = ""
+    private var terfiSorusu: AlertDialog? = null    // "hangi tas?" sorusu
+    private var terfiSorulan = ""
 
     private val ana = Handler(Looper.getMainLooper())
     private var kameraSaglayici: ProcessCameraProvider? = null
@@ -98,6 +104,15 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var videoCalisiyor = false
     private var calisiyor = false
     private var videoIlerleme = ""
+
+    // Kamera ekrana degil takibe baglidir: Baslat'tan Durdur'a kadar, ekran kapaliyken de calisir (TakipServisi)
+    private val kameraSahibi = object : LifecycleOwner {
+        val omur = LifecycleRegistry(this)
+        override val lifecycle: Lifecycle get() = omur
+    }
+    private var servisAcik = false
+    private var gorunuyor = false
+    private var sonYon = 0                    // ekran acikken telefonun yonu (kilit ekrani dondurebilir)
 
     // mac videosu
     private lateinit var videoDugme: Button
@@ -210,13 +225,71 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         hepsiniDurdur()
+        kameraSahibi.omur.currentState = Lifecycle.State.DESTROYED
         ana.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (::kopru.isInitialized) videoDevamEt()   // baska uygulamadan donuldu: istenen kayit yeni parcada surer
+    override fun onStart() {
+        super.onStart()
+        gorunuyor = true
+        kopru.callAttr("goruntu_iste", goruntu.visibility == View.VISIBLE)
+    }
+
+    override fun onPause() {
+        ekranYonu()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        gorunuyor = false
+        kopru.callAttr("goruntu_iste", false)       // ekran kapali: kamera resmi cizilmesin
+        super.onStop()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun ekranYonu(): Int {
+        if (gorunuyor) sonYon = windowManager.defaultDisplay.rotation
+        return sonYon
+    }
+
+    // ------------------------------------------------------------ ekran kapaliyken takip
+
+    private fun servisAyarla(acik: Boolean) {
+        servisAcik = acik
+        val niyet = Intent(this, TakipServisi::class.java)
+        try {
+            if (acik) startService(niyet) else stopService(niyet)
+        } catch (e: IllegalStateException) { servisAcik = false }    // uygulama arkadayken baslatilamaz
+    }
+
+    /** Oyun baslayinca (ilk hamle ya da Lichess gonderimi) ekran telefonun kendi suresinde kapanabilir. */
+    private fun ekranKapanabilir(evet: Boolean) {
+        if (evet) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    /** Bazi telefonlar (Huawei) ekran kapaninca uygulamayi kapatir: pil izni bir kez istenir. */
+    @android.annotation.SuppressLint("BatteryLife")
+    private fun pilIzniSor() {
+        if (ayarlar.getBoolean("pil_soruldu", false) ||
+            getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
+        ayarlar.edit().putBoolean("pil_soruldu", true).apply()
+        val huawei = Build.MANUFACTURER.lowercase() in listOf("huawei", "honor")
+        AlertDialog.Builder(this).setTitle("Ekran kapalıyken çalışsın")
+            .setMessage("Oyun başlayınca telefonun ekranı kapanabilir; hamle takibi ve yayın sürer. Telefonun " +
+                "uygulamayı kapatmaması için açılacak soruda izin verin." +
+                (if (huawei) "\n\nHuawei'de ayrıca: Ayarlar > Pil > Uygulama başlatma > Satranç Kamera. " +
+                    "Otomatik yönetimi kapatın, çıkan üç seçeneği de açık bırakın." else ""))
+            .setPositiveButton("İzin ver") { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:$packageName")))
+                } catch (e: android.content.ActivityNotFoundException) {
+                    uyar("Bu telefonda pil izni ekranı yok.")
+                }
+            }
+            .setNegativeButton("Sonra", null).show()
     }
 
     // ------------------------------------------------------------ tanima
@@ -226,9 +299,17 @@ class MainActivity : AppCompatActivity() {
         kopru.callAttr("baslat", filesDir.absolutePath, JSONArray(ayarArgv() + argv).toString())
         duraklatildi = false
         calisiyorYap(true)
+        servisAyarla(true)
     }
 
     private fun hepsiniDurdur() {
+        kameraBirak()
+        kopru.callAttr("durdur")
+        kopru.callAttr("yayin_durdur")
+        servisAyarla(false)
+    }
+
+    private fun kameraBirak() {
         videoCalisiyor = false
         videoKaydiDurdur()
         videoYakala = null
@@ -236,8 +317,7 @@ class MainActivity : AppCompatActivity() {
         kamera = null
         kameraYurutucu?.shutdown()
         kameraYurutucu = null
-        kopru.callAttr("durdur")
-        kopru.callAttr("yayin_durdur")
+        kameraSahibi.omur.currentState = Lifecycle.State.CREATED
     }
 
     private fun calisiyorYap(evet: Boolean) {
@@ -250,11 +330,13 @@ class MainActivity : AppCompatActivity() {
     private fun kameraBaslat() {
         tanimaBaslat(listOf("--kamera", "android"))
         mesaj.text = "Kamera açılıyor, tahta aranıyor..."
+        pilIzniSor()
         val gelecek = ProcessCameraProvider.getInstance(this)
         gelecek.addListener({
             val saglayici = gelecek.get()
             kameraSaglayici = saglayici
             kameraYurutucu = Executors.newSingleThreadExecutor()
+            kameraSahibi.omur.currentState = Lifecycle.State.RESUMED
             kameraBagla()
         }, ContextCompat.getMainExecutor(this))
     }
@@ -273,6 +355,7 @@ class MainActivity : AppCompatActivity() {
             ).build()
         val analiz = ImageAnalysis.Builder()
             .setResolutionSelector(secici)
+            .setTargetRotation(ekranYonu())
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
             .build()
@@ -292,7 +375,7 @@ class MainActivity : AppCompatActivity() {
         val k = videoylaBagla(saglayici, analiz) ?: run {
             videoYakala = null          // bu kamera ikisini birden desteklemiyor: yalniz tanima
             saglayici.unbindAll()
-            saglayici.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, analiz)
+            saglayici.bindToLifecycle(kameraSahibi, CameraSelector.DEFAULT_BACK_CAMERA, analiz)
         }
         kamera = k
         k.cameraInfo.zoomState.observe(this) { z ->
@@ -327,7 +410,7 @@ class MainActivity : AppCompatActivity() {
                 .build())
             saglayici.unbindAll()
             try {
-                val k = saglayici.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, analiz, yakala)
+                val k = saglayici.bindToLifecycle(kameraSahibi, CameraSelector.DEFAULT_BACK_CAMERA, analiz, yakala)
                 videoYakala = yakala
                 videoGercekBoy = boy
                 return k
@@ -423,8 +506,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun videoDevamEt() {
-        if (kayitIstendi && kayit == null && calisiyor && videoYakala != null &&
-            lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) videoParcasiBaslat()
+        if (kayitIstendi && kayit == null && calisiyor && videoYakala != null && !isDestroyed) videoParcasiBaslat()
     }
 
     /** Kayit 30 dakikalik parcalar halinde yazilir: telefon kapanirsa en cok son parca kaybolur. */
@@ -436,8 +518,7 @@ class MainActivity : AppCompatActivity() {
         kayitMs = 0L
         kayitBoyut = 0L
         try {
-            @Suppress("DEPRECATION")
-            yakala.targetRotation = windowManager.defaultDisplay.rotation
+            yakala.targetRotation = ekranYonu()
             kayit = yakala.output
                 .prepareRecording(this, FileOutputOptions.Builder(gecici).setDurationLimitMillis(30 * 60_000L).build())
                 .start(ContextCompat.getMainExecutor(this)) { videoOlayi(it, gecici) }
@@ -462,7 +543,7 @@ class MainActivity : AppCompatActivity() {
                                    else "Video kaydedilemedi (hata ${olay.error}).")
             return
         }
-        // Kullanici durdurmadi: parca doldu, uygulama arkaya alindi ya da hata oldu
+        // Kullanici durdurmadi: parca doldu ya da hata oldu
         if (olay.error == VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE) {
             kayitIstendi = false
             videoHatasi("Telefonda yer kalmadı, video kaydı durdu. O ana kadarki video saklandı.")
@@ -470,7 +551,7 @@ class MainActivity : AppCompatActivity() {
             olay.error != VideoRecordEvent.Finalize.ERROR_NONE) {
             kayitIstendi = false        // hemen kapanan kaydi durmadan yeniden deneme
             videoHatasi("Video kaydı durdu (hata ${olay.error}). Yeniden başlatın.")
-        } else videoDevamEt()           // uygulama arkadaysa onResume surdurur
+        } else videoDevamEt()
     }
 
     /** Biten dosya acilabiliyorsa asil adini alir ve listede gorunur. */
@@ -651,7 +732,7 @@ class MainActivity : AppCompatActivity() {
     private val ekraniGuncelle = object : Runnable {
         override fun run() {
             try {
-                if (goruntu.visibility == View.VISIBLE) {
+                if (gorunuyor && goruntu.visibility == View.VISIBLE) {
                     kopru.callAttr("goruntu_yeni")?.toJava(ByteArray::class.java)?.let { jpeg ->
                         BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.let { goruntu.setImageBitmap(it) }
                     }
@@ -659,22 +740,49 @@ class MainActivity : AppCompatActivity() {
                 val uzakAyar = kopru.callAttr("uzak_ayar_al")?.toString()
                 if (uzakAyar != null) uzakAyarUygula(JSONObject(uzakAyar))
                 else videoyuGuncelle()      // once ayar (or. cozunurluk) uygulanir, sonra kayit istegi
-                val d = JSONObject(kopru.callAttr("durum_json").toString())
-                if (d.has("mesaj")) durumuGoster(d)
-                if (videoIlerleme.isNotEmpty()) mesaj.append("\n$videoIlerleme")
+                if (gorunuyor) {            // ekran kapaliyken cizim yok, takip Python'da surer
+                    val d = JSONObject(kopru.callAttr("durum_json").toString())
+                    if (d.has("mesaj")) durumuGoster(d)
+                    d.optString("saat").let { if (it.startsWith("Saat:")) mesaj.append("\n$it") }
+                    if (videoIlerleme.isNotEmpty()) mesaj.append("\n$videoIlerleme")
+                    ekranKapanabilir(calisiyor && ((d.optJSONArray("hamle_satirlari")?.length() ?: 0) > 0 ||
+                        d.optJSONObject("yayin")?.optBoolean("calisiyor") == true))
+                }
                 if (calisiyor && !kopru.callAttr("calisiyor").toBoolean()) {
                     calisiyorYap(false)
+                    kameraBirak()
                     val hata = kopru.callAttr("hata")
                     if (hata != null) mesaj.text = "Hata:\n$hata" else mesaj.append("\nDurdu. PGN hazır (Diğer > PGN paylaş).")
                 }
+                // Takip kendiliginden bittiyse bekleyen (gecikmeli) Lichess gonderimi bitene kadar uyumaz
+                if (servisAcik && !calisiyor &&
+                    !JSONObject(kopru.callAttr("yayin_durum_json").toString()).optBoolean("calisiyor")) servisAyarla(false)
             } catch (e: Exception) {
                 mesaj.text = "Ekran hatası: ${e.message}"
             }
-            ana.postDelayed(this, 150)
+            ana.postDelayed(this, if (gorunuyor) 150 else 500)
         }
     }
 
+    /** Kamera terfi tasinin turunu goremez, vezir yazilir: hemen sorulur. Oyun ilerlerse soru kapanir. */
+    private fun terfiSor(t: JSONObject?) {
+        val iz = if (t != null && t.optString("tas") == "q" && t.optInt("sonra") < 4)
+            "${t.optInt("no")}${t.optString("kare")}" else ""
+        if (iz == terfiSorulan) return
+        terfiSorusu?.dismiss()
+        terfiSorusu = null
+        terfiSorulan = iz
+        if (iz.isEmpty() || isFinishing) return
+        terfiSorusu = AlertDialog.Builder(this)
+            .setTitle("${t!!.optString("kare")} terfisi: tahtadaki taş hangisi?")
+            .setItems(arrayOf("Vezir", "Kale", "Fil", "At")) { _, secim ->
+                if (secim > 0) kopru.callAttr("komut", "tus", listOf("v", "k", "f", "a")[secim])
+            }
+            .show()
+    }
+
     private fun durumuGoster(d: JSONObject) {
+        terfiSor(d.optJSONObject("terfi"))
         val u = d.optJSONArray("uyari")
         if (u != null && u.length() >= 2) {
             val satirlar = u.optJSONArray(1)
@@ -704,12 +812,17 @@ class MainActivity : AppCompatActivity() {
         dijital.siyahSaat = if (d.isNull("saat_siyah")) null else d.optString("saat_siyah")
         dijital.akanSaat = if (d.isNull("saat_akan")) null else d.optString("saat_akan")
         dijital.siraBeyazda = d.optString("sira", "Beyaz") == "Beyaz"
+        sanalSaat = d.optString("saat_modu") == "sanal"
+        sanalDurdu = d.optBoolean("saat_durdu", false)
         val uy = d.optJSONArray("uyumsuz")
         dijital.uyumsuz = if (uy != null) (0 until uy.length()).map { uy.optInt(it) }.toSet() else emptySet()
         dijital.guncelle()
     }
 
     // ------------------------------------------------------------ Diger menusu
+
+    private var sanalSaat = false
+    private var sanalDurdu = false
 
     private fun digerMenusu(dugme: View) {
         val menu = PopupMenu(this, dugme)
@@ -728,6 +841,10 @@ class MainActivity : AppCompatActivity() {
         m.add(0, 12, 11, "Sonuç gir (1-0, 0-1, ½-½)")
         m.add(0, 13, 12, "Kayıtlı oyunlar (arşiv)")
         m.add(0, 14, 13, "Güncelleme denetle")
+        if (calisiyor && sanalSaat) {
+            m.add(0, 41, 14, if (sanalDurdu) "Sanal saati başlat" else "Sanal saati durdur")
+            m.add(0, 42, 15, "Sanal saati düzelt")
+        }
         menu.setOnMenuItemClickListener { item ->
             val calisiyorMu = calisiyor
             val gerekli = item.itemId !in listOf(1, 3, 8, 9, 10, 11, 14)
@@ -740,6 +857,8 @@ class MainActivity : AppCompatActivity() {
                 32 -> kopru.callAttr("komut", "tus", "k")
                 33 -> kopru.callAttr("komut", "tus", "f")
                 34 -> kopru.callAttr("komut", "tus", "a")
+                41 -> kopru.callAttr("komut", "saat", JSONObject().put("durdu", !sanalDurdu).toString())
+                42 -> sanalSaatDuzelt()
                 4 -> kopru.callAttr("komut", "duraklat", !duraklatildi)
                 5 -> kopru.callAttr("komut", "kare", null)
                 6 -> AlertDialog.Builder(this).setMessage("Yeni oyun başlasın mı? Bu oyun ayrı dosyaya saklanır.")
@@ -801,7 +920,31 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (a.getBoolean("hemen", false)) argv += "--hemen"
+        argv += listOf("--saat", a.getString("saat_modu", "oto")!!, "--sure", a.getString("saat_sure", "10")!!,
+                       "--ekleme", (a.getString("saat_ekleme", "0")!!.toIntOrNull() ?: 0).toString())
         return argv
+    }
+
+    private val saatAlanlari = listOf("saat_modu", "saat_sure", "saat_ekleme")
+
+    /** Saat ayarlari oyun sirasinda da gecerlidir (sure degisikligi isleyen saati bozmaz, sonraki oyunda gecer). */
+    private fun saatAyariniGonder() {
+        kopru.callAttr("komut", "saat", JSONObject()
+            .put("mod", ayarlar.getString("saat_modu", "oto"))
+            .put("sure", ayarlar.getString("saat_sure", "10"))
+            .put("ekleme", ayarlar.getString("saat_ekleme", "0")!!.toIntOrNull() ?: 0).toString())
+    }
+
+    /** Sanal saatin iki suresini elle duzelt (gercek saatle arasi acildiysa). */
+    private fun sanalSaatDuzelt() {
+        val sureler = Regex("[0-9]+(:[0-5]?[0-9]){0,2}")
+        metinSor("Beyazın süresi", "dk:sn ya da sa:dk:sn", dijital.beyazSaat ?: "") { b ->
+            metinSor("Siyahın süresi", "dk:sn ya da sa:dk:sn", dijital.siyahSaat ?: "") { s ->
+                if (sureler.matches(b.trim()) && sureler.matches(s.trim()))
+                    kopru.callAttr("komut", "saat", JSONObject().put("beyaz", b.trim()).put("siyah", s.trim()).toString())
+                else uyar("Süre 4:30 ya da 1:30:00 gibi olmalı.")
+            }
+        }
     }
 
     /** Telefondaki ayarlari bilgisayardaki sayfaya bildirir (jeton sayfaya gonderilmez, Python maskeler). */
@@ -812,6 +955,9 @@ class MainActivity : AppCompatActivity() {
                          "lichess_jeton", "lichess_gorunurluk")) {
             ayarlar.getString(k, null)?.let { j.put(k, it) }
         }
+        j.put("saat_modu", ayarlar.getString("saat_modu", "oto"))
+        j.put("saat_sure", ayarlar.getString("saat_sure", "10"))
+        j.put("saat_ekleme", ayarlar.getString("saat_ekleme", "0"))
         j.put("hemen", ayarlar.getBoolean("hemen", false))
         kopru.callAttr("ayarlari_bildir", j.toString())
     }
@@ -833,6 +979,7 @@ class MainActivity : AppCompatActivity() {
         videoCozunurluguDegisti(eskiVideo)
         oyuncuAdlariniGoster()
         if (calisiyor) {
+            if (saatAlanlari.any { j.has(it) }) saatAyariniGonder()
             if (turnuvaAlanlari.any { j.has(it) }) kopru.callAttr("komut", "turnuva", turnuvaJson())
             if (j.has("beyaz_adi") || j.has("siyah_adi")) {
                 kopru.callAttr("komut", "adlar", JSONArray(listOf(
@@ -906,6 +1053,20 @@ class MainActivity : AppCompatActivity() {
             setSelection(videoSecenekleri.indexOf(videoCozunurlugu()).coerceAtLeast(0))
         }
         kutu.addView(etiket("Video kaydı çözünürlüğü")); kutu.addView(videoCoz)
+        // Saat: kameradan ya da sanal
+        val saatModlari = listOf("oto", "sanal", "yok")
+        val saatModu = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Satranç saatini kameradan oku", "Sanal saat (hamle yapıldıkça işler)", "Saat yok"))
+            setSelection(saatModlari.indexOf(ayarlar.getString("saat_modu", "oto")).coerceAtLeast(0))
+        }
+        val saatSure = EditText(this).apply { setText(ayarlar.getString("saat_sure", "10")) }
+        val saatEkleme = EditText(this).apply {
+            setText(ayarlar.getString("saat_ekleme", "0")); inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        kutu.addView(etiket("Saat")); kutu.addView(saatModu)
+        kutu.addView(etiket("Sanal saat: süre (10 = dakika, ya da 1:30:00)")); kutu.addView(saatSure)
+        kutu.addView(etiket("Sanal saat: hamle başına ekleme (saniye)")); kutu.addView(saatEkleme)
         // Lichess
         val jeton = EditText(this).apply {
             setText(ayarlar.getString("lichess_jeton", "")); hint = "lip_... jetonu"
@@ -931,7 +1092,13 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Kaydet") { _, _ ->
                 val fenMetni = fen.text.toString().trim()
                 val eskiVideo = videoCozunurlugu()
+                val sureMetni = saatSure.text.toString().trim()
+                val sureUygun = Regex("[0-9]{1,3}(:[0-5]?[0-9]){0,2}").matches(sureMetni)
+                if (!sureUygun) uyar("Sanal saat süresi anlaşılmadı, eskisi kaldı (ör. 10 ya da 1:30:00).")
                 ayarlar.edit()
+                    .putString("saat_modu", saatModlari[saatModu.selectedItemPosition])
+                    .putString("saat_sure", if (sureUygun) sureMetni else ayarlar.getString("saat_sure", "10"))
+                    .putString("saat_ekleme", (saatEkleme.text.toString().trim().toIntOrNull() ?: 0).toString())
                     .putString("video_cozunurluk", videoSecenekleri[videoCoz.selectedItemPosition])
                     .putString("beyaz_adi", beyazAdi.text.toString().trim())
                     .putString("siyah_adi", siyahAdi.text.toString().trim())
@@ -953,7 +1120,8 @@ class MainActivity : AppCompatActivity() {
                     kopru.callAttr("komut", "adlar", JSONArray(listOf(
                         ayarlar.getString("beyaz_adi", "Beyaz"), ayarlar.getString("siyah_adi", "Siyah"))).toString())
                     kopru.callAttr("komut", "turnuva", turnuvaJson())
-                    uyar("Oyuncu adları ve turnuva bilgileri hemen geçerli; diğer ayarlar bir sonraki Başlat'ta.")
+                    saatAyariniGonder()
+                    uyar("Oyuncu adları, turnuva bilgileri ve saat seçimi hemen geçerli; diğer ayarlar bir sonraki Başlat'ta.")
                 }
             }
             .setNegativeButton("Vazgeç", null).show()
@@ -1116,7 +1284,7 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle("Bilgisayardan yönet")
             .setMessage("Telefon ve bilgisayar aynı Wi-Fi'da olsun. Bilgisayarın tarayıcısına yazın:\n\n" +
                 "$adres\n\nPIN: $pin\n\nSayfada tahta, saatler, hamleler ve tüm düğmeler vardır. " +
-                "Bu uygulama açık kaldıkça çalışır.")
+                "Başlat'a bastıktan sonra telefonun ekranı kapalıyken de çalışır.")
             .setPositiveButton("Bağlantıyı paylaş") { _, _ ->
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"; putExtra(Intent.EXTRA_TEXT, pinli)

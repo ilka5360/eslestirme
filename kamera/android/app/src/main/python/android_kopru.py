@@ -23,6 +23,7 @@ import cv2
 
 import hamle_kayit
 import kamera
+import saat
 import uyari
 import uzak
 import video
@@ -40,6 +41,11 @@ class _Arayuz:
         # cizilir; ekran en fazla saniyede 5 kez
         self.telefon_istegi = False
         self.uzak_zaman = 0.0
+        self.cevrik_zaman = 0.0       # sayfada "Tahtayi cevir" acikken: siyah altta resim
+        self.cevrik_jpeg = None
+        self.degisim = 0              # hamle, mesaj ya da uyari degistikce artar (sayfa bunu bekler)
+        self.degisim_anahtari = None
+        self.degisti = threading.Condition()
         self.goster_zaman = time.time()
         self.goruntu_araligi = 0.5    # kamera resmi saniyede en fazla 2 kez (telefonda cizim + JPEG ~80 ms)
         self.durum_araligi = 0.3      # saatler icin; hamle/mesaj degisince hemen
@@ -48,18 +54,34 @@ class _Arayuz:
     def goruntu_gerekli(self):
         return self.telefon_istegi or time.time() - self.uzak_zaman < 4.0
 
+    @property
+    def cevrik_gerekli(self):
+        return time.time() - self.cevrik_zaman < 4.0
+
+    @staticmethod
+    def _jpeg_yap(goruntu):
+        goruntu = cv2.resize(goruntu[:hamle_kayit.TAHTA], (480, 480), interpolation=cv2.INTER_AREA)
+        ok, tampon = cv2.imencode(".jpg", goruntu, [cv2.IMWRITE_JPEG_QUALITY, 70])
+        return tampon.tobytes() if ok else None
+
+    def goster_cevrik(self, goruntu):
+        self.cevrik_jpeg = self._jpeg_yap(goruntu)
+
     # hamle_kayit.main her karede cagirir
     def goster(self, goruntu, durum):
         # Alttaki yazi paneli telefonda ayrica gosteriliyor: yalniz tahta kismi
         self.goster_zaman = time.time()
-        ok = False
-        if goruntu is not None:
-            goruntu = cv2.resize(goruntu[:hamle_kayit.TAHTA], (480, 480), interpolation=cv2.INTER_AREA)
-            ok, tampon = cv2.imencode(".jpg", goruntu, [cv2.IMWRITE_JPEG_QUALITY, 70])
+        jpeg = self._jpeg_yap(goruntu) if goruntu is not None else None
         with self.kilit:
-            if ok:
-                self.jpeg = tampon.tobytes()
+            if jpeg is not None:
+                self.jpeg = jpeg
             self.durum = durum
+        anahtar = (durum.get("uci_listesi"), durum.get("mesaj"), durum.get("uyari"), durum.get("sonuc"))
+        if anahtar != self.degisim_anahtari:
+            with self.degisti:
+                self.degisim_anahtari = anahtar
+                self.degisim += 1
+                self.degisti.notify_all()
 
     def komut_al(self):
         try:
@@ -151,6 +173,7 @@ _CEVIRI = (
     ("(yanlissa 'u')", '(yanlissa "Geri al")'),
     ("Yanlis kayit varsa 'u', elle girmek icin 'm'", 'Yanlis kayit varsa "Geri al", eksik hamle icin Diger > Elle hamle'),
     ("'u' ile geri alin ya da 'p' ile dogru konumu girin", '"Geri al" ya da Diger > Konum gir'),
+    (" Baska tassa tus: k=kale f=fil a=at (v=vezir)", " Baska tassa Diger > Son terfi tasi"),
     ("Baska tas ise: K = kale   F = fil   A = at", "Baska tas ise: Diger > Terfi"),
     ("sonra tekrar 'b'.", 'sonra tekrar "Tahtayi bul".'),
     ("el kadrajda degilken 'b' tusuna basin", 'el kadrajda degilken "Tahtayi bul"a basin'),
@@ -236,6 +259,7 @@ def durum_json():
     d = dict(_durum_onbellek[1])
     if _yayin is not None:
         d["yayin"] = _yayin.durum()
+    d["degisim"] = _ar.degisim
     d["pil"] = uyari.pil()
     d["kayit"] = dict(_video_durum)
     # tanima calisirken goster() en gec durum_araligi'nda bir cagrilir: buyurse kamera kare vermiyor demektir
@@ -267,7 +291,7 @@ def baslangic_mesaji():
 
 
 def komut(tur, veri=None):
-    if str(tur) in ("adlar", "turnuva") and isinstance(veri, str):   # Kotlin JSON verir
+    if str(tur) in ("adlar", "turnuva", "saat") and isinstance(veri, str):   # Kotlin JSON verir
         veri = json.loads(veri)
     if _ar is not None:
         _ar.komutlar.put((str(tur), veri))
@@ -310,15 +334,31 @@ class _UzakKaynak:
     def durum_json(self):
         return durum_json()
 
-    def goruntu_jpeg(self):
+    def degisim_bekle(self, son, sure):
+        """Yeni hamle/mesaj gelene kadar (en fazla sure sn) bekler: sayfa hamleyi aninda gorur."""
+        ar = _ar
+        if ar is None:
+            time.sleep(sure)
+            return
+        with ar.degisti:
+            ar.degisti.wait_for(lambda: ar.degisim != son, timeout=sure)
+
+    def goruntu_jpeg(self, cevrik=False):
         if _ar is None:
             return None
+        if cevrik:
+            return _ar.cevrik_jpeg
         with _ar.kilit:
             return _ar.jpeg
 
-    def goruntu_iste_uzak(self):
+    def goruntu_iste_uzak(self, cevrik=False):
         if _ar is not None:
-            _ar.uzak_zaman = time.time()
+            if cevrik:
+                if not _ar.cevrik_gerekli:
+                    _ar.cevrik_jpeg = None      # cok eski resim gosterilmesin
+                _ar.cevrik_zaman = time.time()
+            else:
+                _ar.uzak_zaman = time.time()
 
     def komut(self, tur, veri):
         if tur == "yeni_oyun":
@@ -363,10 +403,16 @@ class _UzakKaynak:
                 temiz[k] = str(yeni[k]).strip()[:200]
         secenekler = {"beyaz": ("oto", "alt", "ust", "sol", "sag"), "baslangic": ("yeni", "devam", "fen"),
                       "cozunurluk": ("dusuk", "yuksek"), "lichess_gorunurluk": ("public", "unlisted", "private"),
-                      "video_cozunurluk": video.COZUNURLUKLER}
+                      "video_cozunurluk": video.COZUNURLUKLER, "saat_modu": ("oto", "sanal", "yok")}
         for k, izinli in secenekler.items():
             if yeni.get(k) in izinli:
                 temiz[k] = yeni[k]
+        for k, denetle in (("saat_sure", saat.sure_coz), ("saat_ekleme", int)):
+            try:
+                if denetle(yeni.get(k) or "") >= 0:
+                    temiz[k] = str(yeni[k]).strip()
+            except ValueError:      # bos ya da yanlis yazilmis: eski deger kalir
+                pass
         for k in ("hemen", "lichess"):
             if k in yeni:
                 temiz[k] = bool(yeni[k])

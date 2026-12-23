@@ -1,30 +1,30 @@
 {
   "windows": {
-    "kod": 2,
-    "surum": "1.1",
-    "dosya": "SatrancProgrami-1.1.zip",
-    "sha256": "b260c84a101e5c463311916f650d27026da436d22e31f86954b0406a81829fc8",
-    "notlar": "Masa kapatılırken son hamle artık kaybolmuyor, tırnaklı oyuncu adları yayında bozulmuyor"
+    "kod": 3,
+    "surum": "1.2",
+    "dosya": "SatrancProgrami-1.2.zip",
+    "sha256": "3012b1a6970c2f1cecbf4ba439a2540d03e4c7268c4bd0052b481504f3310c43",
+    "notlar": "Rok ve vezir dışı terfi Lichess'te düzeldi, terfide taş soruluyor. Saat okuma yenilendi, sanal saat eklendi"
   },
   "masalar": {
-    "kod": 2,
-    "surum": "1.1",
-    "dosya": "SatrancMasalari-1.1.zip",
-    "sha256": "ee9d6dd4d675be0b0e3b27ef643488523fb3d6ee5fcec41ac4223692c55911db",
-    "notlar": "Masa kapatılırken son hamle artık kaybolmuyor, tırnaklı oyuncu adları yayında bozulmuyor"
+    "kod": 3,
+    "surum": "1.2",
+    "dosya": "SatrancMasalari-1.2.zip",
+    "sha256": "b7f28b301acdb63336fe9920299b685da66976e5e77ab42a46d3937dbf92a0b6",
+    "notlar": "Yeni hamleler Lichess'e daha çabuk gider"
   },
   "telefon": {
-    "kod": 14,
-    "surum": "0.14",
-    "dosya": "SatrancKamera-0.14.apk",
+    "kod": 15,
+    "surum": "0.15",
+    "dosya": "SatrancKamera-0.15.apk",
     "sha256": "",
-    "notlar": "Video kaydı ve otomatik sürüm kontrolü"
+    "notlar": "Rok ve vezir dışı terfi Lichess'te düzeldi, terfide taş soruluyor. Saat okuma yenilendi, sanal saat eklendi. Kamera görüntüsü tahtayla aynı yönde. Oyun başlayınca ekran kapanabilir, takip ve yayın sürer. İlk Başlat'ta sorulan pil iznini verin"
   },
   "tablet": {
-    "kod": 1,
-    "surum": "0.1",
-    "dosya": "SatrancMasalari-0.1.apk",
+    "kod": 2,
+    "surum": "0.2",
+    "dosya": "SatrancMasalari-0.2.apk",
     "sha256": "",
-    "notlar": "İlk sürüm. Emülatörde denendi, gerçek tablette henüz denenmedi"
+    "notlar": "Yeni hamleler Lichess'e daha çabuk gider. Gerçek tablette henüz denenmedi"
   }
 }

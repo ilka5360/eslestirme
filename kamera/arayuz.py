@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import cv2
 
@@ -25,6 +25,7 @@ sys.path.insert(0, KLASOR)
 import guncelleme  # noqa: E402
 import hamle_kayit  # noqa: E402
 import kamera as kamera_modulu  # noqa: E402
+import saat  # noqa: E402
 import video  # noqa: E402
 from dijital_tahta import DijitalTahta  # noqa: E402
 
@@ -42,12 +43,16 @@ VARSAYILAN = {
     "kaydet": False,
     "video_cozunurluk": video.VARSAYILAN_COZUNURLUK,   # mac videosu (kayit.py): 480 / 720 / 1080
     "hemen": False,
+    "saat_modu": "oto",           # oto: kameradan oku / sanal: hamlelerle isleyen saat / yok
+    "saat_sure": "10",            # sanal saat: dakika ya da 1:30:00
+    "saat_ekleme": "0",           # sanal saat: hamle basina saniye
     "video": "",
     "lichess_jeton": "",          # Lichess canli yayin (lichess_penceresi.py); paylasmayin
     "lichess_gorunurluk": "public",
     "lichess_gecikme": 0,         # sn
 }
 GORUNTU_BOYU = 560
+SAAT_MODLARI = {"oto": "Kameradan oku", "sanal": "Sanal saat", "yok": "Saat yok"}
 
 
 class YaziYonlendir(io.TextIOBase):
@@ -179,6 +184,13 @@ class Ekran(tk.Tk):
         self.resim.pack(fill="both", expand=True)
         self.uyari = tk.Label(sol, text="", font=("Segoe UI", 18, "bold"), fg="white", bg="#c00000",
                               wraplength=640, padx=10, pady=6)
+        # Terfi sorusu: kamera tasin turunu goremez, vezir yazilir ve hemen sorulur
+        self.terfi_kutu = tk.Frame(sol, bg="#1d4e89", padx=8, pady=6)
+        self.terfi_yazi = tk.Label(self.terfi_kutu, font=("Segoe UI", 13, "bold"), fg="white", bg="#1d4e89")
+        self.terfi_yazi.pack(side="left", padx=(0, 8))
+        for yazi, tus in (("Vezir", "v"), ("Kale", "k"), ("Fil", "f"), ("At", "a")):
+            ttk.Button(self.terfi_kutu, text=yazi, command=lambda t=tus: self._terfi_sec(t)).pack(side="left", padx=2)
+        self.terfi_acik = self.terfi_bitti = None
         self.durum = ttk.Label(sol, text="Hazir.", style="Durum.TLabel", wraplength=640)
         self.durum.pack(fill="x", pady=(6, 2))
         self.hamleler = tk.Text(sol, height=2, wrap="word", font=("Consolas", 11))
@@ -213,6 +225,23 @@ class Ekran(tk.Tk):
         satir += 1
         alan("Beyaz oyuncu", "beyaz_adi")
         alan("Siyah oyuncu", "siyah_adi")
+        ttk.Label(ayar, text="Saat").grid(row=satir, column=0, sticky="w")
+        st = ttk.Frame(ayar)
+        st.grid(row=satir, column=1, columnspan=2, sticky="w")
+        self.saat_kutu = ttk.Combobox(st, values=list(SAAT_MODLARI.values()), width=14, state="readonly")
+        self.saat_kutu.set(SAAT_MODLARI.get(self.ayar["saat_modu"], SAAT_MODLARI["oto"]))
+        self.saat_kutu.pack(side="left")
+        ttk.Label(st, text=" Sure").pack(side="left")
+        sure = ttk.Entry(st, textvariable=self.d["saat_sure"], width=7)
+        sure.pack(side="left")
+        ttk.Label(st, text=" + sn").pack(side="left")
+        ekleme = ttk.Entry(st, textvariable=self.d["saat_ekleme"], width=4)
+        ekleme.pack(side="left")
+        self.saat_kutu.bind("<<ComboboxSelected>>", lambda e: self._saat_ayari())
+        for g in (sure, ekleme):
+            g.bind("<Return>", lambda e: self._saat_ayari())
+            g.bind("<FocusOut>", lambda e: self._saat_ayari())
+        satir += 1
         alan("PGN dosyasi", "pgn", gozat=lambda: self._dosya_sec("pgn", kaydet=True))
 
         bas = ttk.LabelFrame(ayar, text="Baslangic konumu", padding=4)
@@ -302,6 +331,11 @@ class Ekran(tk.Tk):
         konum.pack(fill="x", pady=2)
         dugme(konum, "Yeni oyun", self._yeni_oyun, side="left", expand=True, fill="x")
         dugme(konum, "Bu konumdan basla (FEN)", self._fen_gir, side="left", expand=True, fill="x", padx=(4, 0))
+        ss = ttk.Frame(mud)
+        ss.pack(fill="x", pady=2)
+        self.sanal_dugme = dugme(ss, "Sanal saati durdur / baslat", self._sanal_durdur, side="left", expand=True, fill="x")
+        dugme(ss, "Sanal saati duzelt", self._sanal_duzelt, side="left", expand=True, fill="x", padx=(4, 0))
+        self.son_durum = {}
         dugme(mud, "PGN'i Lichess analizde ac", self._lichess, fill="x", pady=(4, 0))
         # Lichess canli yayini: program calismiyorken de acilir (kayitli oyun gonderilebilir)
         ttk.Button(mud, text="Lichess canli yayini...", command=self._lichess_yayini).pack(fill="x", pady=(4, 0))
@@ -377,6 +411,7 @@ class Ekran(tk.Tk):
             self.d[anahtar].set(yol)
 
     def _ayarlari_kaydet(self):
+        self._saat_ayarini_al()
         for k, v in self.d.items():
             self.ayar[k] = v.get()
         for k, v in self.b.items():
@@ -398,6 +433,7 @@ class Ekran(tk.Tk):
             argv += ["--devam", a["devam_pgn"]]
         elif a["baslangic"] == "fen" and a["fen"].strip():
             argv += ["--fen", a["fen"].strip(), "--sira", a["sira"]]
+        argv += ["--saat", a["saat_modu"], "--sure", a["saat_sure"], "--ekleme", a["saat_ekleme"]]
         if a["kaydet"]:
             argv.append("--kaydet")
         if a["hemen"]:
@@ -425,6 +461,50 @@ class Ekran(tk.Tk):
 
     def _durdur(self):
         self.kayitci.durdur()
+
+    # ------------------------------------------------------------ saat
+    def _saat_ayarini_al(self):
+        """Ekrandaki saat secimi; yanlis yazilmis sure / ekleme varsayilana doner."""
+        ters = {ad: mod for mod, ad in SAAT_MODLARI.items()}
+        self.d["saat_modu"].set(ters.get(self.saat_kutu.get(), "oto"))
+        try:
+            saat.sure_coz(self.d["saat_sure"].get())
+        except ValueError:
+            self.d["saat_sure"].set("10")
+        if not self.d["saat_ekleme"].get().strip().isdigit():
+            self.d["saat_ekleme"].set("0")
+
+    def _saat_ayari(self):
+        self._saat_ayarini_al()
+        self.kayitci.gonder("saat", {"mod": self.d["saat_modu"].get(), "sure": self.d["saat_sure"].get(),
+                                     "ekleme": int(self.d["saat_ekleme"].get())})
+
+    def _sanal_mi(self):
+        if self.son_durum.get("saat_modu") == "sanal":
+            return True
+        messagebox.showinfo("Sanal saat", "Once Ayarlar'da Saat: 'Sanal saat' secin.")
+        return False
+
+    def _sanal_durdur(self):
+        if self._sanal_mi():
+            self.kayitci.gonder("saat", {"durdu": not self.son_durum.get("saat_durdu")})
+
+    def _sanal_duzelt(self):
+        if not self._sanal_mi():
+            return
+        sureler = {}
+        for renk, ad in (("beyaz", "Beyazin"), ("siyah", "Siyahin")):
+            metin = simpledialog.askstring("Sanal saat", f"{ad} suresi (dk:sn ya da sa:dk:sn):", parent=self,
+                                           initialvalue=self.son_durum.get(f"saat_{renk}") or "")
+            if not metin:
+                return
+            try:
+                saat.sure_coz(metin)
+            except ValueError as hata:
+                messagebox.showerror("Sanal saat", str(hata))
+                return
+            sureler[renk] = metin.strip()
+        self.kayitci.gonder("saat", sureler)
 
     # ------------------------------------------------------------ mac videosu
     def _video_kaydi(self):
@@ -623,6 +703,7 @@ class Ekran(tk.Tk):
                 yazi = f"Sira: {durum['sira']}   |   {yazi}"
             self.durum.config(text=yazi)
             self._oyunculari_yaz(durum)
+            self._terfi_sor(durum.get("terfi"))
             self._video_durumu(durum.get("kayit"))
             uy = durum.get("uyari")
             if uy:
@@ -645,6 +726,26 @@ class Ekran(tk.Tk):
                 self.hamleler.delete("1.0", "end")
                 self.hamleler.insert("1.0", durum["hamleler"])
         self.after(40, self._guncelle)
+
+    def _terfi_sor(self, t):
+        """Vezir yazilan yeni terfide tas sorulur; cevaplaninca ya da oyun ilerleyince soru kapanir."""
+        iz = (t["no"], t["kare"]) if t and t["tas"] == "q" and t["sonra"] < 4 else None
+        if iz == self.terfi_bitti:
+            iz = None
+        if iz == self.terfi_acik:
+            return
+        self.terfi_acik = iz
+        if iz is None:
+            self.terfi_kutu.pack_forget()
+        else:
+            self.terfi_yazi.config(text=f"{t['kare']} terfisi: tahtadaki tas hangisi?")
+            self.terfi_kutu.pack(fill="x", pady=(6, 0), before=self.durum)
+
+    def _terfi_sec(self, tus):
+        self.terfi_bitti, self.terfi_acik = self.terfi_acik, None
+        self.terfi_kutu.pack_forget()
+        if tus != "v":
+            self.kayitci.gonder("tus", tus)
 
     def _kare_menusu(self, kare, olay):
         """Dijital tahtada kareye tiklaninca: kaydi duzelt (bos yap / tas koy) ya da kamerayi yeniden ogret."""
@@ -672,6 +773,7 @@ class Ekran(tk.Tk):
 
     def _oyunculari_yaz(self, durum):
         """Dijital tahta panelini (isimler, saatler, hamleler) gunceller."""
+        self.son_durum = durum
         adlar = {r: durum.get(f"{r}_adi") or self.d[f"{r}_adi"].get() or r.capitalize() for r in ("beyaz", "siyah")}
         self.dijital.guncelle(baslangic_fen=durum.get("baslangic_fen"), sanlar=durum.get("san_listesi"),
                               adlar=adlar,

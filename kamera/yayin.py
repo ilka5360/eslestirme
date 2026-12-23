@@ -17,6 +17,7 @@ Lichess API: POST /broadcast/new, POST /broadcast/{tur}/new, POST /api/broadcast
 
 import json
 import os
+import re
 import ssl
 import threading
 import time
@@ -46,6 +47,11 @@ def _sure(sn):
     return f"{sn // 60} dk" if sn >= 60 else f"{sn} sn"
 
 
+def _hamleler(pgn):
+    """PGN'in saat ve yorumlari atilmis hali: yalniz saat mi degisti, yeni hamle mi var?"""
+    return re.sub(r"\{[^}]*\}", "", pgn or "").split()
+
+
 class LichessHatasi(Exception):
     pass
 
@@ -56,7 +62,8 @@ class LichessYayin:
         self.klasor = klasor
         self.gorunurluk = gorunurluk if gorunurluk in ("public", "unlisted", "private") else "public"
         self.sunucu = sunucu.rstrip("/")
-        self.aralik = aralik          # iki gonderim arasi en az bu kadar saniye
+        self.aralik = aralik          # iki gonderim arasi en az bu kadar saniye (yalniz saat degistiyse)
+        self.hamle_araligi = min(1.0, aralik)   # yeni hamle bekletilmez; Lichess "cok sik" derse aralik'a cikar
         self.kayit = self._kayit_oku()
         self.mesaj = "Lichess yayini hazirlaniyor..."
         self.son_gonderim = None      # zaman
@@ -194,7 +201,7 @@ class LichessYayin:
         anlik = []          # gecikme icin: [(zaman, pgn)] sirayla
         gonderilecek = None # hazir ama henuz gidemeyen (internet yoksa kaybolmaz, sonra gider)
         while self._calisiyor:
-            time.sleep(max(1.0, bekle))
+            time.sleep(max(0.2, bekle))
             bekle = 0.0
             if not self._calisiyor:
                 break
@@ -232,7 +239,8 @@ class LichessYayin:
                 if hazir_olan == self.son_gonderilen:
                     gonderilecek = None
                     continue
-                if self.son_gonderim and simdi - self.son_gonderim < self.aralik:
+                en_az = self.aralik if _hamleler(hazir_olan) == _hamleler(self.son_gonderilen) else self.hamle_araligi
+                if self.son_gonderim and simdi - self.son_gonderim < en_az:
                     continue   # gonderilecek saklanir, sonraki turda gider
                 self.gonder(hazir_olan)
                 gonderilecek = None
@@ -246,6 +254,7 @@ class LichessYayin:
                 self.hata_sayisi += 1
                 if str(e) == "429":
                     self.mesaj = "Lichess cok sik gonderim dedi, biraz bekleniyor..."
+                    self.hamle_araligi = self.aralik
                     bekle = 30.0
                 elif str(e).startswith("Lichess'e baglanilamadi") or str(e).startswith("Lichess 5"):
                     # Internet ya da Lichess gecici olarak yok: kayit telefonda suruyor, en guncel
