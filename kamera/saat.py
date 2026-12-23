@@ -1,202 +1,21 @@
 """Satranc saati (DGT 2010 vb. 7 segment LCD) okuma - Faz 2.
 
 Kamera tahtayla birlikte saati de goruyorsa:
-  * saat_bul(): tahtanin disinda kalan, koyu cerceveli acik gri LCD ekrani bulur
-  * lcd_oku(): ekrani dondurur, iki gostergenin rakamlarini 7 segment olarak cozer
-  * SaatOkuyucu: her birkac karede okur, titresimi eler (ayni okuma 3 kez), hangi gostergenin
+  * ekran_bul(): tahtanin disinda kalan, koyu cerceveli acik LCD ekranin dort kosesini bulur (egik olabilir)
+  * ekran_oku(): ekrani duzlestirir, iki gostergenin rakamlarini sablon benzerligiyle okur
+  * SaatOkuyucu: her birkac karede okur, titresimi eler (ayni okuma 2 kez), hangi gostergenin
     beyaza ait oldugunu tahtanin konumundan bulur, yanip sonen iki noktadan hangi saatin aktigini
     anlar ve H:MM / M:SS bicimini sureklilikten cozer.
 Saniye: DGT 2010 20 dakikanin ustunde H:MM gosterir (saniye yok), altinda M:SS.
 """
+import threading
+
 import cv2
 import numpy as np
 
 DESEN = {  # a b c d e f g
  0:(1,1,1,1,1,1,0),1:(0,1,1,0,0,0,0),2:(1,1,0,1,1,0,1),3:(1,1,1,1,0,0,1),4:(0,1,1,0,0,1,1),
  5:(1,0,1,1,0,1,1),6:(1,0,1,1,1,1,1),7:(1,1,1,0,0,0,0),8:(1,1,1,1,1,1,1),9:(1,1,1,1,0,1,1)}
-# 6/7/9 farkli cizimler
-EK = {6:[(0,0,1,1,1,1,1)],7:[(1,1,1,0,0,1,0)],9:[(1,1,1,0,0,1,1)]}
-BOLGE = {'a':(.25,.75,0,.18),'b':(.68,1,.1,.45),'c':(.68,1,.55,.9),'d':(.25,.75,.82,1),
-         'e':(0,.32,.55,.9),'f':(0,.32,.1,.45),'g':(.25,.75,.41,.59)}
-# Cok kucuk ekranda (dusuk cozunurluk, uzak kamera) kalin gorunen cizgiler komsu bolgeye tasar:
-# segmentlerin yalniz cekirdegine bakilir.
-BOLGE_DAR = {'a':(.3,.7,0,.15),'b':(.72,1,.15,.4),'c':(.72,1,.6,.85),'d':(.3,.7,.85,1),
-             'e':(0,.28,.6,.85),'f':(0,.28,.15,.4),'g':(.3,.7,.43,.57)}
-KUCUK_EKRAN = 15   # px: LCD'nin kisa kenari bundan kucukse dar bolgeler kullanilir
-
-def rakam_coz(b, bolge=None):
-    bolge = bolge or BOLGE
-    h,w=b.shape
-    v=[]
-    for k in 'abcdefg':
-        x0,x1,y0,y1=bolge[k]
-        r=b[int(y0*h):max(int(y1*h),int(y0*h)+1), int(x0*w):max(int(x1*w),int(x0*w)+1)]
-        v.append(r.mean()/255.0)
-    v=np.array(v); acik=(v>0.22).astype(int)
-    en,ed=None,99
-    for d,p in DESEN.items():
-        for q in [p]+EK.get(d,[]):
-            dd=int(np.sum(np.abs(acik-np.array(q))))
-            if dd<ed: en,ed=d,dd
-    return (en if ed <= 2 else None), ed
-
-def yarim_oku(b, bant, bolge=None):
-    """b: bir ekranin ikili goruntusu. donus: (rakamlar, iki_nokta_var, toplam_hata)"""
-    y0,y1=bant; H=y1-y0
-    pay=int(H*0.1)
-    ic=b[max(0,y0-pay):y1+pay]
-    n,lab,st,_=cv2.connectedComponentsWithStats(ic,connectivity=8)
-    parca=[];kucuk=[]
-    for i in range(1,n):
-        x,y,w,h,a=st[i]
-        if a<=4: continue
-        if (y<=1 or y+h>=ic.shape[0]-1) and w>2*h: continue  # ekran kenar cizgisi
-        if h<0.3*H and w<0.3*H: kucuk.append((x,y,w,h))
-        parca.append([x,x+w,[i],y,y+h])
-    parca.sort()
-    grup=[]
-    for t in parca:
-        if grup:
-            g=grup[-1]; ort=min(g[1],t[1])-max(g[0],t[0])
-            if ort>=-1:
-                g[0]=min(g[0],t[0]); g[1]=max(g[1],t[1]); g[2]+=t[2]
-                g[3]=min(g[3],t[3]); g[4]=max(g[4],t[4]); continue
-        grup.append(t)
-    grup=[g for g in grup if g[4]-g[3]>=0.6*H]
-    secilen=[]
-    for g in grup:
-        x0,x1,ids=g[0],g[1],g[2]
-        m=np.isin(lab[:,x0:x1],ids)
-        kaps=m.any(1).sum()/(g[4]-g[3])
-        if x1-x0<0.3*H and kaps<0.75: continue  # nokta + simge, rakam degil
-        if x1-x0<0.06*H: continue  # ince cizgi (ekran kenari / ayirici), "1" rakami daha kalindir
-        secilen.append(g)
-    grup=secilen
-    # Dar ("1" gibi) grup: genis rakamlarla ayni hizada (ust/alt) ve onlarin cizgisi kadar kalin olmali.
-    # Ekranin kenar/ayirici cizgisi ince ve rakamlarla hizasiz durur; "1" sanilirsa 0:50 -> 10:50 olur.
-    genis=[g for g in grup if g[1]-g[0]>=0.3*H]
-    if genis:
-        ust=np.median([g[3] for g in genis]); alt=np.median([g[4] for g in genis])
-        kalinlik=[]
-        for g in genis:
-            m=np.isin(lab[:,g[0]:g[1]],g[2])
-            satir=m[int(g[3]+0.3*(g[4]-g[3])):int(g[3]+0.7*(g[4]-g[3]))]
-            for r in satir[::3]:
-                d=np.diff(np.concatenate(([0],r.astype(np.int8),[0])))
-                kalinlik+=list(np.nonzero(d==-1)[0]-np.nonzero(d==1)[0])
-        cizgi=float(np.median(kalinlik)) if kalinlik else 0.1*H
-        ilk_genis=genis[0][0]
-        # yalniz ilk genis rakamdan ONCE duran dar grup suphelidir (oncu "1" ya da kenar cizgisi)
-        grup=[g for g in grup if g[1]-g[0]>=0.3*H or g[0]>ilk_genis or
-              (g[1]-g[0]>=0.5*cizgi and abs(g[3]-ust)<=0.15*H and abs(g[4]-alt)<=0.15*H)]
-    rak=[];hata=0
-    for x0,x1,ids,_a,_b in grup:
-        m=np.isin(lab[:,x0:x1],ids).astype(np.uint8)*255
-        sat=np.nonzero(m.sum(1))[0]
-        gen=x1-x0
-        if gen<0.3*H:
-            rak.append(1); continue
-        d,e=rakam_coz(cv2.resize(m[sat[0]:sat[-1]+1],(40,70),interpolation=cv2.INTER_AREA),bolge)
-        rak.append(d); hata+=e
-    # iki nokta: ilk iki rakam arasinda ust uste iki kucuk leke
-    iki=False
-    if len(grup)>=2:
-        ara=[k for k in kucuk if grup[0][1]-2<=k[0] and k[0]+k[2]<=grup[1][0]+2]
-        iki=len(ara)>=2
-    return rak,iki,hata
-
-def bant_bul(b):
-    sat=(b>0).sum(1).astype(float)
-    W=b.shape[1]
-    # rakam satirlari: genislik boyunca belirli oranda murekkep
-    iy=np.nonzero(sat>0.06*W)[0]
-    if len(iy)==0: return None
-    # en uzun kesintisiz blok
-    bl=[];s=iy[0];p=iy[0]
-    for k in iy[1:]:
-        if k-p>3: bl.append((s,p)); s=k
-        p=k
-    bl.append((s,p))
-    s,p=max(bl,key=lambda t:t[1]-t[0])
-    return s,p+1
-
-def lcd_oku(gri, dondur):
-    """gri: ham goruntuden kesilmis LCD (gri). dondur: cv2.ROTATE_* ya da None.
-    donus: dict(sol=(rakamlar,iki), sag=(...), hata) ya da None"""
-    c=cv2.rotate(gri,dondur) if dondur is not None else gri
-    bolge=BOLGE_DAR if min(c.shape[:2]) < KUCUK_EKRAN else BOLGE
-    olc=188.0/c.shape[0]
-    c=cv2.resize(c,None,fx=olc,fy=olc,interpolation=cv2.INTER_CUBIC)
-    b=cv2.adaptiveThreshold(c,255,cv2.ADAPTIVE_THRESH_MEAN_C,cv2.THRESH_BINARY_INV,41,12)
-    W=b.shape[1]
-    b[:, int(W*0.44):int(W*0.56)]=0
-    b[:, :int(W*0.03)]=0; b[:, int(W*0.97):]=0
-    sonuc={}
-    toplam=0
-    for ad,(x0,x1) in (('sol',(0,int(W*0.5))),('sag',(int(W*0.5),W))):
-        bb=b[:,x0:x1].copy()
-        bant=bant_bul(bb)
-        if bant is None or bant[1]-bant[0] < 0.3*b.shape[0]: return None
-        r,iki,h=yarim_oku(bb,bant,bolge)
-        sonuc[ad]=(r,iki); toplam+=h
-    sonuc['hata']=toplam
-    return sonuc
-
-
-def _bitisik_bolgeler(kare, tahta_koseler=None, alan=None):
-    """LCD adaylari: dusuk doygunluklu, orta parlaklikta, cevresi koyu, uzun dikdortgen lekeler."""
-    H0, W0 = kare.shape[:2]
-    ox = oy = 0
-    if alan is not None:
-        x0, y0, x1, y1 = alan
-        kare = kare[y0:y1, x0:x1]; ox, oy = x0, y0
-    hsv = cv2.cvtColor(kare, cv2.COLOR_BGR2HSV)
-    S, V = hsv[:, :, 1].astype(np.int16), hsv[:, :, 2].astype(np.int16)
-    # Cekirdek boyutu goruntu boyuna gore (720p'de 3 ve 7 piksel): dusuk cozunurlukte LCD komsu
-    # lekelerle birlesmesin. Doygunluk siniri kameraya/isiga gore degisir: birkac sinir denenir.
-    k_olcek = max(3, int(round(min(H0, W0) / 100.0)) | 1)
-    cekirdekler = {(3, 7), (2, k_olcek), (2, 3)}
-    aday = []
-    for s_sinir, (k_ac, k_kapa) in [(s_, k_) for s_ in (45, 70, 100) for k_ in sorted(cekirdekler)]:
-        m = ((S < s_sinir) & (V > 70) & (V < 230)).astype(np.uint8) * 255
-        if tahta_koseler is not None:
-            poly = (np.array(tahta_koseler, np.float32) - [ox, oy]).astype(np.int32)
-            orta = poly.mean(0)
-            poly = (orta + (poly - orta) * 1.03).astype(np.int32)
-            cv2.fillPoly(m, [poly], 0)
-        m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((k_ac, k_ac), np.uint8))
-        m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((k_kapa, k_kapa), np.uint8))
-        for a in _lcd_lekeleri(m, V, kare, H0, W0, alan, ox, oy):
-            if all(abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2]) + abs(a[3] - b[3]) > 6 for b in aday):
-                aday.append(a)
-    return aday
-
-
-def _lcd_lekeleri(m, V, kare, H0, W0, alan, ox, oy):
-    n, _, st, _ = cv2.connectedComponentsWithStats(m)
-    aday = []
-    en_az = 0.0015 * H0 * W0 if alan is None else 0.05 * kare.shape[0] * kare.shape[1]
-    for i in range(1, n):
-        x, y, w, h, a = st[i]
-        if a < en_az:
-            continue
-        oran = max(w, h) / max(1, min(w, h))
-        if not (2.3 < oran < 7) or a / (w * h) < 0.55:
-            continue
-        pad = max(4, min(w, h) // 8)
-        xa, ya = max(0, x - pad), max(0, y - pad)
-        xb, yb = min(kare.shape[1], x + w + pad), min(kare.shape[0], y + h + pad)
-        halka = V[ya:yb, xa:xb].astype(np.float32)
-        ic = halka[y - ya:y - ya + h, x - xa:x - xa + w].mean()
-        halka[y - ya:y - ya + h, x - xa:x - xa + w] = np.nan
-        if np.nanmean(halka) > 0.65 * ic:   # LCD koyu govde icinde durur
-            continue
-        aday.append((int(x + ox), int(y + oy), int(w), int(h)))
-    return aday
-
-
-DONUSLER = {"sag90": cv2.ROTATE_90_CLOCKWISE, "sol90": cv2.ROTATE_90_COUNTERCLOCKWISE,
-            "duz": None, "ters": cv2.ROTATE_180}
 
 
 def _gecerli(r):
@@ -204,26 +23,259 @@ def _gecerli(r):
     return 3 <= len(r) <= 4 and None not in r and r[-2] <= 5
 
 
-def saat_bul(kare, tahta_koseler=None, alan=None):
-    """Saat ekranini bul. Donus: (x, y, w, h, donus_adi) ya da None."""
+# ---------------------------------------------------------------- egik ekran + sablonla okuma (v25)
+# Telefon saati cogu zaman egik ve kucuk gorur (640x480'de ekran ~105x22 piksel). Bu yuzden ekranin dort
+# kosesi bulunur, goruntu duzlestirilir ve rakamlar DGT 2010'un sabit yerlesimine gore sablonla okunur.
+EN, BOY = 240, 60            # duzlestirilmis ekran
+RAKAM_X = {"sol": (28.0, 57.0, 77.0), "sag": (161.5, 190.0, 209.5)}   # rakam kutularinin sol kenari
+RAKAM_Y, RAKAM_W, RAKAM_H = 4.5, 20.0, 42.5
+IKI_NOKTA_X, IKI_NOKTA_Y = 24.3, (20.5, 34.5)     # ilk rakamin sol ustune gore iki noktanin yeri
+EN_AZ_UYUM, EN_AZ_FARK = 0.62, 0.02               # sablon benzerligi / ikinci en iyi rakamla fark
+EN_AZ_KONTRAST = 0.035                            # rakam yoksa (saat kapali) okunmaz
+_SABLON = {}
+
+
+def _sablonlar(bulanik, olcek):
+    """0-9 icin duzgelenmis sablonlar (10 x piksel) ve boyutlari. bulanik: kucuk ekranda yumusak cizgiler."""
+    anahtar = (round(bulanik, 1), olcek)
+    if anahtar in _SABLON:
+        return _SABLON[anahtar]
+    k = 8                                         # once buyuk cizilir, sonra kucultulur
+    pay = 2.0
+    w, h = int(round((RAKAM_W + 2 * pay) * olcek)), int(round((RAKAM_H + 2 * pay) * olcek))
+    W, H = RAKAM_W, RAKAM_H
+
+    def nokta(x, y):                              # rakam kutusunda (0-1); rakamlar hafif saga yatik
+        px = pay + 2.0 + x * (W - 7.0) + (1 - y) * 3.0
+        py = pay + 2.0 + y * (H - 4.0)
+        return int(px * olcek * k), int(py * olcek * k)
+    u, v = 0.17, 0.055                            # segment aralari
+    cizgi = {"a": ((u, 0), (1 - u, 0)), "g": ((u, .5), (1 - u, .5)), "d": ((u, 1), (1 - u, 1)),
+             "f": ((0, v), (0, .5 - v)), "b": ((1, v), (1, .5 - v)),
+             "e": ((0, .5 + v), (0, 1 - v)), "c": ((1, .5 + v), (1, 1 - v))}
+    satirlar = []
+    for d in range(10):
+        g = np.zeros((h * k, w * k), np.uint8)
+        for ad, var in zip("abcdefg", DESEN[d]):
+            if var:
+                cv2.line(g, nokta(*cizgi[ad][0]), nokta(*cizgi[ad][1]), 255, int(4.0 * olcek * k))
+        g = cv2.resize(g, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32)
+        g = cv2.GaussianBlur(g, (0, 0), max(0.6, bulanik))
+        g = (g - g.mean()).ravel()
+        satirlar.append(-g / np.linalg.norm(g))   # rakam koyu, zemin acik
+    _SABLON[anahtar] = (np.stack(satirlar), w, h, pay * olcek)
+    return _SABLON[anahtar]
+
+
+def _pencereler(g, x0, y0, w, h, dxler, dyler):
+    """(x0+dx, y0+dy) kaydirmalarindaki pencereler, duzgelenmis: (kaydirma sayisi x piksel), kontrast."""
+    P = np.empty((len(dyler) * len(dxler), h * w), np.float32)
+    i = 0
+    for dy in dyler:
+        for dx in dxler:
+            y, x = y0 + dy, x0 + dx
+            P[i] = g[y:y + h, x:x + w].ravel()
+            i += 1
+    ort = P.mean(1, keepdims=True)
+    P -= ort
+    n = np.linalg.norm(P, axis=1, keepdims=True)
+    kontrast = n[:, 0] / np.sqrt(w * h) / np.maximum(ort[:, 0], 1)
+    return P / np.maximum(n, 1e-3), kontrast
+
+
+PAY = 24   # duzlestirilmis ekranin cevresinde birakilan pay (kaydirma aramasi disari tasabilir)
+
+
+def _duzlestir(gri, dortgen):
+    hedef = np.float32([[PAY, PAY], [PAY + EN, PAY], [PAY + EN, PAY + BOY], [PAY, PAY + BOY]])
+    d = np.float32(dortgen).reshape(4, 2)
+    M = cv2.getPerspectiveTransform(d, hedef)
+    kisa = (np.linalg.norm(d[3] - d[0]) + np.linalg.norm(d[2] - d[1])) / 2
+    if kisa > 1.6 * BOY:      # buyuk ekran kucultulurken pirpir olmasin
+        gri = cv2.GaussianBlur(gri, (0, 0), 0.4 * kisa / BOY)
+    return cv2.warpPerspective(gri, M, (EN + 2 * PAY, BOY + 2 * PAY), flags=cv2.INTER_CUBIC,
+                               borderMode=cv2.BORDER_REPLICATE).astype(np.float32), kisa
+
+
+def _yari_oku(g, yan, kisa, yer=None):
+    """Bir gostergeyi oku. yer: onceki (dx, dy, olcek); None = genis arama.
+    Donus: (puan, rakamlar, iki_nokta, yer)"""
+    if yer is None:
+        olcekler, dxler, dyler = (0.88, 0.94, 1.0, 1.06, 1.12), range(-12, 13, 2), range(-6, 7, 2)
+    else:
+        dx0, dy0, o0 = yer
+        olcekler, dxler, dyler = (o0,), range(dx0 - 3, dx0 + 4), range(dy0 - 1, dy0 + 2)
+    dxler, dyler = list(dxler), list(dyler)
+    # Rakamlar ortak hizadan en cok 2 px ayrilabilir: perspektif ve kose hatasi rakam araligini degistirir.
+    esnek = 2 // (dxler[1] - dxler[0])
+    ortak = range(len(dxler)) if yer is None else range(2, len(dxler) - 2)    # ortak hiza: en cok 1 px kayar
+    bulanik = 0.35 * BOY / max(kisa, 8)
     en_iyi = None
-    adaylar = _bitisik_bolgeler(kare, tahta_koseler, alan)
-    if alan is not None:   # elle isaretlenen dikdortgenin kendisi de denenir
+    merkez = RAKAM_X[yan][1] + RAKAM_W / 2
+    for o in olcekler:
+        T, w, h, pay = _sablonlar(bulanik, o)
+        toplam, uyumlar, kontrastlar = 0, [], []
+        for x in RAKAM_X[yan]:
+            px = int(round(PAY + merkez + (x - merkez) * o - pay))
+            py = int(round(PAY + BOY / 2 + (RAKAM_Y - BOY / 2) * o - pay))
+            P, kon = _pencereler(g, px, py, w, h, dxler, dyler)
+            u = (P @ T.T).reshape(len(dyler), len(dxler), 10)
+            k = kon.reshape(len(dyler), len(dxler))
+            if not uyumlar:
+                ilk = u.max(2)                      # ilk rakamin kendi yeri: iki nokta ve "1" ona gore aranir
+            # her ortak hiza icin rakamin +-2 px icindeki en iyi yeri
+            u = np.stack([u[:, max(0, j - esnek):j + esnek + 1].max(1) for j in ortak], 1)
+            k = np.stack([k[:, max(0, j - esnek):j + esnek + 1].max(1) for j in ortak], 1)
+            uyumlar.append(u)
+            kontrastlar.append(k)
+            toplam = toplam + u.max(2)
+        # esit puanda ortadaki hiza (kaymayi onler)
+        uzak = np.abs(np.arange(len(ortak)) - (len(ortak) - 1) / 2)
+        i, j = np.unravel_index(int(np.argmax(toplam - 1e-3 * uzak)), toplam.shape)
+        puan = float(toplam[i, j]) / 3
+        if en_iyi is None or puan > en_iyi[0]:
+            en_iyi = (puan, o, i, j, [u[i, j] for u in uyumlar], [float(c[i, j]) for c in kontrastlar], ilk)
+    puan, o, i, j, uy, kon, ilk = en_iyi
+    dx, dy = dxler[ortak[j]], dyler[i]
+    bas = max(0, ortak[j] - esnek)
+    ilk_dx = dxler[bas + int(np.argmax(ilk[i, bas:ortak[j] + esnek + 1]))]
+    if yer is None:                                 # kaba aramadan sonra piksel piksel
+        return _yari_oku(g, yan, kisa, (dx, dy, o))
+    rakamlar = []
+    for u, c in zip(uy, kon):
+        s = np.argsort(u)[::-1]
+        iyi = u[s[0]] >= EN_AZ_UYUM and u[s[0]] - u[s[1]] >= EN_AZ_FARK and c >= EN_AZ_KONTRAST
+        rakamlar.append(int(s[0]) if iyi else None)
+    # iki nokta ve bastaki "1" (19:59): cizgi koyuluguna gore
+    x1 = PAY + merkez + (RAKAM_X[yan][0] - merkez) * o + ilk_dx
+    y1 = PAY + BOY / 2 + (RAKAM_Y - BOY / 2) * o + dy
+    kutu = g[int(y1):int(y1 + RAKAM_H * o), int(x1):int(x1 + 3 * RAKAM_W * o)]
+    zemin, koyu = np.percentile(kutu, 75), np.percentile(kutu, 4)
+    fark = max(zemin - koyu, 1.0)
+
+    def koyuluk(x, y, yw, yh):
+        a = g[max(0, int(y - yh)):int(y + yh) + 1, max(0, int(x - yw)):int(x + yw) + 1]
+        return (zemin - a.mean()) / fark
+    iki = min(koyuluk(x1 + IKI_NOKTA_X * o, y1 + yy * o, 1.5, 1.5) for yy in IKI_NOKTA_Y) > 0.33
+    if None not in rakamlar:
+        # "1": ilk rakamin solunda, boydan boya (ust ve alt yari) koyu, iki yani acik dik cizgi
+        # (ekranin ayirici ve kenar cizgileri bu araligin disinda kalir)
+        for x in np.arange(x1 - 16 * o, x1 - 3 * o, 1.0):
+            ust = koyuluk(x + 1.5, y1 + 0.27 * RAKAM_H * o, 1, 6 * o)
+            alt = koyuluk(x, y1 + 0.73 * RAKAM_H * o, 1, 6 * o)
+            yanlar = max(koyuluk(x - 6, y1 + 0.5 * RAKAM_H * o, 1, 12 * o), 0)
+            if min(ust, alt) > 0.42 and yanlar < 0.5 * min(ust, alt):
+                rakamlar = [1] + rakamlar
+                break
+    return puan, rakamlar, iki, (dx, dy, o)
+
+
+def ekran_oku(gri, dortgen, yer=None):
+    """Dort kosesi bilinen saat ekranini oku. yer: onceki okumadaki {"sol", "sag"} hizalari (hizli).
+    Donus: {"sol": (rakamlar, iki_nokta), "sag": ..., "puan", "yer"}"""
+    g, kisa = _duzlestir(gri, dortgen)
+    s = {"yer": {}, "puan": 0.0}
+    for yan in ("sol", "sag"):
+        puan, r, iki, y = _yari_oku(g, yan, kisa, yer[yan] if yer else None)
+        s[yan], s["yer"][yan] = (r, iki), y
+        s["puan"] += puan / 2
+    return s
+
+
+def _dortgen(kontur):
+    h = cv2.convexHull(kontur)
+    cevre = cv2.arcLength(h, True)
+    for e in (.02, .03, .04, .05, .07, .09):
+        a = cv2.approxPolyDP(h, e * cevre, True)
+        if len(a) == 4:
+            break
+        if len(a) < 4:
+            a = None
+            break
+    q = a[:, 0] if a is not None and len(a) == 4 else cv2.boxPoints(cv2.minAreaRect(h))
+    q = q.astype(np.float32)
+    o = q.mean(0)
+    q = q[np.argsort(np.arctan2(q[:, 1] - o[1], q[:, 0] - o[0]))]      # saat yonunde
+    u = [np.linalg.norm(q[(i + 1) % 4] - q[i]) for i in range(4)]
+    return np.roll(q, -int(u[1] + u[3] > u[0] + u[2]), 0)              # 0-1 uzun kenar
+
+
+def ekran_adaylari(kare, tahta_koseler=None, alan=None):
+    """Koyu cerceve icindeki acik, uzun dortgenler (egik de olabilir): [(cevre/ic parlaklik orani, 4 kose)]."""
+    ox = oy = 0
+    if alan is not None:
+        ox, oy = max(0, alan[0]), max(0, alan[1])
+        kare = kare[oy:alan[3], ox:alan[2]]
+    if kare.size == 0:
+        return []
+    olc = min(1.0, 960.0 / max(kare.shape[:2]))
+    k = cv2.resize(kare, None, fx=olc, fy=olc, interpolation=cv2.INTER_AREA) if olc < 1 else kare
+    V = k.max(2)
+    H, W = V.shape
+    if tahta_koseler is not None:
+        maske = np.full((H, W), 255, np.uint8)
+        p = (np.array(tahta_koseler, np.float32) - [ox, oy]) * olc
+        cv2.fillPoly(maske, [p.astype(np.int32)], 0)
+        V = cv2.bitwise_and(V, maske)
+    en_az = 0.0012 * H * W if alan is None else 0.03 * H * W
+    aday = []
+    for esik in (45, 60, 75, 90, 110, 130, 150, 175):
+        m = ((V > esik) * 255).astype(np.uint8)
+        for kp in (0, 3, 5):       # koyu rakamlar ekrani bolmesin
+            mm = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((kp, kp), np.uint8)) if kp else m
+            for c in cv2.findContours(mm, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)[-2]:
+                if len(c) < 4:
+                    continue
+                (_, _), (a, b), _ = cv2.minAreaRect(c)
+                uz, ki = max(a, b), min(a, b)
+                if ki < 8 or not 2.6 < uz / ki < 7 or uz * ki < en_az or uz > 0.6 * max(H, W) and alan is None:
+                    continue
+                if cv2.contourArea(c) < 0.7 * uz * ki:
+                    continue
+                q = _dortgen(c)
+                kenar = [np.linalg.norm(q[(i + 1) % 4] - q[i]) for i in range(4)]
+                if min(kenar[0], kenar[2]) < 0.75 * uz or min(kenar[1], kenar[3]) < 0.6 * ki:
+                    continue
+                if any(np.abs(q - x[2]).max() < 1.5 for x in aday):
+                    continue
+                orta = q.mean(0)
+                dis = orta + (q - orta) * [1, 1] + (q - orta) / np.linalg.norm(q - orta, axis=1, keepdims=True) * 0.35 * ki
+                x0, y0 = np.maximum(dis.min(0).astype(int) - 1, 0)
+                x1, y1 = dis.max(0).astype(int) + 2
+                kes = V[y0:y1, x0:x1]
+                ic = np.zeros(kes.shape, np.uint8)
+                cv2.fillPoly(ic, [(q - [x0, y0]).astype(np.int32)], 1)
+                hal = np.zeros(kes.shape, np.uint8)
+                cv2.fillPoly(hal, [(dis - [x0, y0]).astype(np.int32)], 1)
+                hal[cv2.dilate(ic, np.ones((3, 3), np.uint8)) > 0] = 0
+                if hal.sum() < 10:
+                    continue
+                oran = float(np.median(kes[hal > 0])) / max(1.0, float(np.median(kes[ic > 0])))
+                if oran < 0.7:
+                    aday.append((oran, q / olc + [ox, oy], q))
+    return [(a[0], a[1].astype(np.float32)) for a in aday]
+
+
+def ekran_bul(kare, tahta_koseler=None, alan=None):
+    """Saat ekranini bul. Donus: (dortgen, yer) - okunabildi / ("bos", None) - ekran var, rakam yok / None.
+    dortgen: rakamlar duz okunacak sirada 4 kose (sol ust, sag ust, sag alt, sol alt)."""
+    adaylar = ekran_adaylari(kare, tahta_koseler, alan)
+    if alan is not None:
         x0, y0, x1, y1 = alan
-        adaylar.append((x0, y0, x1 - x0, y1 - y0))
-    for (x, y, w, h) in adaylar:
-        if w < 8 or h < 8:
-            continue
-        gri = cv2.cvtColor(kare[y:y + h, x:x + w], cv2.COLOR_BGR2GRAY)
-        adlar = ["sag90", "sol90"] if h > w else ["duz", "ters"]
-        for ad in adlar:
-            s = lcd_oku(gri, DONUSLER[ad])
-            if s is None or not (_gecerli(s["sol"][0]) and _gecerli(s["sag"][0])):
-                continue
-            puan = s["hata"]
-            if en_iyi is None or puan < en_iyi[0]:
-                en_iyi = (puan, (x, y, w, h, ad))
-    return None if en_iyi is None else en_iyi[1]
+        d = np.float32([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+        adaylar.append((0.0, d if x1 - x0 >= y1 - y0 else np.roll(d, 1, 0)))
+    if not adaylar:
+        return None
+    gri = cv2.cvtColor(kare, cv2.COLOR_BGR2GRAY)
+    en_iyi = None
+    for _, q in sorted(adaylar, key=lambda t: t[0])[:24]:
+        for d in (q, np.roll(q, 2, 0)):
+            s = ekran_oku(gri, d)
+            if _gecerli(s["sol"][0]) and _gecerli(s["sag"][0]) and (en_iyi is None or s["puan"] > en_iyi[0]):
+                en_iyi = (s["puan"], d, s["yer"])
+        if en_iyi is not None and en_iyi[0] > 0.78:      # acikca okunuyor: kalan adaylara bakma
+            break
+    return ("bos", None) if en_iyi is None else (en_iyi[1], en_iyi[2])
 
 
 def sure_metni(sn):
@@ -241,12 +293,20 @@ class SaatOkuyucu:
     MAKS_SICRAMA = 150   # sn: bundan buyuk ani degisim supheli
     ATLAMA_ONAY = 40     # supheli degerin kabulu icin ust uste kararli okuma sayisi (~8-10 sn)
     ONAY = 2             # ayni okuma kac kez ust uste gelince kabul edilir (telefonda saniyede ~4 okuma)
-    YENIDEN_ARA = 24     # bu kadar okuma ust uste basarisizsa ekran yeniden aranir (~6 sn)
-    EN_KUCUK = 16        # px: LCD'nin kisa kenari bundan kucukse rakamlar guvenilir okunamaz (yanlis deger
+    YENIDEN_ARA = 12     # bu kadar okuma ust uste basarisizsa ekran yeniden aranir (~3 sn; sonra seyreklesir)
+    EN_SEYREK = 120      # yeniden arama araligi en cok bu kadar okumaya uzar (~30 sn; telefonda arama pahali)
+    EN_KUCUK = 12        # px: LCD'nin kisa kenari bundan kucukse rakamlar guvenilir okunamaz (yanlis deger
                          # gostermektense okunmaz; kamerayi yaklastirin ya da yuksek cozunurluk secin)
 
     def __init__(self, bolge=None, alan=None, adim=3):
-        self.bolge = bolge          # (x, y, w, h, donus_adi)
+        # Ekranin yeri: 4 kose (8 sayi), rakamlar duz okunacak sirada. Eski surumun (x, y, w, h, donus)
+        # kaydi egik ekrani tutmadigi icin kullanilmaz, ekran yeniden aranir.
+        self.bolge = tuple(float(v) for v in bolge) if bolge is not None and len(bolge) == 8 else None
+        self.yer = None             # rakamlarin ekran icindeki hizasi (ekran_oku)
+        self.arka_plan = False      # True (canli kamera): arama ayri is parcaciginda, hamle takibi beklemez
+        self._is, self._sonuc = None, None
+        self.bos_ekran = False      # saat ekrani goruldu ama uzerinde rakam okunamadi
+        self.arama_araligi = self.YENIDEN_ARA
         self.alan = alan            # elle isaretlenen arama alani (x0, y0, x1, y1)
         self.adim = adim
         self.sayac = 0
@@ -264,7 +324,37 @@ class SaatOkuyucu:
         self.kucuk = False          # ekran goruntude cok kucuk: okunmuyor
 
     def sifirla(self):
+        arka_plan = self.arka_plan
         self.__init__(None, self.alan, self.adim)
+        self.arka_plan = arka_plan
+
+    def _ara(self, kare, tahta_koseler):
+        """Ekrani butun goruntude ara; bulunamadikca arama seyreklesir. Bulunduysa True."""
+        self.son_arama = self.sayac
+        if self.arka_plan:
+            if self._is is None or not self._is.is_alive():
+                kopya = kare.copy()
+
+                def is_():
+                    self._sonuc = (ekran_bul(kopya, tahta_koseler, self.alan),)
+                self._is = threading.Thread(target=is_, daemon=True)
+                self._is.start()
+            return False
+        return self._yerlestir(ekran_bul(kare, tahta_koseler, self.alan))
+
+    def _yerlestir(self, yeni):
+        self.bos_ekran = yeni is not None and isinstance(yeni[0], str)
+        if yeni is None or self.bos_ekran:
+            self.arama_araligi = min(self.EN_SEYREK, self.arama_araligi * 2)
+            return False
+        d, yer = yeni
+        self.kucuk = min(np.linalg.norm(d[3] - d[0]), np.linalg.norm(d[2] - d[1])) < self.EN_KUCUK
+        self.arama_araligi = self.YENIDEN_ARA
+        if self.kucuk:
+            return False
+        self.bolge, self.yer = tuple(round(float(v), 1) for v in d.ravel()), yer
+        print(f"Saat ekrani bulundu: {[int(v) for v in self.bolge]}")
+        return True
 
     # -- yorumlama
     def _yorumla(self, ekran, r):
@@ -302,29 +392,26 @@ class SaatOkuyucu:
         self.sayac += 1
         if self.sayac % self.adim:
             return False
+        if self._sonuc is not None:             # arka plandaki arama bitti
+            (yeni,), self._sonuc = self._sonuc, None
+            self._yerlestir(yeni)
         if self.bolge is None:
-            if self.sayac - self.son_arama < 30:
+            if self.sayac - self.son_arama < self.arama_araligi * self.adim:
                 return False
-            self.son_arama = self.sayac
-            self.bolge = saat_bul(kare, tahta_koseler, self.alan)
-            if self.bolge is None:
+            if not self._ara(kare, tahta_koseler):
                 return False
-            print(f"Saat ekrani bulundu: {self.bolge}")
-        x, y, w, h, ad = self.bolge
-        self.kucuk = min(w, h) < self.EN_KUCUK
-        if self.kucuk:
-            return False
-        gri = cv2.cvtColor(kare[y:y + h, x:x + w], cv2.COLOR_BGR2GRAY)
-        s = lcd_oku(gri, DONUSLER[ad])
-        if s is None:
+        gri = cv2.cvtColor(kare, cv2.COLOR_BGR2GRAY)
+        s = ekran_oku(gri, self.bolge, self.yer)
+        if not (_gecerli(s["sol"][0]) or _gecerli(s["sag"][0])):
+            # Iki gosterge de okunamiyor: el ustunde, saat kapali ya da saat/kamera kaydi
             self.okunamayan += 1
-            if self.okunamayan > self.YENIDEN_ARA:   # el ustunde ya da saat/kamera kaydi: yeniden ara
-                yeni = saat_bul(kare, tahta_koseler, self.alan)
-                if yeni is not None and yeni != self.bolge:
-                    print(f"Saat ekrani yeniden bulundu: {yeni}")
-                    self.bolge = yeni
+            if self.okunamayan >= self.arama_araligi:
                 self.okunamayan = 0
+                self._ara(kare, tahta_koseler)
             return False
+        self.arama_araligi, self.bos_ekran = self.YENIDEN_ARA, False
+        # hiza yalniz okunan gostergede guncellenir (el altindaki gostergenin hizasi kaymasin)
+        self.yer = {e: s["yer"][e] if self.yer is None or _gecerli(s[e][0]) else self.yer[e] for e in ("sol", "sag")}
         self.okunamayan = 0
         if self.beyaz_ekran is None:
             self.beyaz_ekran = self._geometrik_eslesme(beyaz_nokta) or "sol"
@@ -385,15 +472,9 @@ class SaatOkuyucu:
         """Beyazin tarafina yakin gosterge beyazindir."""
         if beyaz_nokta is None or self.bolge is None:
             return None
-        x, y, w, h, ad = self.bolge
-        # dondurulmus ekrandaki sol/sag yarinin ham goruntudeki merkezleri
-        xs, ys = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
-        don = DONUSLER[ad]
-        if don is not None:
-            xs, ys = cv2.rotate(xs, don), cv2.rotate(ys, don)
-        W = xs.shape[1]
-        merk = {"sol": (xs[:, :W // 2].mean() + x, ys[:, :W // 2].mean() + y),
-                "sag": (xs[:, W // 2:].mean() + x, ys[:, W // 2:].mean() + y)}
+        d = np.array(self.bolge).reshape(4, 2)
+        sol, sag = (d[0] + d[3]) / 2, (d[1] + d[2]) / 2
+        merk = {"sol": sol * 0.75 + sag * 0.25, "sag": sol * 0.25 + sag * 0.75}
         bx, by = beyaz_nokta
         uz = {e: (m[0] - bx) ** 2 + (m[1] - by) ** 2 for e, m in merk.items()}
         return min(uz, key=uz.get)
@@ -424,11 +505,132 @@ class SaatOkuyucu:
         return f"{v // 60}:{v % 60:02d}"
 
     def metin(self, beyaz_adi="Beyaz", siyah_adi="Siyah"):
-        if self.bolge is None:
-            return "Saat: bulunamadi"
+        if self.bolge is None and self.bos_ekran:
+            return "Saat: ekran goruluyor, rakamlar okunamiyor (saat acik mi, uzerinde parlama var mi?)"
+        if self.bolge is None and not self.kucuk:
+            return "Saat: bulunamadi (saat kadrajda mi?)"
         if self.kucuk:
             return "Saat: ekran goruntude cok kucuk, okunamiyor (yuksek cozunurluk secin / kamerayi yaklastirin)"
         akan = self.akan_renk()
         b = self.renk_metni(True) + (" *" if akan == "beyaz" else "")
         s = self.renk_metni(False) + (" *" if akan == "siyah" else "")
         return f"{beyaz_adi} {b}    {siyah_adi} {s}"
+
+
+# ---------------------------------------------------------------- sanal saat (goruntuden okumadan)
+
+def sure_coz(metin):
+    """"5" (dakika), "4:30" (dk:sn) ya da "1:30:00" (sa:dk:sn) -> saniye. Uygun degilse ValueError."""
+    p = [int(x) if x.isdigit() else -1 for x in str(metin).strip().split(":")]
+    if not 1 <= len(p) <= 3 or min(p) < 0 or any(x > 59 for x in p[1:]):
+        raise ValueError("Sure 5, 4:30 ya da 1:30:00 gibi olmali.")
+    sn = p[0] * 60 if len(p) == 1 else p[0] * 60 + p[1] if len(p) == 2 else p[0] * 3600 + p[1] * 60 + p[2]
+    if sn > 10 * 3600:
+        raise ValueError("Sure en cok 10 saat olabilir.")
+    return sn
+
+
+class SanalSaat:
+    """Kaydedilen hamlelerle isleyen saat: her hamlede oynayanin saati durur, ekleme alir, karsi tarafinki isler.
+
+    Beyazin ilk hamlesiyle baslar (ilk hamle sureden yemez). Hamlelerin zamani saklanir ve sureler her
+    seferinde bastan hesaplanir: hamle geri alininca saat de kendiliginden o ana doner. Sure bitince
+    0:00'da durur, oyuna karismaz (program hakem degil)."""
+
+    def __init__(self, sure, ekleme=0):
+        self.ayarla(sure, ekleme)
+
+    def ayarla(self, sure, ekleme):
+        self.sure, self.ekleme = float(sure), float(ekleme)
+        self.sifirla()
+
+    def sifirla(self, beyaz=None, siyah=None):
+        """Yeni oyun (ya da devam edilen oyunun kalan sureleri): saat durur, ilk hamleyi bekler."""
+        self.taban = [self.sure if siyah is None else float(siyah),
+                      self.sure if beyaz is None else float(beyaz)]   # [siyah, beyaz]: chess.BLACK/WHITE
+        self.taban_hamle = None     # taban surelerinin gecerli oldugu yarim hamle sayisi
+        self.taban_an = None        # o andan beri isleyen saatin baslangici (None: ilk hamle bekleniyor)
+        self.taban_sira = True
+        self.kok = None
+        self.hamleler = []          # tabandan sonraki hamleler: (oyun saatindeki an, ekleme verilir mi)
+        self.an = 0.0               # durdurulunca ilerlemeyen oyun saati
+        self.son_simdi = None
+        self.durdu = False
+        self.kalan, self.sira = list(self.taban), True
+
+    def _hesapla(self, adet=None):
+        """Ilk `adet` hamleden (None: hepsi) hemen sonraki sureler, siranin kimde oldugu, son hamle ani."""
+        kalan, sira, bas = list(self.taban), self.taban_sira, self.taban_an
+        for an, ekle in self.hamleler[:adet]:
+            if bas is not None:
+                kalan[sira] = max(0.0, kalan[sira] - max(0.0, an - bas))
+                if ekle and kalan[sira] > 0:
+                    kalan[sira] += self.ekleme
+            bas = an if bas is None else max(bas, an)
+            sira = not sira
+        return kalan, sira, bas
+
+    def guncelle(self, hamleler, sira_beyaz, simdi, hamle_ani=None, duraklat=False, kok=None):
+        """hamleler: bastan beri hamlelerin uci listesi ("0000": oynanmayan sira). simdi: saniye.
+        hamle_ani: son hamlenin tahtada yapildigi an (kayit bir-iki saniye sonra gelir).
+        kok: baslangic konumu; degisirse (elle konum duzeltme) sureler korunur. Yeni hamle varsa True."""
+        gecen = 0.0 if self.son_simdi is None else max(0.0, simdi - self.son_simdi)
+        self.son_simdi = simdi
+        if not (self.durdu or duraklat):
+            self.an += gecen
+        n = len(hamleler)
+        if self.taban_hamle is None:
+            self.taban_hamle, self.kok = n, kok
+            self.taban_sira = bool(sira_beyaz)
+        elif kok != self.kok or n < self.taban_hamle:   # gecmis degisti: kalan surelerden devam
+            self.sabitle(n, sira_beyaz)
+            self.kok = kok
+        adet = n - self.taban_hamle
+        degisti = adet != len(self.hamleler)
+        if adet < len(self.hamleler):
+            del self.hamleler[adet:]
+        elif degisti:
+            gecikme = 0.0 if hamle_ani is None else max(0.0, simdi - hamle_ani)
+            onceki = self.hamleler[-1][0] if self.hamleler else (self.taban_an or 0.0)
+            an = self.an if (self.durdu or duraklat) else max(onceki, self.an - gecikme)
+            for u in hamleler[self.taban_hamle + len(self.hamleler):]:
+                self.hamleler.append((an, u != "0000"))
+        self.kalan, self.sira, bas = self._hesapla()
+        if bas is not None:
+            self.kalan[self.sira] = max(0.0, self.kalan[self.sira] - max(0.0, self.an - bas))
+        return degisti
+
+    def sabitle(self, n, sira_beyaz, beyaz=None, siyah=None):
+        """Su anki (ya da elle verilen) sureleri yeni baslangic yap."""
+        basladi = self.taban_an is not None or bool(self.hamleler)
+        self.taban = [self.kalan[0] if siyah is None else float(siyah),
+                      self.kalan[1] if beyaz is None else float(beyaz)]
+        self.taban_hamle, self.taban_sira, self.hamleler = n, bool(sira_beyaz), []
+        self.taban_an = self.an if basladi else None
+        self.kalan, self.sira = list(self.taban), bool(sira_beyaz)
+
+    def hamle_sureleri(self):
+        """Her hamleden sonra oynayanin kalan suresi: [(yarim hamle no, saniye)]."""
+        if self.taban_hamle is None:
+            return []
+        return [(self.taban_hamle + i + 1, int(self._hesapla(i + 1)[0][self.taban_sira ^ bool(i % 2)]))
+                for i in range(len(self.hamleler))]
+
+    # -- SaatOkuyucu ile ayni disari yontemleri
+    def isliyor(self):
+        return not self.durdu and (self.taban_an is not None or bool(self.hamleler))
+
+    def renk_degeri(self, beyaz):
+        return int(self.kalan[bool(beyaz)])
+
+    def akan_renk(self):
+        return ("beyaz" if self.sira else "siyah") if self.isliyor() else None
+
+    def renk_metni(self, beyaz):
+        return sure_metni(self.renk_degeri(beyaz))
+
+    def metin(self, beyaz_adi="Beyaz", siyah_adi="Siyah"):
+        akan = self.akan_renk()
+        return (f"{beyaz_adi} {self.renk_metni(True)}{' *' if akan == 'beyaz' else ''}    "
+                f"{siyah_adi} {self.renk_metni(False)}{' *' if akan == 'siyah' else ''}    (sanal saat"
+                f"{', durdu' if self.durdu else ''})")

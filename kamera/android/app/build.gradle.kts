@@ -24,8 +24,8 @@ android {
         applicationId = "tr.satranc.kamera"
         minSdk = 24          // Chaquopy en az Android 7 ister; P20 lite Android 9
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.14"
+        versionCode = 15
+        versionName = "0.15"
         ndk {
             // arm64-v8a: telefonlar; x86_64: bilgisayardaki Android emulatoru
             abiFilters += listOf("arm64-v8a", "x86_64")

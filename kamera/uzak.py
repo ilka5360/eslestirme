@@ -6,7 +6,8 @@ goruntusu ve dugmeler (Tahtayi bul, Geri al, Duraklat, Elle hamle, Terfi, Yeni o
 PGN indir) vardir. Yonetmek icin telefonda gorunen 4 haneli PIN istenir.
 
 Ortak modul: yalniz Python standart kutuphanesi. Kaynak nesnesi su yontemleri saglar:
-    durum_json() -> str          goruntu_jpeg() -> bytes|None     goruntu_iste_uzak()
+    durum_json() -> str          goruntu_jpeg(cevrik) -> bytes|None     goruntu_iste_uzak(cevrik)
+    degisim_bekle(son, sure)     (GET /durum?bekle=<son "degisim">: degisiklik olunca hemen yanitlar)
     komut(tur, veri)             pgn_metni() -> str
     ayarlar_json() -> str        ayarlar_koy(dict)   (Lichess jetonu sayfaya hic gonderilmez)
     oyunlar_json() -> str        (kayitli oyunlar; komut lichess_gonder/lichess_dosya/lichess_durdur)
@@ -111,10 +112,15 @@ class UzakSunucu:
                 if not self._pin_dogru():
                     return self._gonder(403, '{"hata": "PIN yanlis"}')
                 if yol == "/durum":
+                    from urllib.parse import parse_qs, urlparse
+                    son = (parse_qs(urlparse(self.path).query).get("bekle") or [""])[0]
+                    if son.isdigit():
+                        kaynak.degisim_bekle(int(son), 0.8)
                     return self._gonder(200, kaynak.durum_json())
                 if yol == "/goruntu.jpg":
-                    kaynak.goruntu_iste_uzak()
-                    jpeg = kaynak.goruntu_jpeg()
+                    cevrik = "cevrik=1" in self.path
+                    kaynak.goruntu_iste_uzak(cevrik)
+                    jpeg = kaynak.goruntu_jpeg(cevrik)
                     if jpeg is None:
                         return self._gonder(204, b"", "text/plain")
                     return self._gonder(200, bytes(jpeg), "image/jpeg")
@@ -166,7 +172,7 @@ class UzakSunucu:
                     veri = json.loads(self.rfile.read(uzunluk).decode("utf-8") or "{}")
                     tur = str(veri.get("tur", ""))
                     if tur not in ("tus", "hamle", "fen", "kare", "duraklat", "yeni_oyun", "duzenle", "konum",
-                                   "lichess_gonder", "lichess_dosya", "lichess_durdur", "sonuc",
+                                   "lichess_gonder", "lichess_dosya", "lichess_durdur", "sonuc", "saat",
                                    "video", "video_sil"):
                         return self._gonder(400, '{"hata": "bilinmeyen komut"}')
                     deger = veri.get("veri")
@@ -176,6 +182,13 @@ class UzakSunucu:
                         deger = (str(deger[0]), str(deger[1]))
                     if tur == "sonuc" and deger not in ("1-0", "0-1", "1/2-1/2", "*"):
                         raise ValueError("sonuc")
+                    if tur == "saat":      # sanal saat: {"beyaz", "siyah"} sureleri ya da {"durdu": bool}
+                        import saat
+                        if not isinstance(deger, dict) or set(deger) - {"beyaz", "siyah", "durdu"}:
+                            raise ValueError("saat")
+                        for renk in ("beyaz", "siyah"):
+                            if renk in deger:
+                                saat.sure_coz(deger[renk])
                     if tur == "video":     # true = kaydi baslat, false = durdur
                         deger = bool(deger)
                     if tur == "lichess_gonder":
@@ -254,7 +267,10 @@ SAYFA = r"""<!DOCTYPE html>
  </div>
  <div class="sag">
   <div class="uyari" id="uyari"></div>
+  <div id="terfisor" role="group" style="display:none;position:fixed;top:0;left:0;right:0;z-index:5;background:#1d4e89;padding:8px"></div>
   <div class="mesaj" id="mesaj">Bağlanıyor...</div>
+  <div class="kucuk" id="saatdurum"></div>
+  <div class="dugmeler" id="saatsatir" style="display:none"><button id="saatdurdur">Saati durdur</button><button id="saatduzelt">Saati düzelt</button></div>
   <div class="hamleler" id="hamleler"></div>
   <div class="dugmeler">
    <button data-tus="b">Tahtayı bul</button>
@@ -303,6 +319,10 @@ SAYFA = r"""<!DOCTYPE html>
    <label>FEN<br><input id="a_fen" style="width:95%"></label><br>
    <label><input type="checkbox" id="a_hemen"> Tahta durunca kendisi öğrensin</label><br>
    <label><input type="checkbox" id="a_yuksek"> Yüksek kamera çözünürlüğü (1280x720, yavaş)</label><br>
+   <h3 style="margin:10px 0 4px">Saat</h3>
+   <select id="a_saat_modu" aria-label="Saat"><option value="oto">Satranç saatini kameradan oku</option><option value="sanal">Sanal saat (hamle yapıldıkça işler)</option><option value="yok">Saat yok</option></select><br>
+   <label>Süre (10 = dakika, ya da 1:30:00) <input id="a_saat_sure" style="width:5em"></label><br>
+   <label>Hamle başına ekleme (sn) <input id="a_saat_ekleme" type="number" min="0" max="600" style="width:4em"></label><br>
    <h3 style="margin:10px 0 4px">Lichess</h3>
    <label>Jeton (study:write) <span id="a_jeton_durum" class="kucuk"></span><br><input id="a_jeton" type="password" placeholder="değiştirmek için yeni jeton yapıştırın" style="width:95%"></label><br>
    <a href="https://lichess.org/account/oauth/token/create?scopes[]=study:write&description=Satranc+Kamera" target="_blank">Lichess'ten jeton al</a><br>
@@ -351,12 +371,25 @@ function ciz(d){
  $('ust_saat').textContent=d['saat_'+ust]||'--:--'; $('alt_saat').textContent=d['saat_'+alt]||'--:--';
  $('ust_saat').className='saat'+(d.saat_akan==ust?' akan':''); $('alt_saat').className='saat'+(d.saat_akan==alt?' akan':'');
 }
-async function yenile(){
+// Terfi: kamera tasin turunu goremez, vezir yazilir; hemen sorulur. Cevaplaninca ya da oyun ilerleyince kapanir.
+let terfiBitti='', terfiAcik='';
+function terfiSor(t){const k=$('terfisor'), iz=t?t.no+t.kare:'';
+ if(!t||t.sonra>=4||t.tas!=='q'||iz===terfiBitti){k.style.display='none';terfiAcik='';return;}
+ if(iz===terfiAcik)return; terfiAcik=iz; k.innerHTML='';
+ const b=document.createElement('div');b.textContent=t.kare+' terfisi: tahtadaki taş hangisi?';b.style.fontWeight='bold';k.appendChild(b);
+ for(const [tus,h,ad] of [['v','Q','Vezir'],['k','R','Kale'],['f','B','Fil'],['a','N','At']]){const d=document.createElement('button');
+  d.textContent=TAS[t.beyaz?h:h.toLowerCase()]+'\uFE0E '+ad;d.style.cssText='font-size:18px;padding:8px 12px;margin:6px 6px 0 0';
+  d.onclick=()=>{terfiBitti=iz;k.style.display='none';if(tus!=='v')komut('tus',tus);};k.appendChild(d);}
+ k.style.display='block';}
+async function yenile(bekle){
  if(!pin){pinSor();return;}
- try{const r=await iste('/durum'); const d=await r.json(); son=d;
+ try{const r=await iste('/durum'+(bekle===true&&son&&son.degisim!==undefined?'?bekle='+son.degisim:'')); const d=await r.json(); son=d;
   ciz(d);
   const u=d.uyari; if(u&&u.length>=2){$('uyari').style.display='block';$('uyari').textContent=u[0]+': '+(u[1]||[]).join(' ');}else $('uyari').style.display='none';
+  terfiSor(d.terfi);
   $('mesaj').textContent=d.mesaj||'';
+  $('saatdurum').textContent=(d.saat||'').startsWith('Saat:')?d.saat:'';
+  $('saatsatir').style.display=d.saat_modu==='sanal'?'flex':'none'; $('saatdurdur').textContent=d.saat_durdu?'Saati başlat':'Saati durdur';
   const h=$('hamleler'), alt=h.scrollTop+h.clientHeight>=h.scrollHeight-5;
   h.textContent=(d.hamle_satirlari||[]).join('\n')+(d.sonuc?'\n'+d.sonuc:''); h.style.whiteSpace='pre'; if(alt)h.scrollTop=h.scrollHeight;
   duraklatildi=!!d.duraklat; $('duraklat').textContent=duraklatildi?'Devam':'Duraklat';
@@ -367,7 +400,7 @@ async function yenile(){
  }catch(e){ if(e!=='pin')$('mesaj').textContent='Telefona ulaşılamıyor. Uygulama açık ve aynı Wi-Fi\'da mı?'; }
 }
 async function kamera(){ if(!kameraAcik)return;
- try{const r=await iste('/goruntu.jpg'); if(r.status==200){const b=await r.blob(); const eski=$('kamera').src; $('kamera').src=URL.createObjectURL(b); if(eski)URL.revokeObjectURL(eski);}}catch(e){}
+ try{const r=await iste('/goruntu.jpg'+(cevrik?'?cevrik=1':'')); if(r.status==200){const b=await r.blob(); const eski=$('kamera').src; $('kamera').src=URL.createObjectURL(b); if(eski)URL.revokeObjectURL(eski);}}catch(e){}
  setTimeout(kamera,700);}
 document.querySelectorAll('[data-tus]').forEach(b=>b.onclick=()=>komut('tus',b.dataset.tus));
 $('geri').onclick=()=>{if(confirm('Son kaydedilen hamle silinsin mi?'))komut('tus','u');};
@@ -379,7 +412,7 @@ $('fen').onclick=()=>{const f=prompt('FEN:');if(!f)return;const p=f.trim().split
 $('pgn').onclick=()=>{location.href='/oyun.pgn?pin='+encodeURIComponent(pin);};
 $('kamdug').onclick=()=>{kameraAcik=!kameraAcik;$('kamera').style.display=kameraAcik?'block':'none';$('kamdug').textContent=kameraAcik?'Kamerayı gizle':'Kamerayı göster';kamera();};
 $('duzelt').onclick=()=>{if(!son||!son.fen_simdi)return;
- tahtaDuzelt({baslik:'Tahtayı düzelt',fen:son.fen_simdi,cevrik:cevrik,resim:'/goruntu.jpg?pin='+encodeURIComponent(pin),canli:()=>son.fen_simdi,
+ tahtaDuzelt({baslik:'Tahtayı düzelt',fen:son.fen_simdi,cevrik:cevrik,resim:'/goruntu.jpg?pin='+encodeURIComponent(pin)+(cevrik?'&cevrik=1':''),canli:()=>son.fen_simdi,
   uygula:async f=>{try{const r=await iste('/komut',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tur:'konum',veri:f})});
    if(!r.ok)return (await r.json()).hata;setTimeout(yenile,400);return '';}catch(e){return 'Telefona ulaşılamadı.';}}});};
 $('cevir').onclick=()=>{cevrik=!cevrik;if(son)ciz(son);};
@@ -398,11 +431,16 @@ function kareMenusu(kno,x,y){
  m.style.display='block'; m.style.left=Math.min(x,innerWidth-m.offsetWidth-8)+'px'; m.style.top=Math.min(y,innerHeight-m.offsetHeight-8)+'px';}
 document.addEventListener('click',ev=>{if(!$('karemenu').contains(ev.target))$('karemenu').style.display='none';});
 async function ayarlariGetir(){try{const r=await iste('/ayarlar');const a=await r.json();
- for(const k of ['beyaz_adi','siyah_adi','beyaz','baslangic','fen','lichess_gorunurluk','etkinlik','tur','masa','yer'])
+ for(const k of ['beyaz_adi','siyah_adi','beyaz','baslangic','fen','lichess_gorunurluk','etkinlik','tur','masa','yer','saat_modu','saat_sure','saat_ekleme'])
   {const e=$(k==='lichess_gorunurluk'?'a_gorunurluk':'a_'+k); if(e&&a[k]!==undefined)e.value=a[k];}
  $('a_hemen').checked=!!a.hemen; $('a_yuksek').checked=a.cozunurluk==='yuksek';
  $('a_jeton_durum').textContent=a.jeton_var?('(kayıtlı: …'+a.jeton_sonu+')'):'(girilmemiş)'; $('a_jeton').value='';
 }catch(e){}}
+async function saatKomut(v){try{const r=await iste('/komut',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tur:'saat',veri:v})});
+ if(!r.ok)alert((await r.json()).hata);setTimeout(yenile,300);}catch(e){}}
+$('saatdurdur').onclick=()=>saatKomut({durdu:!(son&&son.saat_durdu)});
+$('saatduzelt').onclick=()=>{if(!son)return;const b=prompt('Beyazın süresi (dk:sn ya da sa:dk:sn):',son.saat_beyaz||'');if(!b)return;
+ const s=prompt('Siyahın süresi (dk:sn ya da sa:dk:sn):',son.saat_siyah||'');if(!s)return;saatKomut({beyaz:b.trim(),siyah:s.trim()});};
 $('sonucdug').onclick=()=>{const s=prompt('Sonuç: 1-0, 0-1, 1/2-1/2 (silmek için *)', son&&son.sonuc||'');
  if(s===null)return; const t=s.trim().replace('½-½','1/2-1/2'); if(['1-0','0-1','1/2-1/2','*'].includes(t))komut('sonuc',t); else alert('Geçersiz sonuç');};
 $('lichessdug').onclick=()=>{const k=$('lichesskutu');k.style.display=k.style.display==='none'?'block':'none';if(k.style.display==='block')oyunlariGetir();};
@@ -418,7 +456,7 @@ async function oyunlariGetir(){try{const r=await iste('/oyunlar');const l=await 
 $('ayardug').onclick=()=>{const k=$('ayarkutu');k.style.display=k.style.display==='none'?'block':'none';if(k.style.display==='block')ayarlariGetir();};
 $('ayarkaydet').onclick=async()=>{const v={etkinlik:$('a_etkinlik').value,tur:$('a_tur').value,masa:$('a_masa').value,yer:$('a_yer').value,beyaz_adi:$('a_beyaz_adi').value,siyah_adi:$('a_siyah_adi').value,beyaz:$('a_beyaz').value,
  baslangic:$('a_baslangic').value,fen:$('a_fen').value,hemen:$('a_hemen').checked,cozunurluk:$('a_yuksek').checked?'yuksek':'dusuk',
- lichess_gorunurluk:$('a_gorunurluk').value};
+ lichess_gorunurluk:$('a_gorunurluk').value,saat_modu:$('a_saat_modu').value,saat_sure:$('a_saat_sure').value.trim(),saat_ekleme:$('a_saat_ekleme').value};
  if($('a_jeton').value.trim())v.lichess_jeton=$('a_jeton').value.trim();
  try{await iste('/ayarlar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)});
   $('ayarsonuc').textContent='Kaydedildi, telefona gönderildi.';setTimeout(ayarlariGetir,1500);}catch(e){$('ayarsonuc').textContent='Gönderilemedi.';}};
@@ -441,7 +479,9 @@ async function videolariGetir(){try{const l=await(await iste('/videolar')).json(
   dug('▶ İzle',()=>videoIzle(v.gorunen,a));dug('Bilgisayara indir',()=>{location.href=a+'&indir=1';});
   dug('Sil',async()=>{if(confirm(v.gorunen+' telefondan silinsin mi? Geri alınamaz.')&&await videoKomut('video_sil',v.ad))videolariGetir();});
   k.appendChild(s);}}catch(e){}}
-yenile(); setInterval(yenile,800);
+// Telefon yeni hamlede hemen yanitlar; degisiklik yoksa 0,8 sn'de bir (saatler icin) yanit gelir
+(async function dongu(){const t=Date.now();if(pin)await yenile(true);else if($('pinkutu').style.display!=='flex')pinSor();
+ setTimeout(dongu,son&&son.degisim!==undefined&&$('pinkutu').style.display!=='flex'?Math.max(50,150-(Date.now()-t)):800);})();
 </script></body></html>
 """
 

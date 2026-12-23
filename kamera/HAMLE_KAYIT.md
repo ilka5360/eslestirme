@@ -46,7 +46,7 @@ Program taşların yalnızca rengini görür (türünü görmez). Bu yüzden ara
 
 ## Terfi
 
-Kamera taşın türünü değil yalnızca rengini görür. Bu yüzden terfi önce **vezir** olarak yazılır ve ekranda "TERFI: vezir yazildi" uyarısı çıkar. Başka taş seçildiyse tuşla düzeltin: **k** = kale, **f** = fil, **a** = at (**v** = vezir). Düzeltme sonraki hamlelerden sonra da yapılabilir.
+Kamera taşın türünü değil yalnızca rengini görür. Bu yüzden terfi önce **vezir** olarak yazılır ve ekranda "TERFI: vezir yazildi" uyarısı çıkar. Başka taş seçildiyse tuşla düzeltin: **k** = kale, **f** = fil, **a** = at (**v** = vezir). Düzeltme sonraki hamlelerden sonra da yapılabilir. Telefon, bilgisayardaki sayfa ve Windows programı terfi olunca "tahtadaki taş hangisi?" diye kendisi sorar.
 Terfi edilen taş sonra yalnızca o taşın yapabileceği bir hamle yaparsa (örn. at sıçrayışı), program bunu kendisi fark edip terfiyi düzeltir.
 
 ## Yeni oyun
@@ -78,12 +78,13 @@ Kamera tam tepede olmadığı için uzun taşların (şah, vezir, fil) başı g�
 
 Kamera saati de görüyorsa program saati kendisi bulur ve okur (ek ayar gerekmez, `saat.py`).
 
-- Saat tahtanın yanında, kamerada görünür olmalı. Program tahtanın dışında, koyu çerçeveli açık gri LCD ekranı arar. Bulunca konumu `kalibrasyon.json` içine `saat_ekrani` olarak yazar. 90° dönük saat de okunur.
+- Saat tahtanın yanında, kamerada görünür olmalı. Program tahtanın dışında, koyu çerçeveli açık gri LCD ekranı arar. Bulunca konumu `kalibrasyon.json` içine `saat_ekrani` olarak yazar. 90° dönük ya da eğik duran saat de okunur; saat ya da kamera kayarsa ekran yeniden aranır. Ekran, küçük çözünürlükte (640x480) en az 12 piksel yükseklikte görünmeli.
 - Hangi göstergenin beyaza ait olduğunu tahtadaki beyazın yönünden bulur. Yanıp sönen iki nokta (saati işleyen taraf) tahtadaki sırayla uyuşmazsa eşleştirmeyi kendisi çevirir.
 - Hamleyi yapanın saati rakip düşünürken durur. Program bu donmuş değeri o hamlenin süresi olarak PGN'e `[%clk 0:45:00]` biçiminde yazar (Lichess canlı yayını bunu gösterir).
 - Ekranın altında `Saat  Beyaz 0:47   Siyah 0:51` satırı görünür. `*` işareti saati işleyen tarafı gösterir.
 - DGT 2010, 20 dakikanın üstünde H:MM gösterir (saniye yok). Bu yüzden 20 dakikanın üstünde süreler dakika hassasiyetindedir, 20 dakikanın altında saniyeli okunur (M:SS).
 - Saat bulunamazsa: `kamera_test.py` ile `k` yapıp saat ekranının iki köşesini işaretleyin; program o alanda arar. Saati okutmak istemezseniz `--saat yok`.
+- **Sanal saat:** `--saat sanal --sure 10 --ekleme 5` saati görüntüden okumaz. Beyazın ilk hamlesiyle başlar, her hamlede oynayanın saati durur, ekleme alır ve rakibinki işler. Süre `10` (dakika), `4:30` ya da `1:30:00` yazılır. Geri alınan hamlede saat de geri döner. Duraklatınca ve oyun bitince durur. Süre bitince 0:00 gösterir, oyunu bitirmez. Hamle, kamera onu gördüğünde sayıldığı için gerçek saatle birkaç saniye fark olabilir; süreler "Sanal saati düzelt" ile elle düzeltilir.
 
 ## Kayıt (hata ayıklama için)
 

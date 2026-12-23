@@ -56,6 +56,57 @@ def duzlestir(kare, koseler):
 
 
 HEDEF_KOSELER = np.float32([[0, 0], [TAHTA, 0], [TAHTA, TAHTA], [0, TAHTA]])
+KUCUK = 160          # durgunluk olcumu icin kucuk gri tahta
+
+
+def kucuk_gri(kare, koseler=None):
+    """Tahtanin KUCUK x KUCUK gri hali. koseler verilirse ham kareden dogrudan duzlestirilir: buyuk
+    (640x640) duzlestirme yalniz tahtaya bakilacagi zaman yapilir, el hareket ederken yapilmaz."""
+    if koseler is None:
+        kucuk = cv2.resize(kare, (KUCUK, KUCUK))
+    else:
+        o = KUCUK / TAHTA
+        olcek = np.array([[o, 0, (o - 1) / 2], [0, o, (o - 1) / 2], [0, 0, 1]])
+        H = olcek @ cv2.getPerspectiveTransform(np.float32(koseler), HEDEF_KOSELER)
+        kucuk = cv2.warpPerspective(kare, H, (KUCUK, KUCUK))
+    return cv2.cvtColor(kucuk, cv2.COLOR_BGR2GRAY)
+
+
+def kareler_ortalamasi(kareler):
+    toplam = kareler[0].astype(np.uint16)
+    for k in kareler[1:]:
+        toplam += k
+    return (toplam // len(kareler)).astype(np.uint8)
+
+
+class _RefBilgisi:
+    """Referans goruntuden hesaplananlar: referans degismedikce her kontrolde yeniden hesaplanmaz."""
+
+    def __init__(self):
+        self.ref = self.bulanik = self.lab = self.kenar = None
+
+    def al(self, ref):
+        if ref is not self.ref:
+            lab = cv2.cvtColor(ref, cv2.COLOR_BGR2LAB)
+            self.bulanik = _bulanik_parlaklik(lab[..., 0])
+            self.lab = cv2.GaussianBlur(lab, (5, 5), 0)
+            self.kenar = _kenar_gucu(self.lab[..., 0])
+            self.ref = ref
+        return self
+
+
+def _bulanik_parlaklik(L):
+    # Buyuk olcekli bulaniklik 1/8 boyutta hesaplanir (ayni sonuc, ~50 kat hizli)
+    h, w = L.shape
+    kucuk = cv2.resize(L.astype(np.float32), (w // 8, h // 8), interpolation=cv2.INTER_AREA)
+    return cv2.GaussianBlur(kucuk, (0, 0), 5) + 1.0
+
+
+def _kenar_gucu(L):
+    return cv2.magnitude(cv2.Sobel(L, cv2.CV_32F, 1, 0), cv2.Sobel(L, cv2.CV_32F, 0, 1))
+
+
+_REF = _RefBilgisi()
 DESENLER = [(7, 7), (7, 6), (6, 7), (7, 5), (5, 7), (7, 4), (4, 7), (7, 3), (3, 7), (6, 3), (3, 6), (5, 3), (3, 5)]
 
 
@@ -214,7 +265,7 @@ def kare_haritasi(beyaz_yonu, ayna):
 
 def ozellikler(tahta):
     """Her kare icin ozellik vektoru: {kare_no_ekran (r,c): vektor}."""
-    lab = cv2.cvtColor(tahta, cv2.COLOR_BGR2LAB).astype(np.float32)
+    lab = cv2.cvtColor(tahta, cv2.COLOR_BGR2LAB)
     gri = cv2.cvtColor(tahta, cv2.COLOR_BGR2GRAY)
     kenar = cv2.Canny(cv2.GaussianBlur(gri, (5, 5), 0), 40, 120)
     p = int(KARE * ORTA)
@@ -223,16 +274,15 @@ def ozellikler(tahta):
         for c in range(8):
             y0, x0 = r * KARE + p, c * KARE + p
             y1, x1 = (r + 1) * KARE - p, (c + 1) * KARE - p
-            L = lab[y0:y1, x0:x1, 0]
-            a = lab[y0:y1, x0:x1, 1]
-            b = lab[y0:y1, x0:x1, 2]
-            k = kenar[y0:y1, x0:x1]
+            bolge = lab[y0:y1, x0:x1]
+            ort, sapma = cv2.meanStdDev(bolge)
+            alan = (y1 - y0) * (x1 - x0)
             sonuc[(r, c)] = np.array([
-                L.mean(),
-                np.log1p(L.std()) * 10,         # doku: bos kare duzdur, tasin uzerinde golge/kontur vardir
-                a.mean(), b.mean(),
-                (L < 60).mean() * 100,          # koyu piksel orani
-                np.log1p((k > 0).mean() * 100) * 10,  # kenar yogunlugu
+                ort[0, 0],
+                np.log1p(sapma[0, 0]) * 10,     # doku: bos kare duzdur, tasin uzerinde golge/kontur vardir
+                ort[1, 0], ort[2, 0],
+                np.count_nonzero(bolge[..., 0] < 60) / alan * 100,          # koyu piksel orani
+                np.log1p(cv2.countNonZero(kenar[y0:y1, x0:x1]) / alan * 100) * 10,  # kenar yogunlugu
             ], dtype=np.float32)
     return sonuc
 
@@ -284,19 +334,18 @@ class BosTahta:
         if self.lab is None:
             return
         bos = {(r, c) for (r, c), sq in harita.items() if board.piece_at(sq) is None}
-        lab = cv2.cvtColor(tahta, cv2.COLOR_BGR2LAB).astype(np.float32)
+        lab = cv2.cvtColor(tahta, cv2.COLOR_BGR2LAB)
         for (r, c) in bos:
             if all((r + dr, c + dc) in bos for dr in (-1, 0, 1) for dc in (-1, 0, 1)
                    if 0 <= r + dr < 8 and 0 <= c + dc < 8):
                 s = np.s_[r * KARE:(r + 1) * KARE, c * KARE:(c + 1) * KARE]
                 self.lab[s] = (1 - oran) * self.lab[s] + oran * lab[s]
-        self.bgr = cv2.cvtColor(np.clip(self.lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
+                self.bgr[s] = cv2.cvtColor(np.clip(self.lab[s], 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
 
     def maske(self, tahta):
-        lab = cv2.cvtColor(tahta, cv2.COLOR_BGR2LAB).astype(np.float32)
-        f = lab - self.lab
-        d = np.sqrt(0.25 * f[..., 0] ** 2 + f[..., 1] ** 2 + f[..., 2] ** 2)
-        m = (d > self.ESIK).astype(np.uint8)
+        f = cv2.subtract(cv2.cvtColor(tahta, cv2.COLOR_BGR2LAB), self.lab, dtype=cv2.CV_32F)
+        f = cv2.transform(cv2.multiply(f, f), np.float32([[0.25, 1, 1]]))
+        m = (f > self.ESIK ** 2).astype(np.uint8)
         return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
 
     def temizle(self, tahta):
@@ -306,9 +355,10 @@ class BosTahta:
         n, etiket = cv2.connectedComponents(self.maske(tahta))
         if n <= 1:
             return tahta, 0
-        anahtar = etiket.astype(np.int64) * 64 + _KARE_NO
-        alan = np.bincount(anahtar.ravel(), minlength=n * 64).reshape(n, 64)
-        cekirdek = np.bincount(anahtar[_CEKIRDEK].ravel(), minlength=n * 64).reshape(n, 64)
+        yer = np.flatnonzero(etiket)      # yalniz tas pikselleri (tahtanin cogu bostur)
+        anahtar = etiket.ravel()[yer] * 64 + _KARE_NO.ravel()[yer]
+        alan = np.bincount(anahtar, minlength=n * 64).reshape(n, 64)
+        cekirdek = np.bincount(anahtar[_CEKIRDEK.ravel()[yer]], minlength=n * 64).reshape(n, 64)
         tas_var = cekirdek >= self.CEKIRDEK_ORAN * _CEKIRDEK_ALAN
         silinecek = np.zeros(n * 64, bool)
         for C in range(1, n):
@@ -319,9 +369,9 @@ class BosTahta:
                     silinecek[C * 64 + s] = True
         if not silinecek.any():
             return tahta, 0
-        sil = silinecek[anahtar]
+        sil = yer[silinecek[anahtar]]
         temiz = tahta.copy()
-        temiz[sil] = self.bgr[sil]
+        temiz.reshape(-1, 3)[sil] = self.bgr.reshape(-1, 3)[sil]
         return temiz, int(silinecek.sum())
 
 
@@ -434,17 +484,12 @@ def golge_duzelt(goruntu, ref):
     tas gibi kucuk degisimler bu buyuk olcekte neredeyse hic etkilenmez."""
     if ref is None:
         return goruntu
-    lab = cv2.cvtColor(goruntu, cv2.COLOR_BGR2LAB).astype(np.float32)
+    lab = cv2.cvtColor(goruntu, cv2.COLOR_BGR2LAB)
     h, w = lab.shape[:2]
-    # Buyuk olcekli bulaniklik 1/8 boyutta hesaplanir (ayni sonuc, ~50 kat hizli)
-    kucuk = cv2.resize(lab[..., 0], (w // 8, h // 8), interpolation=cv2.INTER_AREA)
-    kucuk_ref = cv2.resize(cv2.cvtColor(ref, cv2.COLOR_BGR2LAB)[..., 0].astype(np.float32),
-                           (w // 8, h // 8), interpolation=cv2.INTER_AREA)
-    bulanik = cv2.GaussianBlur(kucuk, (0, 0), 5) + 1.0
-    bulanik_ref = cv2.GaussianBlur(kucuk_ref, (0, 0), 5) + 1.0
-    oran = cv2.resize(np.clip(bulanik_ref / bulanik, 0.6, 1.6), (w, h), interpolation=cv2.INTER_LINEAR)
-    lab[..., 0] = np.clip(lab[..., 0] * oran, 0, 255)
-    return cv2.cvtColor(lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
+    bulanik = _bulanik_parlaklik(lab[..., 0])
+    oran = cv2.resize(np.clip(_REF.al(ref).bulanik / bulanik, 0.6, 1.6), (w, h), interpolation=cv2.INTER_LINEAR)
+    lab[..., 0] = np.minimum(lab[..., 0] * oran, 255).astype(np.uint8)
+    return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
 
 
 def kare_degisimleri(ref, simdi, harita):
@@ -452,13 +497,10 @@ def kare_degisimleri(ref, simdi, harita):
     Parlakliga az, renge ve kenarlara cok agirlik verir: golge parlakligi degistirir
     ama renk ve kontur pek degismez; tasin gelip gitmesi ise ikisini de degistirir.
     Doner: {kare_no: (log p(degismedi), log p(degisti), p(degisti))}"""
-    a = cv2.GaussianBlur(cv2.cvtColor(ref, cv2.COLOR_BGR2LAB), (5, 5), 0).astype(np.float32)
-    b = cv2.GaussianBlur(cv2.cvtColor(simdi, cv2.COLOR_BGR2LAB), (5, 5), 0).astype(np.float32)
-    fark_goruntu = (0.5 * np.abs(a[..., 0] - b[..., 0])
-                    + 1.5 * np.abs(a[..., 1] - b[..., 1]) + 1.5 * np.abs(a[..., 2] - b[..., 2]))
-    ga = cv2.magnitude(cv2.Sobel(a[..., 0], cv2.CV_32F, 1, 0), cv2.Sobel(a[..., 0], cv2.CV_32F, 0, 1))
-    gb = cv2.magnitude(cv2.Sobel(b[..., 0], cv2.CV_32F, 1, 0), cv2.Sobel(b[..., 0], cv2.CV_32F, 0, 1))
-    fark_goruntu += 0.25 * np.abs(ga - gb)
+    r_ = _REF.al(ref)
+    b = cv2.GaussianBlur(cv2.cvtColor(simdi, cv2.COLOR_BGR2LAB), (5, 5), 0)
+    fark_goruntu = cv2.transform(cv2.absdiff(r_.lab, b).astype(np.float32), np.float32([[0.5, 1.5, 1.5]]))
+    fark_goruntu += 0.25 * cv2.absdiff(r_.kenar, _kenar_gucu(b[..., 0]))
     p = int(KARE * DEGISIM_ORTA)
     d = {}
     for (r, c), sq in harita.items():
@@ -828,11 +870,19 @@ def en_iyi_hamle(board, lp, degisim=None, esik=6.0, fark=3.0, max_uymayan=1, max
                         if m2.from_square == m1.to_square and m2.to_square == m1.from_square:
                             # tas kaldirilip geri konmus gibi: alinan tas elden cikarilirken ara gorunum
                             en_iyi_sira_disi = (p, [], "tahta karisik (tas elde?), bekleniyor")
+                        elif m2.from_square == m1.to_square and \
+                                board.is_castling(chess.Move(m1.from_square, m2.to_square)) and \
+                                board.is_legal(chess.Move(m1.from_square, m2.to_square)):
+                            # sah rok karesine gitti, kale henuz yerinde: rok yapiliyor
+                            en_iyi_sira_disi = (p, [], "tahta karisik (rok yapiliyor), bekleniyor")
                         elif m2.from_square == m1.to_square:
                             # Ayni tas "iki kez" oynamis gorunuyor: aslinda tek bir KURAL DISI hamle
                             # (or. vezir f6-h5) ya da tas elde tasinirken ara gorunum. Hicbir sey yazma.
                             _msj = kural_disi_uyar(m1.from_square, m2.to_square)
-                            ANOMALI[_msj] = [chess.Move(m1.from_square, m2.to_square)]
+                            piyon = board.piece_type_at(m1.from_square) == chess.PAWN
+                            ANOMALI[_msj] = [chess.Move(
+                                m1.from_square, m2.to_square, promotion=chess.QUEEN if piyon
+                                and chess.square_rank(m2.to_square) in (0, 7) else None)]
                             en_iyi_sira_disi = (p, [], _msj)
                         else:
                             en_iyi_sira_disi = (p, [m1], sira_disi_uyar(deneme.turn == chess.WHITE, deneme.san(m2)))
@@ -863,7 +913,8 @@ def en_iyi_hamle(board, lp, degisim=None, esik=6.0, fark=3.0, max_uymayan=1, max
         terfi = tas.piece_type == chess.PAWN and chess.square_rank(m.to_square) in (0, 7)
         if not board.is_legal(chess.Move(m.from_square, m.to_square, promotion=chess.QUEEN if terfi else None)):
             _msj = kural_disi_uyar(m.from_square, m.to_square)
-            ANOMALI[_msj] = [chess.Move(m.from_square, m.to_square)]
+            # son siraya giden piyon piyon olarak kalamaz (Lichess konumu gecersiz sayar): vezir yazilir
+            ANOMALI[_msj] = [chess.Move(m.from_square, m.to_square, promotion=chess.QUEEN if terfi else None)]
             return [], _msj
 
     uymayan, aciklanmayan = artik_hata(board, lp, degisim, onceki)
@@ -880,35 +931,64 @@ def en_iyi_hamle(board, lp, degisim=None, esik=6.0, fark=3.0, max_uymayan=1, max
 TERFI_ADI = {chess.QUEEN: "vezir", chess.ROOK: "kale", chess.BISHOP: "fil", chess.KNIGHT: "at"}
 
 
-def terfi_degistir(board, tur, max_geri=8):
+def son_terfi(board):
+    """Son terfinin yarim hamle sirasi (0'dan) ya da None."""
+    return next((i for i in range(len(board.move_stack) - 1, -1, -1) if board.move_stack[i].promotion), None)
+
+
+def terfi_degistir(board, tur):
     """Son terfinin tas turunu degistirir (kamera yalniz rengi gordugu icin terfi hep vezir yazilir).
-    Sonraki hamleler yeni tasla da yasal olmali. Doner: yeni tahta ya da None."""
+    Kayitta yasal olan hamleler yeni tasla da yasal kalmali; zaten kural/sira disi isaretli hamleler
+    (once ya da sonra) degisikligi engellemez. Doner: yeni tahta ya da None."""
     yigin = board.move_stack
-    for i in range(len(yigin) - 1, max(-1, len(yigin) - 1 - max_geri), -1):
-        if yigin[i].promotion:
-            break
-    else:
+    i = son_terfi(board)
+    if i is None or yigin[i].promotion == tur:
         return None
-    if yigin[i].promotion == tur:
-        return None
-    yeni = board.root()
+    eski, yeni = board.root(), board.root()
     for k, m in enumerate(yigin):
+        yasal = eski.is_legal(m)
+        eski.push(m)
         if k == i:
             m = chess.Move(m.from_square, m.to_square, promotion=tur)
-        if not yeni.is_legal(m):
+        if yasal and not yeni.is_legal(m):
             return None
         yeni.push(m)
     return yeni
 
 
+def terfi_bilgisi(board):
+    """Ekranlardaki "hangi tas?" sorusu icin son terfi: {"no", "kare", "beyaz", "tas"} ya da None."""
+    i = son_terfi(board)
+    if i is None:
+        return None
+    m = board.move_stack[i]
+    return {"no": sum(len(b["uci"]) + 1 for b in BOLUMLER) + i, "kare": chess.square_name(m.to_square),
+            "beyaz": chess.square_rank(m.to_square) == 7, "tas": chess.piece_symbol(m.promotion),
+            "sonra": len(board.move_stack) - 1 - i}
+
+
+def isaretleri_yenile(board):
+    """Kayit degisince (terfi tasi, rok) artik yasal olan hamlelerin kural disi isareti silinir."""
+    b = board.root()
+    for k, m in enumerate(board.move_stack, start=1):
+        if k in YORUMLAR and (YORUMLAR[k][0] != m.uci() or
+                              (b.is_legal(m) and (k < 2 or board.move_stack[k - 2] != chess.Move.null()))):
+            YORUMLAR.pop(k)
+        b.push(m)
+    for k in [k for k in YORUMLAR if k > len(board.move_stack)]:
+        YORUMLAR.pop(k)
+
+
 def terfi_ara(board, lp, degisim):
     """Tahtadaki son degisiklik hicbir yasal hamleyle aciklanamiyorsa, belki terfi edilen tas vezir
-    degildi (or. at). Diger tas turleriyle dener; tahtayi TAM aciklayan hamle varsa doner (tur, hamle)."""
+    degildi (or. at). Diger tas turleriyle dener; tahtayi TAM aciklayan hamle varsa doner (tur, hamle).
+    Birden cok tas turu aciklarsa siradaki ilki (at, kale, fil) gecici yazilir: vezir olmadigi kesindir,
+    kayit boylece surer; sonraki hamleler ya da kullanicinin secimi duzeltir."""
     for tur in (chess.KNIGHT, chess.ROOK, chess.BISHOP, chess.QUEEN):
         yeni = terfi_degistir(board, tur)
         if yeni is None:
             continue
-        onceki = siniflar(yeni)
+        onceki, bulunan = siniflar(yeni), []
         for m in yeni.legal_moves:
             if board.is_legal(m) or (m.promotion and m.promotion != chess.QUEEN):
                 continue  # eski tahtada da yasal olan hamleyi normal arama zaten denedi
@@ -916,7 +996,50 @@ def terfi_ara(board, lp, degisim):
             uymayan, aciklanmayan = artik_hata(yeni, lp, degisim, onceki)
             yeni.pop()
             if uymayan == 0 and aciklanmayan <= 2:
-                return tur, m
+                bulunan.append((tur, m))
+        if len(bulunan) == 1:
+            return bulunan[0]
+    return None
+
+
+def rok_ara(board, lp, max_geri=12):
+    """Rok iki parca halinde goruldu mu? Oyuncu once kaleyi (ya da sahi bir kare) oynatip durunca kayda
+    "Rf1" / "Kf1" yazilir; renkler ayni oldugundan sonra sah ile kalenin yerleri kayitta karisir.
+    Son hamlelerde sah ya da kalenin ilk yerinden ciktigi hamle rok sayilinca (ve en cok bir yeni hamle
+    eklenince) tahta TAM aciklaniyorsa doner: (hamle sirasi, yeni tahta). Yoksa None."""
+    lpa = _dizi(lp)
+    yigin = board.move_stack
+    b = board.copy()
+    for i in range(len(yigin) - 1, max(-1, len(yigin) - 1 - max_geri), -1):
+        o = b.pop()
+        sah = chess.E1 if b.turn == chess.WHITE else chess.E8
+        if b.king(b.turn) != sah or o.from_square not in (sah, sah - 4, sah + 3):
+            continue
+        for rok in list(b.generate_castling_moves()):
+            kisa = rok.to_square > sah
+            if o == rok or o.from_square == (sah - 4 if kisa else sah + 3):
+                continue
+            yeni = b.copy()
+            yeni.push(rok)
+            for m in yigin[i + 1:]:
+                if not yeni.is_legal(m):
+                    break
+                yeni.push(m)
+            else:
+                kareler = {sah, rok.to_square, sah + 3 if kisa else sah - 4, sah + 1 if kisa else sah - 1}
+                bakilan = np.array([q in kareler or q not in YOK_SAYILAN for q in range(64)])
+
+                def uyuyor(t):
+                    return bool((lpa[_KARELER, siniflar(t)] >= UYUMSUZ_ESIK)[bakilan].all())
+                if uyuyor(yeni):
+                    return i, yeni
+                for m in list(yeni.legal_moves):
+                    if m.promotion and m.promotion != chess.QUEEN:
+                        continue
+                    yeni.push(m)
+                    if uyuyor(yeni):
+                        return i, yeni
+                    yeni.pop()
     return None
 
 
@@ -1040,6 +1163,17 @@ def fen_duzelt(fen, sira=None):
     return board
 
 
+def pgn_sureleri(dosya):
+    """PGN'deki son [%clk] sureleri: {chess.WHITE: sn ya da None, chess.BLACK: ...}"""
+    kalan = {chess.WHITE: None, chess.BLACK: None}
+    with open(dosya, encoding="utf-8") as f:
+        oyun = chess.pgn.read_game(f)
+    for dugum in (oyun.mainline() if oyun is not None else ()):
+        if dugum.clock() is not None:
+            kalan[not dugum.turn()] = dugum.clock()
+    return kalan
+
+
 def pgn_oku(dosya):
     """Onceki oyunun PGN'inden devam: baslangic konumu + tum hamleler (FEN etiketi de desteklenir)."""
     with open(dosya, encoding="utf-8") as f:
@@ -1150,6 +1284,14 @@ def pgn_yaz(board, dosya, beyaz_adi, siyah_adi):
             print(metin, file=f)
 
 
+def oyun_kimligi(kok):
+    """Lichess GameId: oyun + baslangic konumu. HER gonderimde bulunmali: Lichess, bolumde ya da gelen
+    oyunda GameId yoksa oyunlari adlara gore eslestirir ve FEN'den baslayan hamleleri normal dizilisten
+    baslayan eski bolume ekler (sah yerinde kale, "Illegal move: e1e7")."""
+    import zlib
+    return f"k{zlib.crc32(f'{OYUN_KOPYASI} {kok.fen()}'.encode()):08x}"
+
+
 def lichess_pgn_metni(board, beyaz_adi, siyah_adi):
     """Canli yayin icin PGN. Lichess kural disi ve bos ("--", sira disi) hamleleri kabul etmez.
     Kayitta boyle bir hamle varsa yayin, ondan sonraki ilk gecerli konumdan (FEN) baslatilir ve
@@ -1165,11 +1307,8 @@ def lichess_pgn_metni(board, beyaz_adi, siyah_adi):
                 ilk_kotu = i
         b.push(m)
     if son_kotu < 0:
-        metin = pgn_metni(board, beyaz_adi, siyah_adi)
-        if kok.fen() != chess.STARTING_FEN and "[GameId " not in metin:
-            # Elle duzeltilen konumdan devam: Lichess'te yeni bolum (asagidaki aciklama)
-            import zlib
-            metin = f'[GameId "k{zlib.crc32(kok.fen().encode()) & 0xffffff:06x}"]\n' + metin
+        # Konum elle duzeltilince kok degisir: kimlik de degisir, Lichess'te yeni bolum acilir
+        metin = f'[GameId "{oyun_kimligi(kok)}"]\n' + pgn_metni(board, beyaz_adi, siyah_adi)
         return metin
     # ilk kotu hamleden sonraki ilk gecerli konum (sah cekili birakilmis konum Lichess'te gecersiz)
     p = kok.copy()
@@ -1186,10 +1325,9 @@ def lichess_pgn_metni(board, beyaz_adi, siyah_adi):
     oyun = chess.pgn.Game()
     if k > 0 or baslangic.fen() != chess.STARTING_FEN:
         oyun.setup(baslangic)
-        # Lichess, hamle iceren bolumde baslangic FEN'i degisince kok konumu yenilemez: farkli
-        # GameId ile yeni bolum acilir (oyun her FEN'den devamda ayri bolum olarak gorunur)
-        import zlib
-        oyun.headers["GameId"] = f"k{zlib.crc32(baslangic.fen().encode()) & 0xffffff:06x}"
+    # Lichess, hamle iceren bolumde baslangic FEN'i degisince kok konumu yenilemez: farkli
+    # GameId ile yeni bolum acilir (oyun her FEN'den devamda ayri bolum olarak gorunur)
+    oyun.headers["GameId"] = oyun_kimligi(baslangic)
     dugum = oyun
     for j in range(k, bitis):
         dugum = dugum.add_variation(st[j])
@@ -1326,8 +1464,31 @@ def beyaz_tarafi(koseler, harita):
     return float(p[0]), float(p[1])
 
 
-def ciz(tahta, lp_ekran, harita, board, mesaj, son_hamleler, saat_metni=None, panel_mesaj=None):
-    g = tahta.copy()
+_yon_onbellek = {}
+
+
+def dijital_yonu(harita, cevrik=False):
+    """Kamera goruntusunu dijital tahtayla ayni dizilise getiren donus: (aynala, 90 derece donus sayisi).
+    Dijital tahtada beyaz altta, a1 sol alttadir; cevrik=True ise siyah altta."""
+    anahtar = (harita[(0, 0)], harita[(0, 7)], cevrik)
+    if anahtar not in _yon_onbellek:
+        kamera = np.array([[harita[(r, c)] for c in range(8)] for r in range(8)])
+        hedef = np.array([[chess.square(c, 7 - r) for c in range(8)] for r in range(8)])
+        if cevrik:
+            hedef = hedef[::-1, ::-1]
+        _yon_onbellek[anahtar] = next((ay, k) for ay in (False, True) for k in range(4)
+                                      if (np.rot90(kamera[:, ::-1] if ay else kamera, k) == hedef).all())
+    return _yon_onbellek[anahtar]
+
+
+def ciz(tahta, lp_ekran, harita, board, mesaj, son_hamleler, saat_metni=None, panel_mesaj=None, cevrik=False):
+    if lp_ekran is None:      # tahta daha ogrenilmedi: beyazin yeri bilinmiyor, kameranin gordugu gibi
+        g = tahta.copy()
+    else:
+        aynala, donus = dijital_yonu(harita, cevrik)
+        g = np.rot90(tahta[:, ::-1] if aynala else tahta, donus).copy()
+        harita = {(r, c): chess.square(7 - c, r) if cevrik else chess.square(c, 7 - r)
+                  for r in range(8) for c in range(8)}
     for (r, c), sq in harita.items():
         cx, cy = c * KARE + KARE // 2, r * KARE + KARE // 2
         if lp_ekran is not None:
@@ -1367,6 +1528,27 @@ def ciz(tahta, lp_ekran, harita, board, mesaj, son_hamleler, saat_metni=None, pa
 
 # ---------------------------------------------------------------- ana dongu
 
+class _Tahta:
+    """Bir kamera karesinin duzlestirilmis tahtasi; ilk istendiginde hesaplanir, sonra saklanir."""
+
+    def __init__(self, kare, koseler=None, hazir=None):
+        self.kare, self.koseler, self.hazir = kare, koseler, hazir
+
+    def al(self):
+        if self.hazir is None:
+            self.hazir = duzlestir(self.kare, self.koseler)
+        return self.hazir
+
+    def kucuk(self):
+        return kucuk_gri(self.kare, self.koseler) if self.hazir is None else kucuk_gri(self.hazir)
+
+
+# Durgunluk (sn) ve hamleyi yazmadan once ikinci bakisa kadar gecen sure (sn). Kare hizi artinca kisalmaz:
+# cok erken bakilirsa elde duran tas hamle sanilir. Yavas telefonda alt sinir 2 ve 1 karedir.
+BEKLE_DURGUN, BEKLE_ONAY = 0.3, 0.2
+BOLGE_FARKI = 9.0    # kucuk goruntude bir karenin ortalama farki bundan buyukse o karede bir sey oldu
+
+
 def main(argv=None, arayuz=None):
     """argv: komut satiri secenekleri (None = sys.argv).
     arayuz: program ekrani (arayuz.py) - verilirse pencere ve klavye yerine onunla konusulur:
@@ -1403,8 +1585,10 @@ def main(argv=None, arayuz=None):
     p.add_argument("--onay", type=int, default=3, help="ayni hamlenin tekrar gorulmesi icin beklenecek ek kare")
     p.add_argument("--tasma", default="temizle", choices=["temizle", "kapali"],
                    help="kamera acisiyla yan kareye tasan tas kisimlarini yok say (varsayilan: temizle)")
-    p.add_argument("--saat", default="oto", choices=["oto", "yok"],
-                   help="satranc saatini goruntuden oku (oto: tahtanin yaninda kendisi bulur)")
+    p.add_argument("--saat", default="oto", choices=["oto", "sanal", "yok"],
+                   help="oto: satranc saatini goruntuden oku; sanal: saati okumadan, hamlelerle isleyen saat")
+    p.add_argument("--sure", default="10", help="sanal saat: oyuncu basina sure (10 = dakika, 4:30, 1:30:00)")
+    p.add_argument("--ekleme", type=int, default=0, help="sanal saat: hamle basina eklenen saniye")
     a = p.parse_args(argv)
 
     kal = {}
@@ -1453,18 +1637,32 @@ def main(argv=None, arayuz=None):
     BOLUMLER.clear()
     YORUMLAR.clear()
     saatci = None
-    if not a.duz and a.saat == "oto":
+    try:
+        sanal = saat_modulu.SanalSaat(saat_modulu.sure_coz(a.sure), max(0, a.ekleme))
+    except ValueError as hata:
+        print(f"Sanal saat suresi okunamadi ({hata}), 10 dakika kullaniliyor.")
+        sanal = saat_modulu.SanalSaat(600, max(0, a.ekleme))
+    son_hareket = None      # tahtada son hareketin gorundugu an: hamle kaydi biraz sonra gelir, saat bu ana gore gecer
+
+    def saat_okuyucu_kur():
+        """Kameradan saat okuma (--saat oto)."""
         alan = None
         if kal.get("saat"):      # kamera_test.py 'k' ile isaretlenen saat ekrani
             (x1, y1), (x2, y2) = kal["saat"]
             alan = (int(min(x1, x2)), int(min(y1, y2)), int(max(x1, x2)), int(max(y1, y2)))
         bolge = tuple(kal["saat_ekrani"]) if kal.get("saat_ekrani") else None
-        saatci = saat_modulu.SaatOkuyucu(bolge=bolge, alan=alan)
+        okuyucu = saat_modulu.SaatOkuyucu(bolge=bolge, alan=alan)
+        okuyucu.arka_plan = not a.video     # canli kamerada ekran aramasi hamle takibini bekletmesin
+        return okuyucu
+
+    if not a.duz and a.saat == "oto":
+        saatci = saat_okuyucu_kur()
     saat_bolge_kayitli = saatci.bolge if saatci else None
     sinif = KareSiniflandirici()
     bos_tahta = BosTahta()
     basladi = False
     onceki_kucuk, durgun_sayac, kontrol_edildi = None, 0, False
+    son_kontrol_kucuk, tahta_ayni = None, False   # son bakistaki goruntu; o bakista her sey uyuyor muydu
     mesaj = ("Tahta bilinen konumdayken 'b' tusuna basin." if board.board_fen() == chess.STARTING_BOARD_FEN
              and not board.move_stack else
              "Taslari bu konuma dizin, 'b' ile baslayin ('p': baska konum gir).")
@@ -1481,6 +1679,7 @@ def main(argv=None, arayuz=None):
     geri_alma_sayac = 0     # son hamlenin tahtada geri alindigi kac kontrolde goruldu
     yeni_oyun_sayac = 0     # tahta kac kontroldur baslangic dizilisinde
     terfi_bekleyen = None   # onay bekleyen terfi duzeltmesi
+    rok_bekleyen = None     # onay bekleyen rok duzeltmesi (rok iki parca halinde goruldu)
     taze_ref = False        # yeni oyundan sonra referans goruntu ilk firsatta yenilenecek
     dolu_sayac = {}         # tasi olan ama uzun suredir baska turlu gorunen kareler
     senkron_bekleyen = None # onay bekleyen otomatik duzeltme
@@ -1506,8 +1705,12 @@ def main(argv=None, arayuz=None):
         OYUN_KOPYASI = kayit_adi + "_oyun.pgn"
         global SONUC_ELLE
         SONUC_ELLE = None
+        sanal.sifirla()
 
     yeni_kayit()
+    if a.devam:      # onceki oyundan devam: sureler son hamlelerdeki [%clk] degerlerinden
+        kalan = pgn_sureleri(a.devam)
+        sanal.sifirla(kalan[chess.WHITE], kalan[chess.BLACK])
     gunluk = open("gunluk.txt", "a", encoding="utf-8")
     gunluk.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} basladi, FEN {board.fen()}"
                  + (f" ({a.devam} devami, {len(board.move_stack)} yarim hamle)" if a.devam else "") + "\n")
@@ -1538,6 +1741,22 @@ def main(argv=None, arayuz=None):
 
     denetim = uyari_modulu.TahtaDenetimi()   # oyun sirasinda telefon kaydi mi, tahta kayboldu mu
 
+    def terfi_uygula(tr, goruntu):
+        """terfi_ara sonucu iki kontrolde ayni: terfi tasini duzelt, hamleyi kaydet. Doner: mesaj."""
+        nonlocal board
+        tur, m = tr
+        board = terfi_degistir(board, tur)
+        isaretleri_yenile(board)
+        ref_yigini.append(ref_tahta)
+        yazi = board.san(m)
+        board.push(m)
+        ref_ayarla(goruntu)
+        pgn_yaz(board, a.pgn, a.beyaz_adi, a.siyah_adi)
+        ozet = f"Terfi {TERFI_ADI[tur]} olarak duzeltildi, kaydedildi: {yazi}"
+        print(ozet)
+        gunluk.write(f"  {ozet}\n")
+        return ozet
+
     def olc(ad, bas):
         hiz["sure"][ad] = hiz["sure"].get(ad, 0.0) + time.time() - bas
 
@@ -1561,8 +1780,8 @@ def main(argv=None, arayuz=None):
         if canli:
             fps = hiz["fps"]
             # 30 kare/sn'de varsayilanlar (6, 3, 20 kare) ayni kalir; 5 kare/sn'de 2, 1, 4 kare olur
-            DURGUN = max(2, min(a.durgun, round(fps * 0.2)))
-            ONAY = max(1, min(a.onay, round(fps * 0.1)))
+            DURGUN = max(2, min(a.durgun, round(fps * BEKLE_DURGUN)))
+            ONAY = max(1, min(a.onay, round(fps * BEKLE_ONAY)))
             TEKRAR = max(4, min(a.tekrar, round(fps * 0.67)))
         else:
             DURGUN, ONAY, TEKRAR = a.durgun, a.onay, a.tekrar
@@ -1595,15 +1814,22 @@ def main(argv=None, arayuz=None):
                 arama["is"] = threading.Thread(target=arka_planda_ara, args=(kare.copy(),), daemon=True)
                 arama["is"].start()
         ham_kare = kare
+        # Buyuk tahta goruntusu yalniz gerektiginde (tahtaya bakilirken, resim cizilirken) duzlestirilir
         if koseler is None:
-            tahta = kare
+            tahta, kaynak = kare, _Tahta(kare, hazir=kare)
         elif tahta_bulundu:
-            _t = time.time()
-            tahta = duzlestir(kare, koseler)
-            olc("duzlestir", _t)
+            tahta, kaynak = None, _Tahta(kare, koseler)
         else:
             tahta = sigdir(kare)   # tahta bulunana kadar: goruntu bozulmadan, kare icine sigdirilmis
+            kaynak = _Tahta(kare, hazir=tahta)
+
+        def tahta_al():
+            _t0 = time.time()
+            sonuc_ = kaynak.al()
+            olc("duzlestir", _t0)
+            return sonuc_
         if a.kaydet:
+            tahta = tahta_al()
             if kayitci is None:
                 os.makedirs(OYUNLAR_KLASORU, exist_ok=True)
                 kayitci = cv2.VideoWriter(kayit_adi + "_tahta.mp4", cv2.VideoWriter_fourcc(*"mp4v"), 15, (TAHTA, TAHTA))
@@ -1617,7 +1843,7 @@ def main(argv=None, arayuz=None):
             ham_kayitci.write(cv2.resize(kare, ham_boyut) if kare.shape[1] != ham_boyut[0] else kare)
         if mac_videosu is not None:
             mac_videosu.ekle(kare)
-        son_kareler = (son_kareler + [tahta])[-3:]
+        son_kareler = (son_kareler + [kaynak])[-3:]
         if canli and basladi and tahta_bulundu and koseler is not None and not a.duz and denetim.zamani():
             _onceki = denetim.uyari
             denetim.denetle(dama_puani(cv2.cvtColor(kare, cv2.COLOR_BGR2GRAY), koseler),
@@ -1665,24 +1891,32 @@ def main(argv=None, arayuz=None):
                         SAATLER[yarim - 1] = (board.move_stack[-2].uci(), d2)
 
         # durgunluk: kucultulmus gri goruntu bir onceki kareden ne kadar farkli?
-        kucuk = cv2.resize(cv2.cvtColor(tahta, cv2.COLOR_BGR2GRAY), (160, 160)).astype(np.float32)
-        if onceki_kucuk is not None and np.abs(kucuk - onceki_kucuk).mean() < 2.5:
+        kucuk = kaynak.kucuk()
+        if onceki_kucuk is not None and cv2.absdiff(kucuk, onceki_kucuk).mean() < 2.5:
             durgun_sayac += 1
         else:
-            durgun_sayac, kontrol_edildi, bekleyen = 0, False, None
+            durgun_sayac, kontrol_edildi, bekleyen, rok_bekleyen = 0, False, None, None
+            son_hareket = time.time() if canli else kare_no / 30
         onceki_kucuk = kucuk
 
         otomatik_ogren = a.hemen and not basladi and durgun_sayac >= DURGUN and not duraklat
 
         # Tahta durgun kaldikca belli araliklarla yeniden bak: ilk bakista el/golge yuzunden
         # karar verilemediyse, el cekildikten sonra tahta hareketsiz kalsa bile hamle yakalanir.
-        if kontrol_edildi and durgun_sayac >= DURGUN and kare_no - son_kontrol_kare >= TEKRAR:
-            kontrol_edildi = False
+        if kontrol_edildi and durgun_sayac >= DURGUN:
+            if kare_no - son_kontrol_kare >= TEKRAR * (3 if canli and tahta_ayni else 1):
+                kontrol_edildi = False
+            elif canli and tahta_ayni and \
+                    cv2.resize(cv2.absdiff(kucuk, son_kontrol_kucuk).astype(np.float32), (8, 8),
+                               interpolation=cv2.INTER_AREA).max() > BOLGE_FARKI:
+                kontrol_edildi = False   # iki kare arasinda bitmis cok hizli hamle: beklemeden bak
 
         # Oyun bittiyse (mat, pat...) tahta artik izlenmez: taslar toplanirken yanlis hamle yazilmasin.
         # Kayit yanlissa 'u' ile geri alinir ve izleme kaldigi yerden surer.
         if basladi and durgun_sayac >= DURGUN and not kontrol_edildi and not duraklat:
-            ortalama = np.mean(np.stack(son_kareler), axis=0, dtype=np.float32).astype(np.uint8)   # 3 karenin ortalamasi: gurultu azalir
+            _tk = time.time()
+            son_kontrol_kucuk, tahta_ayni = kucuk, False
+            ortalama = kareler_ortalamasi([k.al() for k in son_kareler])   # 3 karenin ortalamasi: gurultu azalir
             duz = golge_duzelt(ortalama, ref_tahta)
             if a.tasma == "temizle":
                 duz, _ = bos_tahta.temizle(duz)
@@ -1723,12 +1957,27 @@ def main(argv=None, arayuz=None):
                 gunluk.write(f"  {mesaj}\n")
                 kontrol_edildi, son_kontrol_kare = True, kare_no
             elif oyun_bitti(board):
-                # Oyun bitti (mat, pat): tahta izlenmez, yalniz yeni oyun dizilisi beklenir
+                # Oyun bitti (mat, pat): tahta izlenmez, yalniz yeni oyun dizilisi beklenir.
                 kontrol_edildi, son_kontrol_kare = True, kare_no
+                if board.move_stack and board.move_stack[-1].promotion:
+                    # Oyunu bitiren terfi belki vezir degildi: oyun baska tasla suruyorsa kayit da surer
+                    tr = terfi_ara(board, lp_son, kare_degisimleri(ref_tahta, duz, harita))
+                    if tr is not None and tr == terfi_bekleyen:
+                        mesaj, terfi_bekleyen = terfi_uygula(tr, ortalama), None
+                    else:
+                        terfi_bekleyen = tr
             else:
                 degisim = kare_degisimleri(ref_tahta, duz, harita)
                 hamleler, aciklama = en_iyi_hamle(board, lp_son, degisim)
                 son_kontrol_kare = kare_no
+                # Rok iki parca halinde gorulmus olabilir (or. once Rf1 yazildi). Tek yasal hamle tahtayi
+                # aciklamiyorsa bakilir; "iki hamle birden" ya da kural disi aciklamasindan once gelir.
+                rok = None
+                if (len(hamleler) != 1 or aciklama.startswith(UYARILAR)) and \
+                        (hamleler or uyumsuz_kareler(board, lp_son, hepsi=True)):
+                    rok = rok_ara(board, lp_son)
+                if rok is not None:
+                    hamleler, aciklama = [], "tahta karisik (rok?), bekleniyor"
                 # Kalici fazladan cisim takibi
                 # Fazladan cisim = bos olmasi gereken karede gorulen cisim. Siradaki tarafin yasal bir hamlesinin
                 # gidebilecegi kareler sayilmaz: orada gorulen sey yapilmakta olan gercek bir hamle olabilir.
@@ -1773,10 +2022,39 @@ def main(argv=None, arayuz=None):
                             yeni_cisim = True
                 if yeni_cisim:
                     hamleler, aciklama = en_iyi_hamle(board, lp_son, degisim)
+                # Kayit, goruntu ve referans birebir uyusuyor: tahta kimildayana kadar daha seyrek bakilir
+                tahta_ayni = aciklama == "degisiklik yok" and not ham and not tum and not taze_ref
+                olc("kontrol", _tk)
                 imza = tuple(m.uci() for m in hamleler)
                 zaman = time.strftime('%H:%M:%S') + (f" [kare {kare_no}]" if a.video else "")
 
-                if hamleler and imza != bekleyen:
+                rok_imza = rok and rok[1].fen()
+                if rok is not None and rok_imza != rok_bekleyen:
+                    rok_bekleyen, bekleyen = rok_imza, None
+                    durgun_sayac = DURGUN - ONAY
+                    gunluk.write(f"{zaman} aday: rok ({rok[1].move_stack[rok[0]].uci()})\n")
+                elif rok is not None:
+                    i_rok, yeni = rok
+                    eski_san = hamle_listesi(baslangic, board.move_stack)[0][i_rok]
+                    if len(yeni.move_stack) > len(board.move_stack):
+                        ref_yigini.append(ref_tahta)
+                    board = yeni
+                    isaretleri_yenile(board)
+                    yeni_san = hamle_listesi(baslangic, board.move_stack)[0]
+                    kontrol_edildi, rok_bekleyen, bekleyen, senkron_bekleyen = True, None, None, None
+                    anomali_aday, terfi_bekleyen, sira_disi_bekleniyor = None, None, False
+                    uyumsuz_sayac = yenile_sayac = geri_alma_sayac = 0
+                    YOK_SAYILAN.clear()
+                    anomali_sayac.clear()
+                    dolu_sayac.clear()
+                    ref_ayarla(ortalama)
+                    pgn_yaz(board, a.pgn, a.beyaz_adi, a.siyah_adi)
+                    mesaj = f"Rok duzeltildi: {eski_san} yerine {yeni_san[i_rok]} yazildi."
+                    if len(yeni_san) > i_rok + 1:
+                        mesaj += f" Son hamle: {yeni_san[-1]}"
+                    print(mesaj)
+                    gunluk.write(f"{zaman} {mesaj}\n")
+                elif hamleler and imza != bekleyen:
                     # Ilk kez goruldu: hemen yazma. Goruntu durgun kalip ayni sonuc tekrar cikarsa yaz.
                     # Bir an hareketsiz kalan el ya da gecici golge boylece elenir.
                     bekleyen = imza
@@ -1852,9 +2130,16 @@ def main(argv=None, arayuz=None):
                             geri_alma_sayac = 0
                         # Biz hakem degiliz: kural/sira disi hamle tahtada nasil gorunuyorsa iki kontrolde
                         # ayni goruldugunde oyle kayda (isaretli) islenir. Oyuncu duzeltirse GERI ALMA ile silinir.
+                        # Terfi edilen tas vezir degil miydi? (hamle ancak baska tasla yasal). Kural disi
+                        # diye isaretlemeden once bakilir.
+                        tr = terfi_ara(board, lp_son, degisim) if uyumsuz and "karisik" not in aciklama else None
                         if aciklama.startswith("degisiklik yok"):
                             anomali_aday = None
-                        if aciklama.startswith(UYARILAR) and ANOMALI.get(aciklama) and not oyun_bitti(board):
+                        if tr is not None:
+                            anomali_aday = None
+                            if not aciklama.startswith("GERI ALMA"):
+                                mesaj = f"Terfi tasi {TERFI_ADI[tr[0]]} olabilir, bakiliyor."
+                        elif aciklama.startswith(UYARILAR) and ANOMALI.get(aciklama) and not oyun_bitti(board):
                             if anomali_aday != aciklama:
                                 anomali_aday = aciklama
                                 sira_disi_bekleniyor = True
@@ -1912,19 +2197,8 @@ def main(argv=None, arayuz=None):
                                 gunluk.write(f"  referans yenilendi ({aciklanmayan} kimildatilmis kare)\n")
                         else:
                             yenile_sayac = 0
-                        # Terfi edilen tas vezir degil miydi? (sonraki hamle ancak baska tasla yasal)
-                        tr = terfi_ara(board, lp_son, degisim) if uyumsuz and "karisik" not in aciklama else None
                         if tr is not None and tr == terfi_bekleyen:
-                            tur, m = tr
-                            board = terfi_degistir(board, tur)
-                            ref_yigini.append(ref_tahta)
-                            yazi = board.san(m)
-                            board.push(m)
-                            ref_ayarla(ortalama)
-                            pgn_yaz(board, a.pgn, a.beyaz_adi, a.siyah_adi)
-                            mesaj = f"Terfi {TERFI_ADI[tur]} olarak duzeltildi, kaydedildi: {yazi}"
-                            print(mesaj)
-                            gunluk.write(f"  {mesaj}\n")
+                            mesaj = terfi_uygula(tr, ortalama)
                             uyumsuz_sayac, terfi_bekleyen, sira_disi_bekleniyor = 0, None, False
                         else:
                             terfi_bekleyen = tr
@@ -1959,7 +2233,27 @@ def main(argv=None, arayuz=None):
             if BOLUMLER:
                 hamle_metni = " ".join(f"{b['metin']} {{{b['duzeltme']}}}" for b in BOLUMLER) + " " + hamle_metni
         girdi = None   # arayuzden gelen metin (elle hamle / FEN)
-        saat_metni = saatci.metin(a.beyaz_adi, a.siyah_adi) if saatci is not None else None
+        if a.saat == "sanal" and basladi:
+            hamleler_uci = [m.uci() for m in board.move_stack]
+            yeni_hamle = sanal.guncelle(hamleler_uci, board.turn == chess.WHITE, time.time() if canli else kare_no / 30,
+                hamle_ani=son_hareket, duraklat=duraklat or sonuc_metni(board) != "*",
+                kok=(baslangic.fen(), len(BOLUMLER)))
+            # kayit sonradan duzeltilince (terfi tasi, rok) hamlenin adi degisir: sure yeni ada yazilir
+            if yeni_hamle or any(SAATLER.get(no, (u,))[0] != u for no, u in enumerate(hamleler_uci, start=1)):
+                for no, sn in sanal.hamle_sureleri():
+                    SAATLER[no] = (hamleler_uci[no - 1], sn)
+                pgn_yaz(board, a.pgn, a.beyaz_adi, a.siyah_adi)
+        elif basladi:
+            for no, (u, sn) in list(SAATLER.items()):    # kameradan okunan surelerde de ayni (terfi, rok)
+                m = board.move_stack[no - 1] if no <= len(board.move_stack) else None
+                if m is not None and m.uci() != u and (m.uci()[:2] == u[:2] or abs(m.from_square - m.to_square) == 2
+                                                       and m.from_square in (chess.E1, chess.E8)):
+                    SAATLER[no] = (m.uci(), sn)
+                    pgn_yaz(board, a.pgn, a.beyaz_adi, a.siyah_adi)
+        # ekranda gosterilen saat: sanal ya da kameradan okunan
+        gosterge = sanal if a.saat == "sanal" else saatci
+        gosterge_var = gosterge is not None and (gosterge is sanal or gosterge.bolge is not None)
+        saat_metni = gosterge.metin(a.beyaz_adi, a.siyah_adi) if gosterge is not None else None
         # KURAL DISI / SIRA DISI uyarisi mesaj degisse de en az UYARI_SURESI saniye ekranda kalir
         simdi = time.time()
         if any(k in mesaj for k in ("KURAL DISI HAMLE:", "SIRA DISI HAMLE:")):
@@ -1991,13 +2285,18 @@ def main(argv=None, arayuz=None):
             if uyari is None and denetim.uyari:
                 uyari = ("TAHTA YERINDE DEGIL", [denetim.uyari], None)
             # Kamera resmi (cizim + JPEG) telefonda pahali: yalniz isteniyorsa ve goruntu_araligi gectiyse
-            goruntu_gerekli = getattr(arayuz, "goruntu_gerekli", True) and \
-                time.time() - hiz["resim_son"] >= goruntu_araligi
-            if goruntu_gerekli:
+            resim_vakti = time.time() - hiz["resim_son"] >= goruntu_araligi
+            goruntu_gerekli = getattr(arayuz, "goruntu_gerekli", True) and resim_vakti
+            # Bilgisayardaki sayfada "Tahtayi cevir" acikken resmin siyah altta olani da istenir
+            cevrik_gerekli = getattr(arayuz, "cevrik_gerekli", False) and resim_vakti
+            if goruntu_gerekli or cevrik_gerekli:
                 hiz["resim_son"] = time.time()
             _tr = time.time()
-            resim = ciz(tahta, lp_goster, harita, board, mesaj + fazla, hamle_metni, saat_metni,
+            resim = ciz(tahta_al(), lp_goster, harita, board, mesaj + fazla, hamle_metni, saat_metni,
                         panel_mesaj) if goruntu_gerekli else None
+            if cevrik_gerekli:
+                arayuz.goster_cevrik(ciz(tahta_al(), lp_goster, harita, board, mesaj + fazla, hamle_metni,
+                                         saat_metni, panel_mesaj, cevrik=True))
             olc("resim", _tr)
             arayuz.goster(resim, {
                 "saat": saat_metni,
@@ -2011,14 +2310,16 @@ def main(argv=None, arayuz=None):
                 "uyumsuz": [] if lp_goster is None else
                            [sq for sq in harita.values()
                             if int(np.argmax(lp_goster[sq])) != KareSiniflandirici.beklenen(board, sq)],
+                "terfi": terfi_bilgisi(board),
                 "duraklat": duraklat,
                 "kayit": mac_videosu.durum() if mac_videosu is not None else None,
                 "tahta_uyari": denetim.uyari,
                 "sonuc": (sonuc_metni(board) if sonuc_metni(board) != "*" else None),
                 "turnuva": dict(TURNUVA),
-                "saat_beyaz": saatci.renk_metni(True) if saatci is not None and saatci.bolge else None,
-                "saat_siyah": saatci.renk_metni(False) if saatci is not None and saatci.bolge else None,
-                "saat_akan": saatci.akan_renk() if saatci is not None else None,
+                "saat_beyaz": gosterge.renk_metni(True) if gosterge_var else None,
+                "saat_siyah": gosterge.renk_metni(False) if gosterge_var else None,
+                "saat_akan": gosterge.akan_renk() if gosterge is not None else None,
+                "saat_modu": a.saat, "saat_durdu": sanal.durdu,
                 "uyari": (uyari[0], uyari[1]) if uyari is not None and uyari[0] != "TERFI" else None,
                 "mesaj": mesaj + fazla, "hamleler": hamle_metni, "basladi": basladi,
                 "sira": "Beyaz" if board.turn == chess.WHITE else "Siyah",
@@ -2050,6 +2351,28 @@ def main(argv=None, arayuz=None):
                             TURNUVA[k_] = str(veri[k_]).strip()[:80]
                     pgn_yaz(board, a.pgn, a.beyaz_adi, a.siyah_adi)
                     gunluk.write(f"  turnuva bilgileri: {TURNUVA}\n")
+                elif tur == "saat" and isinstance(veri, dict):
+                    # {"mod", "sure", "ekleme"}: ayar; {"beyaz", "siyah"}: sureleri duzelt; {"durdu": bool}
+                    try:
+                        if veri.get("mod") in ("oto", "sanal", "yok") and veri["mod"] != a.saat:
+                            a.saat = veri["mod"]
+                            saatci = saat_okuyucu_kur() if a.saat == "oto" and not a.duz else None
+                            saat_bolge_kayitli = saatci.bolge if saatci else None
+                        if "ekleme" in veri:
+                            sanal.ekleme = float(max(0, int(veri["ekleme"] or 0)))
+                        if "sure" in veri and saat_modulu.sure_coz(veri["sure"]) != sanal.sure:
+                            # oyun suruyorsa yeni sure sonraki oyunda gecerli olur, isleyen saat bozulmaz
+                            sanal.sure = float(saat_modulu.sure_coz(veri["sure"]))
+                            if not sanal.isliyor() and not board.move_stack:
+                                sanal.sifirla()
+                        if "beyaz" in veri or "siyah" in veri:
+                            sureler = {r: saat_modulu.sure_coz(veri[r]) for r in ("beyaz", "siyah") if veri.get(r)}
+                            sanal.sabitle(len(board.move_stack), board.turn == chess.WHITE, **sureler)
+                        if "durdu" in veri:
+                            sanal.durdu = bool(veri["durdu"])
+                        gunluk.write(f"  saat komutu {veri}: {sanal.metin()}\n")
+                    except ValueError as hata:
+                        mesaj = f"Saat ayari okunamadi: {hata}"
                 elif tur == "sonuc":    # "1-0" / "0-1" / "1/2-1/2" / "*" (hakem karari, terk, sure...)
                     SONUC_ELLE = veri if veri in ("1-0", "0-1", "1/2-1/2") else None
                     pgn_yaz(board, a.pgn, a.beyaz_adi, a.siyah_adi)
@@ -2085,7 +2408,7 @@ def main(argv=None, arayuz=None):
         elif a.ekransiz:
             tus = ord("b") if otomatik_ogren else 255
         else:
-            cv2.imshow("hamle kaydi", ciz(tahta, lp_goster, harita, board,
+            cv2.imshow("hamle kaydi", ciz(tahta_al(), lp_goster, harita, board,
                                            mesaj + (f"  | Fazladan cisim: {' '.join(chess.square_name(q) for q in sorted(YOK_SAYILAN))} (alinan taslari tahta disina koyun)" if YOK_SAYILAN else ""),
                                            hamle_metni, saat_metni, panel_mesaj))
             tus = cv2.waitKey(1 if not a.video else 30) & 0xFF
@@ -2099,11 +2422,17 @@ def main(argv=None, arayuz=None):
             yeni = terfi_degistir(board, tur)
             if yeni is not None:
                 board = yeni
+                isaretleri_yenile(board)
                 pgn_yaz(board, a.pgn, a.beyaz_adi, a.siyah_adi)
+                kontrol_edildi = False
                 mesaj = f"Terfi {TERFI_ADI[tur]} olarak duzeltildi."
                 gunluk.write(f"  elle terfi duzeltme: {TERFI_ADI[tur]}\n")
-            elif any(m.promotion for m in board.move_stack[-8:]):
-                mesaj = f"Terfi {TERFI_ADI[tur]} yapilamadi (sonraki hamlelerle uyusmuyor ya da zaten oyle)."
+            elif son_terfi(board) is None:
+                mesaj = "Kayitta terfi yok."
+            elif board.move_stack[son_terfi(board)].promotion == tur:
+                mesaj = f"Terfi zaten {TERFI_ADI[tur]}."
+            else:
+                mesaj = f"Terfi {TERFI_ADI[tur]} yapilamadi: sonraki hamleler bu tasla uyusmuyor."
         if tus == ord("p"):
             # Herhangi bir ara konumdan basla: Lichess tahta duzenleyicisinden FEN yapistir
             if girdi is not None:
@@ -2148,6 +2477,7 @@ def main(argv=None, arayuz=None):
             else:
                 koseler, tahta_bulundu = yeni, True
         if tus == ord("b"):
+            tahta = tahta_al()
             # 1) Tahtanin koselerini otomatik duzelt (kamera ya da tahta kaydiysa)
             if koseler is not None:
                 yeni, sayi = koseleri_iyilestir(ham_kare, koseler) if tahta_bulundu else (None, 0)
@@ -2165,7 +2495,7 @@ def main(argv=None, arayuz=None):
                     print("Tahta otomatik bulunamadi, mevcut kalibrasyon kullaniliyor. "
                           "Gerekirse kamera_test.py ile 'k' tusuyla elle kalibre edin.")
                 tahta = duzlestir(ham_kare, koseler)
-                son_kareler = [tahta] * 3
+                son_kareler = [_Tahta(ham_kare, hazir=tahta)] * 3
             # 2) Beyazin hangi tarafta oldugunu bul
             if a.beyaz == "oto":
                 yon, puanlar = yon_bul(tahta, board, a.ayna)
@@ -2191,7 +2521,7 @@ def main(argv=None, arayuz=None):
                 gunluk.write(f"  ogrenmede uymayan kareler ogrenilmedi: {' '.join(hatali)}\n")
             basladi, kontrol_edildi = True, True
             denetim.sifirla()
-            ref_ayarla(np.mean(np.stack(son_kareler), axis=0, dtype=np.float32).astype(np.uint8))
+            ref_ayarla(kareler_ortalamasi([k.al() for k in son_kareler]))
             sira_metni = "Sira beyazda." if board.turn == chess.WHITE else "Sira siyahta."
             if not hatali:
                 mesaj = f"Ogrenildi. {sira_metni} Oynayabilirsiniz."
@@ -2242,7 +2572,7 @@ def main(argv=None, arayuz=None):
                 anomali_sayac.clear()
             else:
                 YOK_SAYILAN.discard(sq)
-            ref_ayarla(np.mean(np.stack(son_kareler), axis=0, dtype=np.float32).astype(np.uint8))
+            ref_ayarla(kareler_ortalamasi([k.al() for k in son_kareler]))
             pgn_yaz(board, a.pgn, a.beyaz_adi, a.siyah_adi)
             durum_notu = "" if board.is_valid() else " (UYARI: konum kurallara uymuyor; sahlari ve siranin kimde oldugunu kontrol edin)"
             gunluk.write(f"  elle konum duzeltme: {etiket} -> {board.fen()}\n")
@@ -2253,7 +2583,7 @@ def main(argv=None, arayuz=None):
         if tus == ord("h") and basladi:
             # Kamera bir kareyi yanlis goruyor (bos kareyi dolu ya da dolu kareyi bos): oyunu durdurmadan
             # o karenin su anki gorunusunu, kayittaki durumu olarak yeniden ogren.
-            ortalama = np.mean(np.stack(son_kareler), axis=0, dtype=np.float32).astype(np.uint8)
+            ortalama = kareler_ortalamasi([k.al() for k in son_kareler])
             duz = golge_duzelt(ortalama, ref_tahta)
             if a.tasma == "temizle":
                 duz, _ = bos_tahta.temizle(duz)
@@ -2322,7 +2652,7 @@ def main(argv=None, arayuz=None):
                     m = board.parse_san(parca)
                     ref_yigini.append(ref_tahta)
                     board.push(m)
-                ref_ayarla(np.mean(son_kareler, axis=0).astype(np.uint8))
+                ref_ayarla(kareler_ortalamasi([k.al() for k in son_kareler]))
                 pgn_yaz(board, a.pgn, a.beyaz_adi, a.siyah_adi)
                 mesaj = f"Elle eklendi: {metin}"
                 gunluk.write(f"  elle eklendi {metin}\n")

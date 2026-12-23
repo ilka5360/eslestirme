@@ -50,6 +50,8 @@ Klavye kısayolları (yazı kutusunda değilken): B, U, V, K, F, A.
 
 Kamera satranç saatini de görüyorsa üstteki durum satırında ve görüntünün altında iki saatin süresi görünür (`*` = saati işleyen taraf). Okunan süreler PGN'e `%clk` olarak yazılır. Ayrıntı: HAMLE_KAYIT.md, "Satranç saati" bölümü.
 
+Ayarlar'daki **Saat** kutusundan seçilir: "Kameradan oku", "Sanal saat" (süre ve hamle başına ekleme yazılır, hamle yapıldıkça işler) ya da "Saat yok". Oyun sırasında da değiştirilebilir. "Sanal saati durdur / başlat" ve "Sanal saati düzelt" düğmeleri Oyun sırasında bölümündedir.
+
 ## Kamera bir kareyi yanlış görürse (oyunu durdurmadan)
 Bazen ışık, gölge ya da taşma yüzünden boş bir kare dolu, dolu bir kare boş görünür (Kamera sekmesinde kırmızı işaret). Oyunu durdurmadan düzeltmek için:
 - **Tek kare:** Tahta sekmesinde o kareye tıklayın, "kamera bu kareyi yanlış görüyor, düzelt"i seçin.
